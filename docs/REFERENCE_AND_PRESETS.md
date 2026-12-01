@@ -4,11 +4,19 @@
 `resources/reference/gaff2_v3/PROVENANCE.json`).
 
 The CLI now ships versioned AMBER preset selection (`03_prepare_amber.py --list-presets`,
-`--preset gaff2_v3 | gaff2_current`, `--charge-model {auto,l0_v2,current_lib,custom}`,
+`--preset gaff2_v3 | gaff2_v3.1 | gaff2_current`, `--charge-model {auto,l0_v2,current_lib,custom}`,
 `--charges-json`) plus multi-engine exporters (`07_export_gromacs.py`,
 `08_export_openmm.py`). **`gaff2_v3` (`resources/reference/gaff2_v3`:
 `GO_gaff2_v3.frcmod`, 18 `*_gaff2_v3.lib` with 4-color DSATUR epoxides,
 `L0_v2_charges.json`) is the validated and only recommended AMBER preset** (pairing cleanly with default `L0_v2` charges or external custom charges via `--charge-model custom --charges-json`), while **`gaff2_current` (`resources/reference/current`: `GO_gaff2.frcmod` + legacy libraries)** is **deprecated** (known bonded/charge defects) and kept untouched only for archival backwards compatibility (selected with `--preset gaff2_current` or implicit `--reference-dir` without `--preset`).
+
+For sheets with phenolic, ether or lactone edge groups, choose the optional
+`gaff2_v3.1` preset (`gaff2-go-1.1`). It pairs the local GO-RBI extension
+with the additive M2 parameters. Assigned charges sum to the formal charge at
+six decimal places. The EF2 and LC5 templates extrapolate beyond the fitted
+motifs. Mixed functionalized sheets have passed topology checks; their ESP
+transfer accuracy still requires independent evaluation. The scope of each
+template is documented in [the preset provenance](../resources/reference/gaff2_v3.1/PROVENANCE.json).
 
 ## Candidates and verified campaign status (2026-11-21)
 

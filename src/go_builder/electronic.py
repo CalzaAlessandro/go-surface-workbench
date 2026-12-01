@@ -123,6 +123,10 @@ def _identify_pi_system(
             continue
 
         o_nbrs = [int(nbr) for nbr, _, _ in nbrs if by_id[nbr]["element"] == "O"]
+        if group in ("phenol", "ether") and deg == 3 and len(o_nbrs) == 1:
+            # Substitution retains the ipso carbon's scaffold pi orbital.
+            arom_ids.append(aid)
+            continue
         is_carbonyl = (
             group == "carbonyl"
             or resname == "CAB"

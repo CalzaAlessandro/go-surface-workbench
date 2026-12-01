@@ -26,7 +26,10 @@ import numpy as np
 
 from .ff_v3 import (
     assign_gaff2_v3,
+    assign_gaff2_v31,
+    resolve_force_field_preset,
     verify_v3_bundle,
+    verify_v31_bundle,
 )
 
 ATOMIC_NUMBERS = {"C": 6, "H": 1, "O": 8}
@@ -97,11 +100,20 @@ def _parse_int_image(raw_image: Any, pbc: list[bool], context: str) -> tuple[int
 def load_v3_frcmod_parameters(
     reference_dir: str | Path | None = None,
     verified_bundle: dict[str, Any] | None = None,
+    *,
+    preset: str = "gaff2_v3",
 ) -> dict[str, Any]:
-    """Load and verify ``GO_gaff2_v3.frcmod`` tables using bundle SHA-256 provenance."""
-    bundle = (
-        verified_bundle if verified_bundle is not None else verify_v3_bundle(reference_dir)
-    )
+    """Load and verify ``GO_gaff2_v3.frcmod`` or ``GO_gaff2_v3.1.frcmod`` tables via SHA-256."""
+    resolved_preset = resolve_force_field_preset(preset)
+    if resolved_preset == "gaff2_current":
+        raise ValueError("Direct periodic topology builder supports gaff2_v3 and gaff2_v3.1 only")
+    if verified_bundle is not None:
+        bundle = verified_bundle
+    elif resolved_preset == "gaff2_v3.1":
+        bundle = verify_v31_bundle(reference_dir)
+    else:
+        bundle = verify_v3_bundle(reference_dir)
+    frcmod_name = Path(bundle["frcmod_path"]).name
     text = bundle["frcmod_bytes"].decode("utf-8")
 
     masses: dict[str, tuple[float, float]] = {}
@@ -128,32 +140,32 @@ def load_v3_frcmod_parameters(
         if section == "MASS":
             parts = stripped.split()
             if len(parts) < 2:
-                raise ValueError(f"Malformed MASS entry in GO_gaff2_v3.frcmod: {raw_line!r}")
+                raise ValueError(f"Malformed MASS entry in {frcmod_name}: {raw_line!r}")
             masses[parts[0]] = (float(parts[1]), float(parts[2]) if len(parts) > 2 else 0.0)
         elif section == "BOND":
             m = _BOND_RE.match(stripped)
             if not m:
-                raise ValueError(f"Malformed BOND entry in GO_gaff2_v3.frcmod: {raw_line!r}")
+                raise ValueError(f"Malformed BOND entry in {frcmod_name}: {raw_line!r}")
             t1, t2 = sorted((m.group(1).strip(), m.group(2).strip()))
             vals = m.group(3).split()
             bonds[(t1, t2)] = (float(vals[0]), float(vals[1]))
         elif section == "ANGLE":
             m = _ANGLE_RE.match(stripped)
             if not m:
-                raise ValueError(f"Malformed ANGLE entry in GO_gaff2_v3.frcmod: {raw_line!r}")
+                raise ValueError(f"Malformed ANGLE entry in {frcmod_name}: {raw_line!r}")
             a, b, c = m.group(1).strip(), m.group(2).strip(), m.group(3).strip()
             vals = m.group(4).split()
             angles[(min(a, c), b, max(a, c))] = (float(vals[0]), float(vals[1]))
         elif section == "DIHE":
             m = _DIHE_RE.match(raw_line.rstrip())
             if not m:
-                raise ValueError(f"Malformed DIHE entry in GO_gaff2_v3.frcmod: {raw_line!r}")
+                raise ValueError(f"Malformed DIHE entry in {frcmod_name}: {raw_line!r}")
             t1, t2, t3, t4 = (m.group(k).strip() for k in range(1, 5))
             vals = m.group(5).split()
             idivf, pk, phase, pn_raw = float(vals[0]), float(vals[1]), float(vals[2]), float(vals[3])
             per = abs(int(round(pn_raw)))
             if per <= 0:
-                raise ValueError(f"Unsupported dihedral periodicity {pn_raw!r} in GO_gaff2_v3.frcmod")
+                raise ValueError(f"Unsupported dihedral periodicity {pn_raw!r} in {frcmod_name}")
             term = (idivf, pk, phase, per)
             if t1 == "X" and t4 == "X":
                 dihe_wildcard[(min(t2, t3), max(t2, t3))].append(term)
@@ -164,7 +176,7 @@ def load_v3_frcmod_parameters(
         elif section == "IMPROPER":
             m = _DIHE_RE.match(raw_line.rstrip())
             if not m:
-                raise ValueError(f"Malformed IMPROPER entry in GO_gaff2_v3.frcmod: {raw_line!r}")
+                raise ValueError(f"Malformed IMPROPER entry in {frcmod_name}: {raw_line!r}")
             t1, t2, t3, t4 = (m.group(k).strip() for k in range(1, 5))
             vals = m.group(5).split()
             pk, phase, pn_raw = float(vals[0]), float(vals[1]), float(vals[2])
@@ -174,7 +186,7 @@ def load_v3_frcmod_parameters(
                 continue
             parts = stripped.split()
             if len(parts) < 3:
-                raise ValueError(f"Malformed NONBON entry in GO_gaff2_v3.frcmod: {raw_line!r}")
+                raise ValueError(f"Malformed NONBON entry in {frcmod_name}: {raw_line!r}")
             nonbon[parts[0]] = (float(parts[1]), float(parts[2]))
 
     return {
@@ -396,26 +408,40 @@ def _match_improper(
 def build_v3_parmed_structure(
     model: dict[str, Any],
     *,
+    preset: str = "gaff2_v3",
     charge_model: str = "auto",
     custom_charges: str | Path | dict[str, Any] | list[float] | np.ndarray | None = None,
     reference_dir: str | Path | None = None,
     current_reference_dir: str | Path | None = None,
     allow_finite: bool = False,
 ) -> tuple[Any, dict[str, Any], dict[str, Any]]:
-    """Build a parameterized ParmEd AmberParm directly from a GO graph and ``gaff2_v3`` frcmod."""
+    """Build a parameterized ParmEd AmberParm directly from a GO graph and ``gaff2_v3``/``gaff2_v3.1`` frcmod."""
     import parmed as pmd
 
+    resolved_preset = resolve_force_field_preset(preset)
+    if resolved_preset == "gaff2_current":
+        raise ValueError("Direct periodic topology builder supports gaff2_v3 and gaff2_v3.1 only")
     cell_meta = validate_periodic_model(model, require_periodic=not allow_finite)
-    frc = load_v3_frcmod_parameters(reference_dir=reference_dir)
+    frc = load_v3_frcmod_parameters(reference_dir=reference_dir, preset=resolved_preset)
     bundle = frc["bundle"]
-    assigned = assign_gaff2_v3(
-        model,
-        reference_dir=reference_dir,
-        verified_bundle=bundle,
-        charge_model=charge_model,
-        custom_charges=custom_charges,
-        current_reference_dir=current_reference_dir,
-    )
+    frcmod_name = Path(bundle["frcmod_path"]).name
+    if resolved_preset == "gaff2_v3.1":
+        assigned = assign_gaff2_v31(
+            model,
+            reference_dir=reference_dir,
+            verified_bundle=bundle,
+            charge_model=charge_model,
+            custom_charges=custom_charges,
+        )
+    else:
+        assigned = assign_gaff2_v3(
+            model,
+            reference_dir=reference_dir,
+            verified_bundle=bundle,
+            charge_model=charge_model,
+            custom_charges=custom_charges,
+            current_reference_dir=current_reference_dir,
+        )
 
     from .topology import _residue_map
 
@@ -466,7 +492,7 @@ def build_v3_parmed_structure(
         bk = (min(atom_types_list[i], atom_types_list[j]), max(atom_types_list[i], atom_types_list[j]))
         if bk not in bond_type_cache:
             if bk not in frc["bonds"]:
-                raise ValueError(f"Missing BOND parameters in GO_gaff2_v3.frcmod for {bk[0]}-{bk[1]}")
+                raise ValueError(f"Missing BOND parameters in {frcmod_name} for {bk[0]}-{bk[1]}")
             kb, req = frc["bonds"][bk]
             bt = pmd.BondType(kb, req, list=structure.bond_types)
             structure.bond_types.append(bt)
@@ -486,7 +512,7 @@ def build_v3_parmed_structure(
                 if ak not in angle_type_cache:
                     if ak not in frc["angles"]:
                         raise ValueError(
-                            f"Missing ANGLE parameters in GO_gaff2_v3.frcmod for {ak[0]}-{ak[1]}-{ak[2]}"
+                            f"Missing ANGLE parameters in {frcmod_name} for {ak[0]}-{ak[1]}-{ak[2]}"
                         )
                     ka, theteq = frc["angles"][ak]
                     at = pmd.AngleType(ka, theteq, list=structure.angle_types)
@@ -554,7 +580,7 @@ def build_v3_parmed_structure(
             terms = frc["dihe_wildcard"].get(wk)
         if not terms:
             raise ValueError(
-                f"Missing DIHE parameters in GO_gaff2_v3.frcmod for {'-'.join(t4_fwd)}"
+                f"Missing DIHE parameters in {frcmod_name} for {'-'.join(t4_fwd)}"
             )
         end_pair = (min(i, m_idx), max(i, m_idx))
         needs_active_14 = end_pair in dist3_pairs and end_pair not in active_14_assigned
@@ -670,6 +696,7 @@ def export_periodic_gromacs(
     model: dict[str, Any],
     output_prefix: str | Path,
     *,
+    preset: str = "gaff2_v3",
     charge_model: str = "auto",
     charges_json: str | Path | None = None,
     reference_dir: str | Path | None = None,
@@ -688,6 +715,7 @@ def export_periodic_gromacs(
         _verify_supported_amber_terms,
     )
 
+    resolved_preset = resolve_force_field_preset(preset)
     if overwrite:
         raise ValueError("overwrite is unsupported; choose a fresh prefix")
     if charges_json is not None and charge_model != "custom":
@@ -707,6 +735,7 @@ def export_periodic_gromacs(
 
     amber_parm, assigned, meta = build_v3_parmed_structure(
         model,
+        preset=resolved_preset,
         charge_model=charge_model,
         custom_charges=charges_json,
         reference_dir=reference_dir,
@@ -836,6 +865,7 @@ def export_periodic_openmm(
     model: dict[str, Any],
     output_xml: str | Path,
     *,
+    preset: str = "gaff2_v3",
     nonbonded_method: str = "PME",
     cutoff_nm: float | None = None,
     charge_model: str = "auto",
@@ -852,6 +882,7 @@ def export_periodic_openmm(
         _json,
     )
 
+    resolved_preset = resolve_force_field_preset(preset)
     if overwrite:
         raise ValueError("overwrite is unsupported; choose a fresh output path")
     if nonbonded_method != "PME":
@@ -874,6 +905,7 @@ def export_periodic_openmm(
 
     amber_parm, assigned, meta = build_v3_parmed_structure(
         model,
+        preset=resolved_preset,
         charge_model=charge_model,
         custom_charges=charges_json,
         reference_dir=reference_dir,
@@ -980,6 +1012,7 @@ def export_periodic_amber(
     model: dict[str, Any],
     output_dir: str | Path,
     *,
+    preset: str = "gaff2_v3",
     charge_model: str = "auto",
     charges_json: str | Path | None = None,
     reference_dir: str | Path | None = None,
@@ -997,6 +1030,7 @@ def export_periodic_amber(
         _write_amber_provenance,
     )
 
+    resolved_preset = resolve_force_field_preset(preset)
     if overwrite:
         raise ValueError("overwrite is unsupported; choose a fresh output directory")
     if radii not in ("bondi", "mbondi", "mbondi2", "mbondi3"):
@@ -1010,6 +1044,7 @@ def export_periodic_amber(
 
     amber_parm, assigned, meta = build_v3_parmed_structure(
         model,
+        preset=resolved_preset,
         charge_model=charge_model,
         custom_charges=charges_json,
         reference_dir=reference_dir,
@@ -1051,8 +1086,8 @@ def export_periodic_amber(
         crd_sha = _sha(crd_path)
         prov_path = _write_amber_provenance(
             out_dir,
-            preset=assigned.get("metadata", {}).get("force_field", {}).get("preset", "gaff2_v3"),
-            frcmod_name="GO_gaff2_v3.frcmod",
+            preset=resolved_preset,
+            frcmod_name="GO_gaff2_v3.1.frcmod" if resolved_preset == "gaff2_v3.1" else "GO_gaff2_v3.frcmod",
             frcmod_sha256=meta["frcmod_sha256"],
             assigned=assigned,
             radii=radii,

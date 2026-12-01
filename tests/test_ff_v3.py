@@ -150,9 +150,11 @@ def test_v3_bundle_integrity_and_tamper_detection(tmp_path):
 def test_force_field_preset_resolution_and_listing():
     presets = list_force_field_presets()
     names = [p["name"] for p in presets]
-    assert names == ["gaff2_v3", "gaff2_current"]
+    assert names == ["gaff2_v3", "gaff2_v3.1", "gaff2_current"]
     assert presets[0]["default"] is True
-    assert presets[1]["default"] is False
+    assert all(preset["default"] is False for preset in presets[1:])
+    for alias in ("gaff2_v3.1", "gaff2-go-1.1", "v3.1"):
+        assert resolve_force_field_preset(alias) == "gaff2_v3.1"
 
     for alias in ("gaff2_v3", "gaff2-v3", "v3", "recommended", "resp-l0-v2", None):
         assert resolve_force_field_preset(alias) == "gaff2_v3"
@@ -841,7 +843,7 @@ def test_cli_list_presets_and_openmm_script(tmp_path):
     assert res_json.returncode == 0, res_json.stderr
     payload = json.loads(res_json.stdout)
     assert payload["status"] == "AVAILABLE_FORCE_FIELD_PRESETS"
-    assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_current"]
+    assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_current"]
 
     prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
     inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
@@ -1995,7 +1997,7 @@ def test_astra_v11_roundtrip_exclusions_combrule_box_and_pkg_resource_priority(t
 
     pkg_dir = tmp_path / "a/b/site/go_builder"
     pkg_dir.mkdir(parents=True)
-    for sub in ("gaff2_v3", "current", "old", "opls"):
+    for sub in ("gaff2_v3", "gaff2_v3.1", "current", "old", "opls"):
         (pkg_dir / "_resources/reference" / sub).mkdir(parents=True, exist_ok=True)
         (tmp_path / "a/resources/reference" / sub).mkdir(parents=True, exist_ok=True)
     fake_init = pkg_dir / "dummy.py"
@@ -2004,6 +2006,7 @@ def test_astra_v11_roundtrip_exclusions_combrule_box_and_pkg_resource_priority(t
     monkeypatch.setattr(ff_mod, "__file__", str(fake_init))
     monkeypatch.setattr(chg_mod, "__file__", str(fake_init))
     assert "_resources" in str(_resolve_reference_dir("gaff2_v3"))
+    assert "_resources" in str(_resolve_reference_dir("gaff2_v3.1"))
     assert "_resources" in str(_resolve_current_reference())
     assert "_resources" in str(_resolve_reference_root())
 

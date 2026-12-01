@@ -213,7 +213,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             "--groups",
             type=str,
             metavar="SPEC",
-            help="Explicit group counts or percentages (e.g. OH=10,epoxide=8,COO=2 or OH=15%%,epoxide=10%%)",
+            help="Explicit group counts or percentages (e.g. OH=10,epoxide=8 or OH=15%%). Optional edge motifs: phenol, ether, lactone.",
         )
 
         place_group = parser.add_argument_group("Placement & Electronic Filter")
@@ -333,9 +333,8 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--output-dir", type=Path)
         parser.add_argument(
             "--preset",
-            choices=("gaff2_v3", "gaff2_current"),
             default=None,
-            help="AMBER force-field preset (default: gaff2_v3, or gaff2_current if --reference-dir is set)",
+            help="AMBER force-field preset (gaff2_v3, gaff2_v3.1, gaff2_current; default: gaff2_v3)",
         )
         parser.add_argument(
             "--list-presets",
@@ -344,7 +343,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         )
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "current_lib", "custom"),
+            choices=("auto", "l0_v2", "l0_v2_v31", "current_lib", "custom"),
             default="auto",
             help="Charge model override (auto selects preset default)",
         )
@@ -365,16 +364,17 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument(
             "--direct-periodic",
             action="store_true",
-            help="Directly build periodic Amber prmtop/inpcrd from gaff2_v3 frcmod without tleap",
+            help="Directly build periodic Amber prmtop/inpcrd from gaff2_v3/v3.1 frcmod without tleap",
         )
     elif stage == "gromacs":
         parser.add_argument("--topology", type=Path)
         parser.add_argument("--coordinates", type=Path)
         parser.add_argument("--model", type=Path)
         parser.add_argument("--output-prefix", required=True, type=Path)
+        parser.add_argument("--preset", help="Force-field preset for direct export from --model")
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "current_lib", "custom"),
+            choices=("auto", "l0_v2", "l0_v2_v31", "current_lib", "custom"),
             default="auto",
         )
         parser.add_argument("--charges-json", type=Path)
@@ -385,6 +385,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--coordinates", type=Path)
         parser.add_argument("--model", type=Path)
         parser.add_argument("--output", required=True, type=Path)
+        parser.add_argument("--preset", help="Force-field preset for direct export from --model")
         parser.add_argument(
             "--nonbonded-method",
             choices=("NoCutoff", "CutoffNonPeriodic", "PME"),
@@ -393,7 +394,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--cutoff-nm", type=float, default=None)
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "current_lib", "custom"),
+            choices=("auto", "l0_v2", "l0_v2_v31", "current_lib", "custom"),
             default="auto",
         )
         parser.add_argument("--charges-json", type=Path)
@@ -403,10 +404,11 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--coordinates", type=Path)
         parser.add_argument("--model", type=Path)
         parser.add_argument("--output-prefix", required=True, type=Path)
+        parser.add_argument("--preset", help="Force-field preset for direct export from --model")
         parser.add_argument("--cutoff-ang", type=float, default=None)
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "current_lib", "custom"),
+            choices=("auto", "l0_v2", "l0_v2_v31", "current_lib", "custom"),
             default="auto",
         )
         parser.add_argument("--charges-json", type=Path)
@@ -605,6 +607,9 @@ def _parse_groups_spec(spec: str) -> dict:
         "COO",
         "epoxide_eph",
         "epoxide_ept",
+        "phenol",
+        "ether",
+        "lactone",
     }
     items = [item.strip() for item in spec.split(",") if item.strip()]
     if not items:
@@ -1674,6 +1679,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             return export_periodic_amber(
                 _read(args.model),
                 args.output_dir,
+                preset=args.preset or "gaff2_v3",
                 charge_model=args.charge_model,
                 charges_json=args.charges_json,
                 reference_dir=args.reference_dir,
@@ -1699,6 +1705,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             return export_periodic_gromacs(
                 _read(args.model),
                 args.output_prefix,
+                preset=args.preset or "gaff2_v3",
                 charge_model=args.charge_model,
                 charges_json=args.charges_json,
                 reference_dir=args.reference_dir,
@@ -1714,6 +1721,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             return export_periodic_openmm(
                 _read(args.model),
                 args.output,
+                preset=args.preset or "gaff2_v3",
                 nonbonded_method=args.nonbonded_method or "PME",
                 cutoff_nm=args.cutoff_nm,
                 charge_model=args.charge_model,
@@ -1736,6 +1744,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             return export_periodic_lammps(
                 _read(args.model),
                 args.output_prefix,
+                preset=args.preset or "gaff2_v3",
                 cutoff_ang=args.cutoff_ang,
                 charge_model=args.charge_model,
                 charges_json=args.charges_json,
@@ -1856,13 +1865,14 @@ def main(stage: str | None = None, argv: list[str] | None = None) -> int:
         if args.model is None and (args.topology is None or args.coordinates is None):
             parser.error("supply either --model or both --topology and --coordinates")
         if args.model is None and (
-            args.charge_model != "auto"
+            args.preset is not None
+            or args.charge_model != "auto"
             or args.charges_json is not None
             or args.reference_dir is not None
             or (stage == "gromacs" and args.cutoff_nm is not None)
         ):
             parser.error(
-                "--charge-model, --charges-json, --reference-dir, and periodic options require --model"
+                "--charge-model, --charges-json, --reference-dir, --preset, and periodic options require --model"
             )
 
     worker_py = getattr(args, "worker_python", None) or sys.executable

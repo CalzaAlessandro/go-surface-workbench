@@ -24,6 +24,7 @@ packages = ["src/go_builder"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "resources/reference/gaff2_v3" = "go_builder/_resources/reference/gaff2_v3"
+"resources/reference/gaff2_v3.1" = "go_builder/_resources/reference/gaff2_v3.1"
 "resources/reference/current" = "go_builder/_resources/reference/current"
 "resources/reference/old" = "go_builder/_resources/reference/old"
 "resources/reference/opls" = "go_builder/_resources/reference/opls"

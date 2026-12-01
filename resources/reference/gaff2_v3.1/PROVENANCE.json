@@ -1,0 +1,218 @@
+{
+  "schema_version": 1,
+  "preset_id": "gaff2_v3.1",
+  "version": "3.1.0",
+  "tier": "optional_extension",
+  "status": "validated_block4b_extension",
+  "charge_model": "GO_RBI_v31_local",
+  "bonded_model": "v31_M2 additive over GAFF2-GO 1.0",
+  "supported_residues": [
+    "GGG",
+    "GRT",
+    "HYD",
+    "CAB",
+    "CBX",
+    "CBD",
+    "EPX",
+    "EP2",
+    "EP3",
+    "EP4",
+    "EPH",
+    "EH2",
+    "EH3",
+    "EH4",
+    "EPT",
+    "ET2",
+    "ET3",
+    "ET4",
+    "PHN",
+    "ETH",
+    "EF1",
+    "EF2",
+    "LA6",
+    "LC6",
+    "LA5",
+    "LC5"
+  ],
+  "conventions": {
+    "vdw_combining_rule": "Lorentz-Berthelot (arithmetic sigma, geometric epsilon)",
+    "nonbonded_exclusions": "1-2 and 1-3 excluded",
+    "scee_14": 1.2,
+    "scnb_14": 2.0,
+    "lj_source": "gaff2.dat MOD4 identical to GAFF2",
+    "amber_namespace_collisions": 0,
+    "amber_namespace_audited_types": 294
+  },
+  "source_sha256": {
+    "research_trials/2026-11-26_block4b_gaff2_v31_calibration/GO_gaff2_v3.1_candidate.frcmod": "afaed6fb8d53afb6a02475d92425540e1775d810998ed49496ff328436f12120",
+    "research_trials/2026-11-26_block4b_gaff2_v31_calibration/GO_gaff2_v3.1_M2.frcmod": "afaed6fb8d53afb6a02475d92425540e1775d810998ed49496ff328436f12120",
+    "research_trials/2026-11-26_block4b_gaff2_v31_calibration/L0_v2_v31_additive_charges.json": "caceb534ee71438cc7917be2b73d1071dd95c56a3c4b33d3c9bda2e4537e1f2b",
+    "research_trials/2026-11-26_block4b_gaff2_v31_calibration/BLOCK4B_V31_CALIBRATION_REPORT.json": "3b70685889491f1795842a0717702336ad82913e206493feff715961e3370ca7",
+    "research_trials/2026-11-26_block4b_gaff2_v31_calibration/calibrate_and_validate_v31_p3.py": "f28ed477467c18e26d8d49b1c5498cd4f0f64ccacfa292e7565c953c24ebbb8b",
+    "WORKBENCH/resources/reference/gaff2_v3/PROVENANCE.json": "b97585dde9e9e0485b5e547739d564d4e106fbb26e19acba6f249ef9c85a9880",
+    "research_trials/2026-11-20_block2_amber_core/step2b_frcmod_v3/v3_topology.py": "fe180fecab6a1abb9a77e0fdc12c14774ebf8cab75f38f929ba80e7decd141d7",
+    "WORKBENCH/scripts/generate_v3_engine_files.py": "8c02ed2541ce6885aa126276f66adb363d4b615b912427e42bfa99aebf277a47"
+  },
+  "payload_derivation": {
+    "frcmod": "Byte-for-byte selected M2 candidate",
+    "charge_json": "Byte-for-byte selected local role model. The source preset_id retains its calibration-stage label.",
+    "legacy_libs": "18 original GAFF2-GO 1.0 OFF files copied byte-for-byte under versioned names.",
+    "p3_libs": "Residue internal bonds, elements and types from graph decomposition. Six-decimal role charges from selected model. Template coordinates translated to first atom; actual sheet coordinates come from the input model.",
+    "p3_library_coordinate_sources": {
+      "ETH": "research_trials/2026-11-23_block4b_v31_priority3_models/models/P3_ETH_01/model.json",
+      "EF1": "research_trials/2026-11-23_block4b_v31_priority3_models/models/P3_ETH_03/model.json",
+      "LA5": "research_trials/2026-11-23_block4b_v31_priority3_models/models/P3_LAC_01/model.json",
+      "LC6": "research_trials/2026-11-23_block4b_v31_priority3_models/models/P3_LAC_02/model.json",
+      "LA6": "research_trials/2026-11-23_block4b_v31_priority3_models/models/P3_LAC_03/model.json",
+      "PHN": "research_trials/2026-11-23_block4b_v31_priority3_models/models/P3_PHN_01/model.json",
+      "EF2": "Template coordinates only, RDKit MMFF94, seed 1024, SMILES c1ccoc1",
+      "LC5": "Template coordinates only, RDKit MMFF94, seed 1024, SMILES O=C1OCC=C1"
+    },
+    "engine_files": "Converted with WORKBENCH/scripts/generate_v3_engine_files.py formulas using the 30 dedicated element/type definitions. LAMMPS include is a settings and Lennard-Jones reference."
+  },
+  "validation_scope": {
+    "calibration": "12 PHN/ETH/LAC examples and five external controls. The EF2 and LC5 coordinate templates have no matching example in those sets.",
+    "unsupported": [
+      "lactols",
+      "aldehydes",
+      "acyclic esters",
+      "aliphatic ethers",
+      "unparameterized covalent junctions"
+    ],
+    "engine_scope": "Calibration parity used system topologies on six controls. Standalone parameter files require system topology and assigned charges."
+  },
+  "files": {
+    "CAB_gaff2_v3.1.lib": {
+      "sha256": "98d130a28b3717be334a66790de35dba678a1684fc7407f9238e61323ec26d57",
+      "bytes": 1281
+    },
+    "CBD_gaff2_v3.1.lib": {
+      "sha256": "02048cbfe695a6dfbf7532332bb7ce6f6d13532039fec6bdbd7d46603c10f54b",
+      "bytes": 1526
+    },
+    "CBX_gaff2_v3.1.lib": {
+      "sha256": "275768ff6b7cb6b8657df33b58bf866655f1a481cbfc6a034cdc879e8150963c",
+      "bytes": 1651
+    },
+    "EF1_gaff2_v3.1.lib": {
+      "sha256": "b45a348d06182fa0a37f96044025dbc24e4b2cd9cfc41e3ddc8039196bd2bc08",
+      "bytes": 1525
+    },
+    "EF2_gaff2_v3.1.lib": {
+      "sha256": "1be0643a0adfb580e06552037f9e29ab525bf36ae0b38399c83a23fb2e696bef",
+      "bytes": 1654
+    },
+    "EH2_gaff2_v3.1.lib": {
+      "sha256": "20140a00a22b92920b43d0b2a35b6bc4931bb544f3e7ace854602dc6052e6dc6",
+      "bytes": 1531
+    },
+    "EH3_gaff2_v3.1.lib": {
+      "sha256": "de82b82e304cf51f71a0d1579bd215bb358bd3bdc66e652c34312624c5d56937",
+      "bytes": 1531
+    },
+    "EH4_gaff2_v3.1.lib": {
+      "sha256": "ca429694f7765f1f1ab73324b19034b6bdd2d28afdcf7b135af914ed1abf0ab1",
+      "bytes": 1531
+    },
+    "EP2_gaff2_v3.1.lib": {
+      "sha256": "933c516fefcebdb42318d8dfc9f89c3ce00d54c32f8cfbc1edd360f3d6c8991b",
+      "bytes": 1409
+    },
+    "EP3_gaff2_v3.1.lib": {
+      "sha256": "aa35dacba2cc0c3cf21abea7d19f61a3bffd8aed66f16366062cb007123f47b5",
+      "bytes": 1409
+    },
+    "EP4_gaff2_v3.1.lib": {
+      "sha256": "df5045475c5f7cd0ca302722899e49c93a3906e76d7d9fab8de51caacbefded0",
+      "bytes": 1409
+    },
+    "EPH_gaff2_v3.1.lib": {
+      "sha256": "49a51ca8b3c5f0ec04b1ce4e27706b149d58b9a6dd7494f3ebf86f27489c43a4",
+      "bytes": 1531
+    },
+    "EPT_gaff2_v3.1.lib": {
+      "sha256": "43841d31e815d7562c06a89930681a3ad0699d98dffe90cfb29400f6cd8d4d06",
+      "bytes": 1654
+    },
+    "EPX_gaff2_v3.1.lib": {
+      "sha256": "3a97c32ac2eb74435eaca9ba79a89fe0b0c715db5363b32345cd3356203a5f8b",
+      "bytes": 1409
+    },
+    "ET2_gaff2_v3.1.lib": {
+      "sha256": "aa6a8a8327e08ebce16e5a32b8a8d24e57f5cb1c75a3f038e7d5eca1cbaf04b2",
+      "bytes": 1654
+    },
+    "ET3_gaff2_v3.1.lib": {
+      "sha256": "779f559219ddece9970880bc0b907ca155207b2c6b1b33ae9d1b8b809cbbbd42",
+      "bytes": 1654
+    },
+    "ET4_gaff2_v3.1.lib": {
+      "sha256": "114e37c3fc9d68af8b3426ab8b41bc428a22bc9dcb692fe212705a5bb41567b9",
+      "bytes": 1654
+    },
+    "ETH_gaff2_v3.1.lib": {
+      "sha256": "73faa685d30890e31451207395a16da0f22936ee9551ce78f4180c542495588b",
+      "bytes": 1403
+    },
+    "GGG_gaff2_v3.1.lib": {
+      "sha256": "aa8782018720a9cf341b59a34354420cae97d6af02fd095ea40c761eda482f03",
+      "bytes": 1088
+    },
+    "GO_gaff2_v3.1.frcmod": {
+      "sha256": "afaed6fb8d53afb6a02475d92425540e1775d810998ed49496ff328436f12120",
+      "bytes": 65245
+    },
+    "GO_gaff2_v3.1_ffbonded.itp": {
+      "sha256": "0e669b51f51ac2c42bd6fc18ee743bef71515df68ef7c394a51f7475bf418a58",
+      "bytes": 108900
+    },
+    "GO_gaff2_v3.1_ffnonbonded.itp": {
+      "sha256": "a44c189d8b2e53a35325fae87e3adeb841b760275de6d18f1c7252fbbbf8ec76",
+      "bytes": 2483
+    },
+    "GO_gaff2_v3.1_lammps.inc": {
+      "sha256": "483a3970651a5042ef7f850aec6c82be476b8b45ffbc660d4083095026fbdfcd",
+      "bytes": 2872
+    },
+    "GO_gaff2_v3.1_openmm.xml": {
+      "sha256": "46d0392b84f7d8a22c57bc55d399c76851794b1ad8013f40cf2b3b4b495a73c3",
+      "bytes": 178697
+    },
+    "GRT_gaff2_v3.1.lib": {
+      "sha256": "5f2abeb3c79f4ebea2aa3b8007bdf3b7600fae1f994e597e40ddc2a85481dec1",
+      "bytes": 1281
+    },
+    "HYD_gaff2_v3.1.lib": {
+      "sha256": "9c1eb3cd18707d17b46941131112d324459f46ca91335385213dae3b42b91994",
+      "bytes": 1402
+    },
+    "L0_v2_v31_charges.json": {
+      "sha256": "caceb534ee71438cc7917be2b73d1071dd95c56a3c4b33d3c9bda2e4537e1f2b",
+      "bytes": 2368
+    },
+    "LA5_gaff2_v3.1.lib": {
+      "sha256": "5d724fa873ea62529950e776ddf3e5de6c7a4179a9a55c290f27ada5c780a136",
+      "bytes": 1894
+    },
+    "LA6_gaff2_v3.1.lib": {
+      "sha256": "275c58bd1131553c5964f235236f25533cc4aea8f0ec56e31c78bd14616e074f",
+      "bytes": 1648
+    },
+    "LC5_gaff2_v3.1.lib": {
+      "sha256": "dce888cf94d2240318acbbf84028536fccb455bbdda13750f928f27181e4d069",
+      "bytes": 2023
+    },
+    "LC6_gaff2_v3.1.lib": {
+      "sha256": "f532bc1432673184a67b272c7aeae61bb841fb401da16c7b9b4985d789e8512d",
+      "bytes": 1776
+    },
+    "PHN_gaff2_v3.1.lib": {
+      "sha256": "ba2003e5bf460f3c3d34547d88b45d34d81e7b134e1be39353d28aa1b6205d7d",
+      "bytes": 1407
+    },
+    "leaprc.go_gaff2_v3.1": {
+      "sha256": "62df735114b2813fc06ed0f8b887b95c18dc4430a5e65ff026d3bd9b42dbfb80",
+      "bytes": 1488
+    }
+  }
+}

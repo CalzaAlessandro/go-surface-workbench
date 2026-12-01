@@ -80,13 +80,13 @@ def parse_frcmod(path: Path) -> dict:
     }
 
 
-def build_leaprc() -> str:
+def build_leaprc(data: dict) -> str:
     lines = [
         "# Standalone AMBER LEaP resource file for GO_gaff2_v3 (18 custom GO atom types)",
         "source leaprc.gaff2",
         "addAtomTypes {",
     ]
-    for tname in sorted(k for k in _CUSTOM_LEAP_ATOM_TYPES if k.startswith("g")):
+    for tname in sorted(t for t, _, _ in data["masses"]):
         elem, hyb = _CUSTOM_LEAP_ATOM_TYPES[tname]
         lines.append(f'  {{ "{tname}" "{elem}" "{hyb}" }}')
     lines.extend(["}", "loadAmberParams GO_gaff2_v3.frcmod"])
@@ -258,7 +258,7 @@ def build_lammps_inc(data: dict) -> str:
 def main() -> None:
     data = parse_frcmod(FRCMOD_PATH)
     outputs = {
-        "leaprc.go_gaff2_v3": build_leaprc(),
+        "leaprc.go_gaff2_v3": build_leaprc(data),
         "GO_gaff2_v3_ffnonbonded.itp": build_gromacs_ffnonbonded(data),
         "GO_gaff2_v3_ffbonded.itp": build_gromacs_ffbonded(data),
         "GO_gaff2_v3_openmm.xml": build_openmm_xml(data),

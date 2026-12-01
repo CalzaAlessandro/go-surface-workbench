@@ -36,6 +36,9 @@ from .model import (
 LEGACY_GROUPS = ("OH", "epoxide", "carbonyl", "COOH", "COO")
 PRIORITY2_GROUPS = ("epoxide_eph", "epoxide_ept")
 GROUPS = LEGACY_GROUPS + PRIORITY2_GROUPS
+# GROUPS is also the domain of the composition solver. These motifs are opt-in.
+FUSED_EDGE_GROUPS = ("ether", "lactone")
+PRIORITY3_GROUPS = ("phenol", *FUSED_EDGE_GROUPS)
 
 
 def _integer(value, label, minimum=0):
@@ -1559,6 +1562,68 @@ def _virtual_edge_hydrogens(
     return np.asarray(positions, dtype=float)
 
 
+def _fused_edge_geometry(group, sites, adj, coords, cell, model):
+    """Graft a five-membered ring onto a shared bond, in its local exterior plane."""
+    a, b = sites
+    image = next(img for other, img, _ in adj[a] if other == b)
+    origin = coords[a]
+    ab = coords[b] + image @ cell - origin
+    length = np.linalg.norm(ab)
+    tangent = ab / length
+    outward = sum(
+        (_outward(model, s, neighbors=adj, coordinates=coords, cell=cell) for s in sites),
+        start=np.zeros(3),
+    )
+    outward -= (outward @ tangent) * tangent
+    norm = np.linalg.norm(outward)
+    if norm < 1e-8:
+        return None
+    outward /= norm
+    normal = np.cross(tangent, outward)
+
+    # Local coordinates in angstroms for planar benzofuran (MMFF94) and the
+    # phthalide starting fragment in EXTENDED_GO_GROUPS_20261105_attempt_002.
+    # Move each end with its own anchor and the central vertex with the
+    # midpoint. This keeps the terminal C=O and X-H bond lengths fixed.
+    if group == "ether":
+        reference_length = 1.390
+        template = (
+            ("O", "OF", -0.473, 1.278, 0.0), ("C", "C6", 0.610, 2.099, 0.0),
+            ("C", "C5", 1.775, 1.367, 0.0), ("H", "H7", 0.391, 3.157, 0.0),
+            ("H", "H5", 2.778, 1.768, 0.0),
+        )
+        links = ((a, "OF", 1), ("OF", "C6", 1), ("C6", "C5", 2), (b, "C5", 1),
+                 ("C6", "H7", 1), ("C5", "H5", 1))
+    else:
+        reference_length = 1.380
+        template = (
+            ("C", "CL", -0.469, 1.379, 0.0), ("O", "ON", -1.625, 1.752, 0.0),
+            ("O", "OS", 0.646, 2.171, 0.0), ("C", "C8", 1.864, 1.394, 0.0),
+            ("H", "H9", 2.434, 1.635, 0.901), ("H", "HA", 2.434, 1.635, -0.901),
+        )
+        links = ((a, "CL", 1), ("CL", "ON", 2), ("CL", "OS", 1), ("OS", "C8", 1),
+                 (b, "C8", 1), ("C8", "H9", 1), ("C8", "HA", 1))
+
+    shift = length - reference_length
+    shift_fractions = {"C6": 0.5, "H7": 0.5, "C5": 1, "H5": 1, "OS": 0.5, "C8": 1, "H9": 1, "HA": 1}
+    atoms = []
+    for el, tag, x, y, z in template:
+        x += shift * shift_fractions.get(tag, 0)
+        atoms.append((el, origin + x * tangent + y * outward + z * normal, tag, 0))
+    bonds = [(u, v, order, tuple(-image) if u == b else (0, 0, 0)) for u, v, order in links]
+    neighbors = {s: {n for n, _, _ in adj[s]} for s in sites}
+    for u, v, _ in links:
+        neighbors.setdefault(u, set()).add(v)
+        neighbors.setdefault(v, set()).add(u)
+    candidates = []
+    for el, pos, tag, _ in atoms:
+        bonded = neighbors[tag]
+        next_shell = {j for i in bonded for j in neighbors[i]}
+        candidates.append((pos, el, {i for i in bonded if isinstance(i, int)},
+                           {i for i in next_shell if isinstance(i, int)}))
+    return atoms, bonds, candidates
+
+
 def _place_group(
     model,
     group,
@@ -1598,6 +1663,9 @@ def _place_group(
         "carbonyl": "CAB",
         "COOH": "CBX",
         "COO": "CBD",
+        "phenol": "PHN",
+        "ether": "EF1",
+        "lactone": "LA5",
     }[group]
 
     if spatial_grid is not None:
@@ -2051,13 +2119,51 @@ def _place_group(
         if not found:
             return False
 
+    elif group in FUSED_EDGE_GROUPS:
+        geometry = _fused_edge_geometry(group, sites, adj, coords_by_id, cell, model)
+        if geometry is None:
+            return False
+        new_atoms_spec, bond_spec, candidates = geometry
+        virtual_h = _virtual_edge_hydrogens(
+            atoms, adj, coords_by_id, cell, occupied_edges, sites, origin, model,
+            spatial_grid=spatial_grid, by_id=by_id,
+        )
+        ok, _, _ = _score_candidate_atoms(
+            candidates, local_coords, local_ids, local_elements, pbc=pbc, cell=cell,
+            inv_cell=inv_cell, virtual_h_coords=virtual_h,
+        )
+        if not ok:
+            return False
+        oxygen_tag = "OF" if group == "ether" else "ON"
     else:
         site_id = sites[0]
         raw_direction = _outward(model, site_id, neighbors=adj, coordinates=coords_by_id, cell=cell)
         direction, in_plane_perp, z_axis = _orthonormal_edge_frame(raw_direction)
         site_13 = {nbr for nbr, _, _ in adj[site_id]}
 
-        if group == "carbonyl":
+        if group == "phenol":
+            o_pos = origin + 1.36 * direction
+            virtual_h = _virtual_edge_hydrogens(
+                atoms, adj, coords_by_id, cell, occupied_edges, sites, origin, model,
+                spatial_grid=spatial_grid, by_id=by_id,
+            )
+            best = None
+            angle = math.radians(180 - 109.0)
+            for sign in (1, -1):
+                h_pos = o_pos + 0.97 * (math.cos(angle) * direction + sign * math.sin(angle) * in_plane_perp)
+                ok, clearance, _ = _score_candidate_atoms(
+                    [(o_pos, "O", {site_id}, site_13), (h_pos, "H", set(), {site_id})],
+                    local_coords, local_ids, local_elements, pbc=pbc, cell=cell,
+                    inv_cell=inv_cell, virtual_h_coords=virtual_h,
+                )
+                if ok and (best is None or clearance > best[0]):
+                    best = (clearance, h_pos)
+            if best is None:
+                return False
+            new_atoms_spec = [("O", o_pos, "O3", 0), ("H", best[1], "H4", 0)]
+            bond_spec = [(site_id, "O3", 1.0, (0, 0, 0)), ("O3", "H4", 1.0, (0, 0, 0))]
+            oxygen_tag = "O3"
+        elif group == "carbonyl":
             o_pos = origin + 1.23 * direction
             ok, _, _ = _score_candidate_atoms(
                 [(o_pos, "O", {site_id}, site_13)],
@@ -2239,6 +2345,13 @@ def _place_group(
             model, sites[1], "CK", resname, resid, group_id, group, True,
             by_id=by_id, bond_by_atom=bond_by_atom,
         )
+    elif group in PRIORITY3_GROUPS:
+        site_name = {"phenol": "C2", "ether": "CI", "lactone": "CI"}[group]
+        _set_site(model, sites[0], site_name, resname, resid, group_id, group,
+                  by_id=by_id, bond_by_atom=bond_by_atom)
+        if group in FUSED_EDGE_GROUPS:
+            # The second shared carbon remains a normal aromatic GGG residue.
+            by_id[sites[1]]["metadata"].update(group_id=group_id, group=group)
     else:
         _set_site(
             model,
@@ -2307,7 +2420,7 @@ def _place_group(
             "site_ids": list(sites),
             "atom_ids": atom_ids,
             "oxygen_id": tag_to_id[oxygen_tag],
-            "face": chosen_face,
+            "face": 0 if group in PRIORITY3_GROUPS else chosen_face,
         }
     )
     return True
@@ -2316,7 +2429,7 @@ def _place_group(
 def _parse_group_requests(requested):
     raw_specs, fixed = {}, {}
     has_relative = False
-    for group in GROUPS:
+    for group in GROUPS + tuple(g for g in PRIORITY3_GROUPS if g in requested):
         value = requested.get(group, 0)
         label = f"groups.{group}"
         if not isinstance(value, dict):
@@ -2333,7 +2446,7 @@ def _parse_group_requests(requested):
             sites = value["id"]
             if not isinstance(sites, list):
                 raise ValueError(f"{label}.id must be a list of original carbon sites")
-            if group in ("epoxide", "epoxide_eph", "epoxide_ept"):
+            if group in ("epoxide", "epoxide_eph", "epoxide_ept", *FUSED_EDGE_GROUPS):
                 if any(not isinstance(pair, list) or len(pair) != 2 for pair in sites):
                     raise ValueError(f"{label}.id must list C-C pairs [[a,b],...]")
                 fixed[group] = [list(pair) for pair in sites]
@@ -2383,8 +2496,7 @@ def _resolve_group_counts(base, raw_specs, has_relative):
     eph_cap = None
     ept_cap = None
     counts = {}
-    for group in GROUPS:
-        spec = raw_specs[group]
+    for group, spec in raw_specs.items():
         if not isinstance(spec, dict):
             counts[group] = spec
             continue
@@ -2399,13 +2511,13 @@ def _resolve_group_counts(base, raw_specs, has_relative):
                 if epx_cap is None:
                     epx_cap = len(_max_matching(base, basal, det_rng))
                 ref_capacity = epx_cap
-            elif group in ("carbonyl", "COOH", "COO"):
+            elif group in ("carbonyl", "COOH", "COO", "phenol"):
                 ref_capacity = len(edge)
             elif group == "epoxide_eph":
                 if eph_cap is None:
                     eph_cap = len(_bipartite_matching(ns, sorted(basal), edge, det_rng))
                 ref_capacity = eph_cap
-            else:  # epoxide_ept
+            else:  # Edge motifs that each occupy a disjoint pair of degree-two carbons
                 if ept_cap is None:
                     ept_cap = len(_max_matching(base, edge, det_rng))
                 ref_capacity = ept_cap
@@ -3114,12 +3226,12 @@ def _decorate(
                     raise ValueError(
                         "groups.epoxide_eph.id requires one degree-3 basal and one degree-2 edge carbon"
                     )
-            elif group == "epoxide_ept":
+            elif group in ("epoxide_ept", *FUSED_EDGE_GROUPS):
                 for identifier in site:
                     if identifier not in edge:
-                        raise ValueError("groups.epoxide_ept.id requires degree-2 carbon sites")
+                        raise ValueError(f"groups.{group}.id requires degree-2 carbon sites")
                 if not any(j == site[1] for j, _, _ in ns[site[0]]):
-                    raise ValueError("groups.epoxide_ept.id requires actual edge C-C bonds")
+                    raise ValueError(f"groups.{group}.id requires actual edge C-C bonds")
             else:
                 for identifier in site:
                     if identifier not in edge:
@@ -3138,10 +3250,12 @@ def _decorate(
         sum(random_counts[g] for g in ("carbonyl", "COOH", "COO"))
         + random_counts["epoxide_eph"]
         + 2 * random_counts["epoxide_ept"]
+        + random_counts.get("phenol", 0)
+        + 2 * sum(random_counts.get(g, 0) for g in FUSED_EDGE_GROUPS)
     )
     basal_count = random_counts["OH"] + 2 * random_counts["epoxide"] + random_counts["epoxide_eph"]
 
-    report_keys = GROUPS if has_p2 else LEGACY_GROUPS
+    report_keys = (GROUPS if has_p2 else LEGACY_GROUPS) + tuple(g for g in PRIORITY3_GROUPS if g in counts)
     requested_report = {k: counts[k] for k in report_keys}
     capacity = {"eligible_edge_carbons": len(edge), "eligible_basal_carbons": len(basal)}
     suggestions = ["Enlarge the sheet", "Reduce requested group counts", "Change the seed"]
@@ -3189,6 +3303,16 @@ def _decorate(
                     attempts=0,
                     suggestions=suggestions,
                 )
+
+    fused_count = sum(random_counts.get(g, 0) for g in FUSED_EDGE_GROUPS)
+    if fused_count:
+        pair_capacity = len(_max_matching(base, set(edge), random.Random(0)))
+        capacity["max_disjoint_fused_edge_sites"] = pair_capacity
+        if fused_count + random_counts["epoxide_ept"] > pair_capacity:
+            raise PlacementError(
+                "Requested fused rings and edge epoxides exceed disjoint edge C-C bonds",
+                requested=requested_report, capacity=capacity, attempts=0, suggestions=suggestions,
+            )
 
     mode = placement_spec["mode"] if placement_spec is not None else "random"
     is_irregular = is_island_mode and placement_spec["style"] == "irregular"
@@ -3472,7 +3596,7 @@ def _decorate(
                         placed_basal_pts.append(base_coords[sites[0]][:2])
                     else:
                         placed_basal_pts.append(_pair_midpoint(base_coords, sites[0], sites[1], base)[:2])
-            for gname in ("COOH", "COO", "carbonyl", "epoxide_eph", "epoxide_ept"):
+            for gname in ("COOH", "COO", "carbonyl", "epoxide_eph", "epoxide_ept", *PRIORITY3_GROUPS):
                 for sites in fixed.get(gname, ()):
                     if len(sites) == 1:
                         placed_edge_pts.append(base_coords[sites[0]][:2])
@@ -3544,7 +3668,7 @@ def _decorate(
                             continue
                         if sub_quota[sublattice_map[cand]] <= 0:
                             continue
-                    if matcher is not None and (is_pair or sub_quota is not None):
+                    if matcher is not None and (is_pair or sub_quota is not None) and group_name not in FUSED_EDGE_GROUPS:
                         if is_pair:
                             ok_k, kek_token = matcher.check_remove_pair(cand[0], cand[1])
                         else:
@@ -3766,9 +3890,43 @@ def _decorate(
                     if placed_here < needed:
                         success = False
 
-        # 3. Place edge groups (COOH, COO, carbonyl)
+        # Both orientations of a fused ring consume the same two edge sites.
+        for group in FUSED_EDGE_GROUPS:
+            if not success or not counts.get(group):
+                continue
+            needed = counts[group]
+            if group in fixed:
+                candidates = fixed[group]
+            else:
+                eligible = set(edge) - used_edge
+                candidates = [(a, b) for a in edge_pool if a in eligible
+                              for b, _, _ in ns[a] if b in eligible]
+                if mode == "dispersed":
+                    success = _place_dispersed(
+                        candidates, lambda p: _pair_midpoint(base_coords, *p, base),
+                        placed_edge_pts, needed, group, True, used_edge.update,
+                    )
+                    continue
+            for sites in candidates:
+                if any(s in used_edge for s in sites):
+                    continue
+                if _place_group(
+                    model, group, sites, 0, group_id, faces=faces, adj=adj,
+                    coords_by_id=coords_by_id, occupied_edges=occupied_edges,
+                    spatial_grid=spatial_grid, by_id=by_id, bond_by_atom=bond_by_atom,
+                ):
+                    used_edge.update(sites)
+                    group_id += 1
+                    achieved[group] += 1
+                    if achieved[group] == needed:
+                        break
+            success = achieved[group] == needed
+
+        # 3. Place single-site edge groups
         if success:
-            for group in ("COOH", "COO", "carbonyl"):
+            for group in ("COOH", "COO", "carbonyl", "phenol"):
+                if group not in counts:
+                    continue
                 if group in fixed:
                     for sites in fixed[group]:
                         face = 1 if faces == "up" else -1 if faces == "down" else rng.choice([-1, 1])
@@ -4606,7 +4764,7 @@ def build_sheet(recipe: dict) -> dict:
     edge_type="zigzag"|"armchair" (for hexagonal), seed, pbc=[x,y,false],
     bond_length=1.42 Å, vacuum=40 Å, vacancies=count or original ID list,
     holes=[{center:[x,y],radius:r} or {size:n,seed_atom:id}] or hole profile,
-    groups={OH,epoxide,carbonyl,COOH,COO,epoxide_eph,epoxide_ept} or
+    groups={OH,epoxide,carbonyl,COOH,COO,epoxide_eph,epoxide_ept,phenol,ether,lactone} or
     composition/c_over_o/o_over_c,
     faces=both/up/down, placement="random"|"island"|"dispersed"|{mode:...}.
     """
@@ -4753,7 +4911,7 @@ def build_sheet(recipe: dict) -> dict:
             dim_meta = {"rounding_policy": "inscribed_in_nx_ny", "nx": nx, "ny": ny}
 
     requested = recipe.get("groups", {})
-    if not isinstance(requested, dict) or set(requested) - set(GROUPS):
+    if not isinstance(requested, dict) or set(requested) - set(GROUPS + PRIORITY3_GROUPS):
         raise ValueError("Unknown functional group")
     comp_spec = _parse_composition_spec(recipe)
     raw_specs, fixed, has_relative = _parse_group_requests(requested)
@@ -5020,7 +5178,8 @@ def build_sheet(recipe: dict) -> dict:
             atom["resid"] = next_resid
             next_resid += 1
     model["metadata"]["recipe"] = copy.deepcopy(recipe)
-    event_counts = {g: counts[g] for g in (GROUPS if has_p2 else LEGACY_GROUPS)}
+    report_groups = (GROUPS if has_p2 else LEGACY_GROUPS) + tuple(g for g in PRIORITY3_GROUPS if g in counts)
+    event_counts = {g: counts[g] for g in report_groups}
     if has_relative:
         model["metadata"]["resolved_group_counts"] = dict(event_counts)
     if comp_report is not None:

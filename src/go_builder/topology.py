@@ -26,10 +26,12 @@ from .ff import DEFAULT_REFERENCE, assign_current_fragments, normalize_libraries
 from .ff_v3 import (
     RES_COLORS_EPX,
     assign_gaff2_v3,
+    assign_gaff2_v31,
     compute_l0_v2_charges,
     load_custom_charges,
     resolve_force_field_preset,
     verify_v3_bundle,
+    verify_v31_bundle,
 )
 
 ENGINE_SOURCES = [
@@ -42,7 +44,7 @@ ENGINE_SOURCES = [
 # Register custom GO atom types with LEaP `addAtomTypes` so `set default PBRadii`
 # resolves true element/bonding Born radii & screens (matching ParmEd `ChRad`)
 # rather than falling back to (1.50 A, 0.80).
-_CUSTOM_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
+_V30_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
     # gaff2_v3 18 custom GO-only atom types
     "ga": ("C", "sp2"),
     "gb": ("C", "sp2"),
@@ -62,6 +64,31 @@ _CUSTOM_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
     "go": ("O", "sp2"),
     "gq": ("O", "sp2"),
     "gu": ("O", "sp2"),
+}
+
+_V31_EXTRA_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
+    # gaff2_v3.1 12 additive Priority-3 edge atom types (PHN/ETH/LAC)
+    "g2": ("C", "sp2"),
+    "g3": ("O", "sp3"),
+    "g4": ("H", "sp3"),
+    "g5": ("C", "sp2"),
+    "g7": ("H", "sp3"),
+    "gf": ("O", "sp3"),
+    "gl": ("C", "sp2"),
+    "gn": ("O", "sp2"),
+    "gs": ("O", "sp3"),
+    "gv": ("C", "sp2"),
+    "g8": ("C", "sp3"),
+    "g9": ("H", "sp3"),
+}
+
+_V31_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
+    **_V30_LEAP_ATOM_TYPES,
+    **_V31_EXTRA_LEAP_ATOM_TYPES,
+}
+
+_CUSTOM_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
+    **_V31_LEAP_ATOM_TYPES,
     # legacy gaff2_current non-standard GAFF2 types
     "c6": ("C", "sp3"),
     "op": ("O", "sp3"),
@@ -224,11 +251,14 @@ def prepare_amber(
     if run and executable is None:
         raise ValueError(f"tleap executable unavailable: {tleap}")
 
-    if resolved_preset == "gaff2_v3":
-        bundle = verify_v3_bundle(reference_dir)
-        frcmod_name = "GO_gaff2_v3.frcmod"
+    if resolved_preset in ("gaff2_v3", "gaff2_v3.1"):
+        is_v31 = resolved_preset == "gaff2_v3.1"
+        bundle = verify_v31_bundle(reference_dir) if is_v31 else verify_v3_bundle(reference_dir)
+        frcmod_name = "GO_gaff2_v3.1.frcmod" if is_v31 else "GO_gaff2_v3.frcmod"
         frcmod_sha = bundle["frcmod_sha256"]
-        assigned = assign_gaff2_v3(
+        assign_fn = assign_gaff2_v31 if is_v31 else assign_gaff2_v3
+        lib_suffix = "_gaff2_v3.1.lib" if is_v31 else "_gaff2_v3.lib"
+        assigned = assign_fn(
             model,
             reference_dir=reference_dir,
             verified_bundle=bundle,
@@ -237,7 +267,7 @@ def prepare_amber(
             parameter_templates=parameter_templates,
         )
         output_dir.mkdir(parents=True)
-        v3_lib_out = output_dir / "v3_libraries"
+        v3_lib_out = output_dir / ("v31_libraries" if is_v31 else "v3_libraries")
         v3_lib_out.mkdir(parents=True)
         audit = {}
         ref_dir = Path(bundle["reference_dir"])
@@ -245,7 +275,7 @@ def prepare_amber(
         for lib_name, lib_raw in sorted(bundle["lib_bytes"].items()):
             dest = v3_lib_out / lib_name
             dest.write_bytes(lib_raw)
-            res_key = lib_name.removesuffix("_gaff2_v3.lib")
+            res_key = lib_name.removesuffix(lib_suffix)
             audit[res_key] = {
                 "source": str(ref_dir / lib_name),
                 "sha256": manifest_files[lib_name]["sha256"],
@@ -335,13 +365,14 @@ def prepare_amber(
         extra = ["loadAmberParams junction.frcmod"]
     residues = _residue_map(assigned)
     assigned["atoms"].sort(key=lambda atom: residues[(atom["resid"], atom["resname"])])
-    leap_type_keys = (
-        sorted(k for k in _CUSTOM_LEAP_ATOM_TYPES if k.startswith("g"))
-        if resolved_preset == "gaff2_v3"
-        else sorted(
+    if resolved_preset == "gaff2_v3":
+        leap_type_keys = sorted(_V30_LEAP_ATOM_TYPES)
+    elif resolved_preset == "gaff2_v3.1":
+        leap_type_keys = sorted(_V31_LEAP_ATOM_TYPES)
+    else:
+        leap_type_keys = sorted(
             {a["atom_type"] for a in assigned["atoms"] if a["atom_type"] in _CUSTOM_LEAP_ATOM_TYPES}
         )
-    )
     add_atom_types_lines = []
     if leap_type_keys:
         add_atom_types_lines.append("addAtomTypes {")

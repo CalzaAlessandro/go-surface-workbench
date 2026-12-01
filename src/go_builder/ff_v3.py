@@ -21,6 +21,7 @@ import json
 import math
 from collections import deque
 from copy import deepcopy
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,7 @@ def _resolve_reference_dir(subpath: str) -> Path:
 
 
 DEFAULT_V3_REFERENCE = _resolve_reference_dir("gaff2_v3")
+DEFAULT_V31_REFERENCE = _resolve_reference_dir("gaff2_v3.1")
 DEFAULT_CURRENT_REFERENCE = _resolve_reference_dir("current")
 
 EPX_COLOR_TYPES = ("gx", "gy", "gz", "ge")
@@ -60,6 +62,8 @@ V3_RESIDUE_NAMES = (
     *RES_COLORS_EPH,
     *RES_COLORS_EPT,
 )
+V31_EXTRA_RESIDUE_NAMES = ("PHN", "ETH", "EF1", "EF2", "LA6", "LC6", "LA5", "LC5")
+V31_RESIDUE_NAMES = (*V3_RESIDUE_NAMES, *V31_EXTRA_RESIDUE_NAMES)
 
 FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
     "gaff2_v3": {
@@ -75,6 +79,23 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "description": (
             "Block 2 validated AMBER GAFF2 v3 (18 GO-only types, 4-color epoxides) "
             "+ L0_v2 dual-regime HF/6-31G* MK RESP charges."
+        ),
+    },
+    "gaff2_v3.1": {
+        "name": "gaff2_v3.1",
+        "preset_id": "gaff2_v3.1",
+        "version": "3.1.0",
+        "tier": "optional_extension",
+        "default": False,
+        "charge_model": "l0_v2_v31",
+        "frcmod_filename": "GO_gaff2_v3.1.frcmod",
+        "bonded_model": (
+            "GAFF2 + GO_gaff2_v3.1.frcmod (30 lowercase GO-only types: frozen v3.0 + additive PHN/ETH/LAC)"
+        ),
+        "status": "validated_block4b_extension",
+        "description": (
+            "Block 4B additive Priority-3 edge extension (phenols PHN, planar furanic ethers ETH, "
+            "edge lactones LAC) over frozen GAFF2-GO 1.0 + GO-RBI v3.1_local charges."
         ),
     },
     "gaff2_current": {
@@ -98,8 +119,16 @@ _PRESET_ALIASES = {
     "gaff2_v3": "gaff2_v3",
     "gaff2-v3": "gaff2_v3",
     "v3": "gaff2_v3",
+    "gaff2_go_1.0": "gaff2_v3",
+    "gaff2-go-1.0": "gaff2_v3",
     "recommended": "gaff2_v3",
     "resp-l0-v2": "gaff2_v3",
+    "gaff2_v3.1": "gaff2_v3.1",
+    "gaff2-v3.1": "gaff2_v3.1",
+    "gaff2_v3_1": "gaff2_v3.1",
+    "v3.1": "gaff2_v3.1",
+    "gaff2_go_1.1": "gaff2_v3.1",
+    "gaff2-go-1.1": "gaff2_v3.1",
     "gaff2_current": "gaff2_current",
     "gaff2-current": "gaff2_current",
     "current": "gaff2_current",
@@ -163,15 +192,21 @@ def resolve_force_field_preset(name: str | None) -> str:
 
 def list_force_field_presets() -> list[dict[str, Any]]:
     """Return metadata records for packaged AMBER GO force-field presets."""
-    return [dict(FORCE_FIELD_PRESETS[k]) for k in ("gaff2_v3", "gaff2_current")]
+    return [dict(FORCE_FIELD_PRESETS[k]) for k in ("gaff2_v3", "gaff2_v3.1", "gaff2_current")]
 
 
-def verify_v3_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
-    """Verify presence and SHA-256 checksums of every file in resources/reference/gaff2_v3."""
-    ref_dir = Path(reference_dir or DEFAULT_V3_REFERENCE).resolve()
+def _verify_bundle_common(
+    ref_dir: Path,
+    *,
+    label: str,
+    required_files: set[str],
+    frcmod_name: str,
+    charges_name: str,
+    lib_suffix: str,
+) -> dict[str, Any]:
     prov_path = ref_dir / "PROVENANCE.json"
     if not prov_path.is_file():
-        raise ValueError(f"Missing gaff2_v3 PROVENANCE.json in {ref_dir}")
+        raise ValueError(f"Missing {label} PROVENANCE.json in {ref_dir}")
     prov_bytes = prov_path.read_bytes()
     prov_sha256 = _sha256_bytes(prov_bytes)
     provenance = json.loads(
@@ -183,21 +218,10 @@ def verify_v3_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
     files = provenance.get("files")
     if not isinstance(files, dict):
         raise ValueError("Malformed PROVENANCE.json: missing files manifest")
-    required_files = {
-        "GO_gaff2_v3.frcmod",
-        "L0_v2_charges.json",
-        "leaprc.go_gaff2_v3",
-        "GO_gaff2_v3_ffnonbonded.itp",
-        "GO_gaff2_v3_ffbonded.itp",
-        "GO_gaff2_v3_openmm.xml",
-        "GO_gaff2_v3_lammps.inc",
-    } | {
-        f"{res}_gaff2_v3.lib" for res in V3_RESIDUE_NAMES
-    }
     missing_required = sorted(required_files - set(files))
     if missing_required:
         raise ValueError(
-            f"Incomplete gaff2_v3 bundle manifest; missing required entries: {missing_required}"
+            f"Incomplete {label} bundle manifest; missing required entries: {missing_required}"
         )
     expected_names = set(files) | {"PROVENANCE.json"}
     extra_files = sorted(
@@ -205,7 +229,7 @@ def verify_v3_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
     )
     if extra_files:
         raise ValueError(
-            f"Unmanifested file(s) found in gaff2_v3 bundle directory: {extra_files}"
+            f"Unmanifested file(s) found in {label} bundle directory: {extra_files}"
         )
     payload_bytes: dict[str, bytes] = {}
     for fname, meta in files.items():
@@ -215,28 +239,72 @@ def verify_v3_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
             raise ValueError(f"Malformed manifest entry for {fname!r} in PROVENANCE.json")
         target = ref_dir / fname
         if not target.is_file():
-            raise ValueError(f"Missing gaff2_v3 bundle file: {target}")
+            raise ValueError(f"Missing {label} bundle file: {target}")
         raw = target.read_bytes()
         if _sha256_bytes(raw) != meta["sha256"]:
-            raise ValueError(f"gaff2_v3 SHA-256 mismatch for {fname}")
+            raise ValueError(f"{label} SHA-256 mismatch for {fname}")
         payload_bytes[fname] = raw
     lib_bytes = {
         fname: payload_bytes[fname]
         for fname in sorted(files)
-        if fname.endswith("_gaff2_v3.lib")
+        if fname.endswith(lib_suffix)
     }
     return {
         "reference_dir": str(ref_dir),
         "provenance": provenance,
         "provenance_sha256": prov_sha256,
-        "frcmod_path": ref_dir / "GO_gaff2_v3.frcmod",
-        "frcmod_sha256": files["GO_gaff2_v3.frcmod"]["sha256"],
-        "frcmod_bytes": payload_bytes["GO_gaff2_v3.frcmod"],
-        "l0_v2_path": ref_dir / "L0_v2_charges.json",
-        "l0_v2_sha256": files["L0_v2_charges.json"]["sha256"],
-        "l0_v2_bytes": payload_bytes["L0_v2_charges.json"],
+        "frcmod_path": ref_dir / frcmod_name,
+        "frcmod_sha256": files[frcmod_name]["sha256"],
+        "frcmod_bytes": payload_bytes[frcmod_name],
+        "l0_v2_path": ref_dir / charges_name,
+        "l0_v2_sha256": files[charges_name]["sha256"],
+        "l0_v2_bytes": payload_bytes[charges_name],
         "lib_bytes": lib_bytes,
     }
+
+
+def verify_v3_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
+    """Verify presence and SHA-256 checksums of every file in resources/reference/gaff2_v3."""
+    ref_dir = Path(reference_dir or DEFAULT_V3_REFERENCE).resolve()
+    required_files = {
+        "GO_gaff2_v3.frcmod",
+        "L0_v2_charges.json",
+        "leaprc.go_gaff2_v3",
+        "GO_gaff2_v3_ffnonbonded.itp",
+        "GO_gaff2_v3_ffbonded.itp",
+        "GO_gaff2_v3_openmm.xml",
+        "GO_gaff2_v3_lammps.inc",
+    } | {f"{res}_gaff2_v3.lib" for res in V3_RESIDUE_NAMES}
+    return _verify_bundle_common(
+        ref_dir,
+        label="gaff2_v3",
+        required_files=required_files,
+        frcmod_name="GO_gaff2_v3.frcmod",
+        charges_name="L0_v2_charges.json",
+        lib_suffix="_gaff2_v3.lib",
+    )
+
+
+def verify_v31_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
+    """Verify presence and SHA-256 checksums of every file in resources/reference/gaff2_v3.1."""
+    ref_dir = Path(reference_dir or DEFAULT_V31_REFERENCE).resolve()
+    required_files = {
+        "GO_gaff2_v3.1.frcmod",
+        "L0_v2_v31_charges.json",
+        "leaprc.go_gaff2_v3.1",
+        "GO_gaff2_v3.1_ffnonbonded.itp",
+        "GO_gaff2_v3.1_ffbonded.itp",
+        "GO_gaff2_v3.1_openmm.xml",
+        "GO_gaff2_v3.1_lammps.inc",
+    } | {f"{res}_gaff2_v3.1.lib" for res in V31_RESIDUE_NAMES}
+    return _verify_bundle_common(
+        ref_dir,
+        label="gaff2_v3.1",
+        required_files=required_files,
+        frcmod_name="GO_gaff2_v3.1.frcmod",
+        charges_name="L0_v2_v31_charges.json",
+        lib_suffix="_gaff2_v3.1.lib",
+    )
 
 
 def _check_v3_preconditions(model: dict[str, Any]) -> None:
@@ -695,17 +763,65 @@ def _expected_formal_charge(model: dict[str, Any], roles: list[str]) -> int:
     return expected
 
 
-def compute_l0_v2_charges(
+def _round_v31_charges(
+    q: np.ndarray,
+    expected_fc: int,
+    roles: list[str],
+    role_charges: dict[str, float],
+    delta_sheet: float,
+    anchor_targets: list[tuple[int, list[tuple[int, float]], float]],
+) -> np.ndarray:
+    """Close the six-decimal vector without using atom IDs or the position in an array."""
+    scale = 1_000_000
+    # Ignore floating-point noise far below the output resolution before ranking.
+    scaled = np.round(q * scale, 8)
+    units = np.rint(scaled).astype(np.int64)
+    target = expected_fc * scale
+    diff = target - int(units.sum())
+    if diff:
+        # Apply the largest remainders first. Treat equal charges as a group:
+        # changing only one equivalent site would make the result depend on its label.
+        groups: dict[float, list[int]] = {}
+        for i, value in enumerate(scaled):
+            groups.setdefault(float(value), []).append(i)
+        direction = 1 if diff > 0 else -1
+        for value in sorted(groups, key=lambda v: (-direction * (v - round(v)), v)):
+            remainder = direction * (value - round(value))
+            if remainder <= 0:
+                break
+            indices = groups[value]
+            if len(indices) <= abs(diff):
+                units[indices] += direction
+                diff -= direction * len(indices)
+                if not diff:
+                    break
+    if diff:
+        # When symmetry precludes the chosen group increments, balance each
+        # carboxylate's rounded contribution at its own chemically distinct anchor.
+        units = np.array([round(role_charges[role] * scale) for role in roles], dtype=np.int64)
+        local = round(role_charges["COO_C"] * scale) + 2 * round(role_charges["COO_O"] * scale)
+        for anchor, targets, weight_sum in anchor_targets:
+            added = 0
+            for j, weight in targets:
+                increment = round(delta_sheet * (weight / weight_sum) * scale)
+                units[j] += increment
+                added += increment
+            units[anchor] += -scale - local - round(role_charges["COO_anchor"] * scale) - added
+    if int(units.sum()) != target:
+        raise ValueError("L0_v2 six-decimal integer charge closure failed")
+    return units / scale
+
+
+def _compute_dual_regime_l0_charges(
     model: dict[str, Any],
-    roles: list[str] | None = None,
+    roles: list[str],
+    l0_data: dict[str, Any],
+    l0_sha256: str,
     *,
-    reference_dir: str | Path | None = None,
-    verified_bundle: dict[str, Any] | None = None,
+    role_charges: dict[str, float],
+    charge_model_label: str,
+    close_six_decimals: bool = False,
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """Compute exact L0_v2 (L0_v2c_a030) dual-regime HF/6-31G* MK RESP charges."""
-    info = verified_bundle if verified_bundle is not None else verify_v3_bundle(reference_dir)
-    l0_data = json.loads(info["l0_v2_bytes"].decode("utf-8"))
-    roles = _validate_roles_arg(model, roles)
     atoms = model["atoms"]
     n_atoms = len(atoms)
     id2i = {a["id"]: i for i, a in enumerate(atoms)}
@@ -715,7 +831,6 @@ def compute_l0_v2_charges(
         adj[ia].append(ib)
         adj[ib].append(ia)
 
-    role_q = {k: _to_charge_float(v) for k, v in l0_data["role_charges_e"].items()}
     acceptor_roles = set(l0_data["acceptor_roles"])
     exclude_roles = set(l0_data["exclude_bfs_roles"])
     alpha = _to_charge_float(l0_data["alpha"])
@@ -724,10 +839,14 @@ def compute_l0_v2_charges(
     d_max = int(l0_data["d_max"])
     delta_sheet = _to_charge_float(l0_data["delta_sheet_e"])
 
-    q = np.array([float(role_q[r]) for r in roles], dtype=float)
+    q = np.array([float(role_charges[r]) for r in roles], dtype=float)
     n_coo = sum(1 for r in roles if r == "COO_anchor")
     expected_fc = _expected_formal_charge(model, roles)
 
+    # The archived mixed P3 + carboxylate predictor includes its own anchor.
+    # The frozen P1+2 charge model starts at distance one.
+    min_distance = 0 if close_six_decimals and any(r in V31_NEW_ROLES for r in roles) else 1
+    anchor_targets: list[tuple[int, list[tuple[int, float]], float]] = []
     if abs(delta_sheet) > 0.0 and n_coo > 0:
         m_mat = np.zeros((n_atoms, 4), dtype=float)
         for i, r in enumerate(roles):
@@ -750,20 +869,26 @@ def compute_l0_v2_charges(
                 targets = [
                     (j, 1.0 if alpha == 0.0 else math.exp(-alpha * d))
                     for j, d in dist.items()
-                    if 1 <= d <= d_max and roles[j] in acceptor_roles
+                    if min_distance <= d <= d_max and roles[j] in acceptor_roles
                 ]
                 if not targets:
                     raise ValueError(
                         f"No eligible sp2 acceptor carbon within d_max={d_max} bonds of carboxylate anchor {atoms[i]['id']}"
                     )
-                wsum = sum(w for _, w in targets)
+                if close_six_decimals:
+                    wsum = math.fsum(w for _, w in targets)
+                    anchor_targets.append((i, targets, wsum))
+                else:
+                    # Preserve the frozen v3.0 floating-point operation order.
+                    wsum = sum(w for _, w in targets)
                 for j, w in targets:
                     m_mat[j, 3] += w / wsum
         for i, r in enumerate(roles):
             if r in ("COO_C", "COO_O", "COO_anchor"):
                 q[i] = 0.0
         x_coo = np.array(
-            [role_q["COO_C"], role_q["COO_O"], role_q["COO_anchor"], delta_sheet], dtype=float
+            [role_charges["COO_C"], role_charges["COO_O"], role_charges["COO_anchor"], delta_sheet],
+            dtype=float,
         )
         q = q + m_mat @ x_coo
         regime = "anionic_sp2_delocalization"
@@ -780,7 +905,7 @@ def compute_l0_v2_charges(
         )
 
     charge_meta = {
-        "charge_model": "L0_v2c_a030",
+        "charge_model": charge_model_label,
         "regime": regime,
         "n_coo": n_coo,
         "formal_charge_e": expected_fc,
@@ -789,9 +914,49 @@ def compute_l0_v2_charges(
         "alpha": alpha,
         "d_max": d_max,
         "delta_sheet_e": delta_sheet,
-        "l0_v2_sha256": info["l0_v2_sha256"],
+        "l0_v2_sha256": l0_sha256,
     }
-    return q, charge_meta
+    if not close_six_decimals:
+        return q, charge_meta
+
+    q_closed = _round_v31_charges(q, expected_fc, roles, role_charges, delta_sheet, anchor_targets)
+    fmt_dec_err = float(sum(Decimal(f"{float(v):.6f}") for v in q_closed) - Decimal(expected_fc))
+    if fmt_dec_err != 0.0:
+        raise RuntimeError(f"6-decimal Decimal closure check failed: residual={fmt_dec_err}")
+    net_q_closed = float(math.fsum(q_closed.tolist()))
+    residual_closed = net_q_closed - float(expected_fc)
+
+    charge_meta.update({
+        "net_charge_e": net_q_closed,
+        "charge_residual_e": residual_closed,
+        "min_acceptor_distance_bonds": min_distance,
+        "exact_6dec_integer_closed": True,
+        "net_charge_6dec_decimal_err_e": fmt_dec_err,
+        "max_quantization_shift_e": float(np.max(np.abs(q_closed - q))),
+    })
+    return q_closed, charge_meta
+
+
+def compute_l0_v2_charges(
+    model: dict[str, Any],
+    roles: list[str] | None = None,
+    *,
+    reference_dir: str | Path | None = None,
+    verified_bundle: dict[str, Any] | None = None,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Compute exact L0_v2 (L0_v2c_a030) dual-regime HF/6-31G* MK RESP charges."""
+    info = verified_bundle if verified_bundle is not None else verify_v3_bundle(reference_dir)
+    l0_data = json.loads(info["l0_v2_bytes"].decode("utf-8"))
+    roles = _validate_roles_arg(model, roles)
+    role_q = {k: _to_charge_float(v) for k, v in l0_data["role_charges_e"].items()}
+    return _compute_dual_regime_l0_charges(
+        model,
+        roles,
+        l0_data,
+        info["l0_v2_sha256"],
+        role_charges=role_q,
+        charge_model_label="L0_v2c_a030",
+    )
 
 
 def compute_current_lib_role_charges(
@@ -879,11 +1044,17 @@ def load_custom_charges(
     roles: list[str] | None = None,
 ) -> tuple[np.ndarray, dict[str, Any]]:
     """Load and validate explicit per-atom partial charges with full provenance tracking."""
+    return _load_custom_charges_for_roles(charges_source, model, _validate_roles_arg(model, roles))
+
+
+def _load_custom_charges_for_roles(
+    charges_source: str | Path | dict[str, Any] | list[float] | np.ndarray,
+    model: dict[str, Any],
+    roles: list[str],
+) -> tuple[np.ndarray, dict[str, Any]]:
     atoms = model["atoms"]
     n = len(atoms)
-    roles = _validate_roles_arg(model, roles)
     expected_fc = _expected_formal_charge(model, roles)
-
     source_sha256 = None
     source_desc = "inline_custom"
     external_prov: dict[str, Any] | None = None
@@ -1067,6 +1238,603 @@ def assign_gaff2_v3(
         "custom_combination": custom_combo,
         "name": "GAFF2 + GO_gaff2_v3.frcmod",
         "bonded_model": "GO_gaff2_v3 (18 lowercase GO-only types, 4-color DSATUR epoxides)",
+        "charge_model": charge_meta["charge_model"],
+        "charge_regime": charge_meta["regime"],
+        "charge_info": charge_meta,
+        "frcmod_sha256": bundle["frcmod_sha256"],
+        "provenance_sha256": bundle["provenance_sha256"],
+        "epoxide_colors_used": len(set(atom_color.values())),
+    }
+    return assigned
+
+
+V31_NEW_ROLES = (
+    "phenol_C",
+    "phenol_O",
+    "phenol_H",
+    "ether_O",
+    "ether_C",
+    "ether_CH",
+    "ether_H",
+    "lactone_C_ipso",
+    "lactone_CH_ipso",
+    "lactone_C_carb",
+    "lactone_O_carb",
+    "lactone_O_ring",
+    "lactone_C_sp2",
+    "lactone_CH2",
+    "lactone_H",
+)
+V31_ALL_ROLES = set(_ROLE_TO_CURRENT_LIB_KEY) | set(V31_NEW_ROLES)
+
+
+def _shortest_path_excluding(
+    adj: list[list[int]], src: int, dst: int, forbidden: set[int], max_dist: int = 4
+) -> int | None:
+    if src == dst:
+        return 0
+    vis = {src}
+    dq = deque([(src, 0)])
+    while dq:
+        u, d = dq.popleft()
+        if d >= max_dist:
+            continue
+        for v in adj[u]:
+            if v in forbidden or v in vis:
+                continue
+            if v == dst:
+                return d + 1
+            vis.add(v)
+            dq.append((v, d + 1))
+    return None
+
+
+def _perceive_v31_graph(
+    model: dict[str, Any],
+) -> tuple[list[str], list[tuple[int, str, list[tuple[int, str]]]], list[str], dict[int, int]]:
+    """Additive Priority 1+2+3 (PHN/ETH/LAC) perception invariant to ordering & Kekule bonds."""
+    _check_v3_preconditions(model)
+    atoms = model["atoms"]
+    n = len(atoms)
+    id2i = {a["id"]: i for i, a in enumerate(atoms)}
+    adj: list[list[int]] = [[] for _ in range(n)]
+    seen_pairs: set[tuple[int, int]] = set()
+    for b in model["bonds"]:
+        i, j = id2i[b["a"]], id2i[b["b"]]
+        if i == j:
+            raise ValueError(f"Self-loop bond at atom {atoms[i]['id']}")
+        pair = (min(i, j), max(i, j))
+        if pair in seen_pairs:
+            raise ValueError(
+                f"Duplicate bond between atoms {atoms[i]['id']} and {atoms[j]['id']}"
+            )
+        seen_pairs.add(pair)
+        adj[i].append(j)
+        adj[j].append(i)
+
+    el = [a["element"] for a in atoms]
+    for i in range(n):
+        if el[i] == "H" and (len(adj[i]) != 1 or el[adj[i][0]] not in ("C", "O")):
+            raise ValueError(f"Unsupported hydrogen valence at atom {atoms[i]['id']}")
+
+    roles = [""] * n
+    v31_types = [""] * n
+    res_list: list[tuple[int, str, list[tuple[int, str]]]] = []
+    used_res: set[int] = set()
+    rnum = 1
+    has_p3 = False
+
+    def assign(idx: int, role: str, atype: str) -> None:
+        if roles[idx] and roles[idx] != role:
+            raise ValueError(
+                f"Conflicting chemical environments at atom {atoms[idx]['id']}: "
+                f"{roles[idx]} vs {role}"
+            )
+        if v31_types[idx] and v31_types[idx] != atype:
+            raise ValueError(
+                f"Conflicting atom types at atom {atoms[idx]['id']}: "
+                f"{v31_types[idx]} vs {atype}"
+            )
+        roles[idx] = role
+        v31_types[idx] = atype
+
+    claimed_o: set[int] = set()
+    lac_units: list[dict[str, Any]] = []
+    for c_carb in range(n):
+        if el[c_carb] != "C" or len(adj[c_carb]) != 3:
+            continue
+        if sorted(el[j] for j in adj[c_carb]) != ["C", "O", "O"]:
+            continue
+        c_ipso = next(j for j in adj[c_carb] if el[j] == "C")
+        o_nbs = [j for j in adj[c_carb] if el[j] == "O"]
+        o_deg1 = [o for o in o_nbs if len(adj[o]) == 1]
+        o_deg2_cc = [o for o in o_nbs if len(adj[o]) == 2 and sorted(el[k] for k in adj[o]) == ["C", "C"]]
+        if len(o_deg1) == 1 and len(o_deg2_cc) == 1:
+            o_carb = o_deg1[0]
+            o_ring = o_deg2_cc[0]
+            c_ring = next(k for k in adj[o_ring] if k != c_carb)
+            path_length = _shortest_path_excluding(adj, c_ipso, c_ring, {c_carb, o_ring})
+            if path_length not in (2, 3):
+                raise ValueError(
+                    f"Unsupported Priority-3 acyclic ester or lactone outside the five/six-membered "
+                    f"ring domain at carbon {atoms[c_carb]['id']}"
+                )
+            ipso_els = sorted(el[k] for k in adj[c_ipso])
+            if ipso_els == ["C", "C", "C"]:
+                assign(c_ipso, "lactone_C_ipso", "gb")
+                ipso_h = None
+            elif ipso_els == ["C", "C", "H"]:
+                ipso_h = next(k for k in adj[c_ipso] if el[k] == "H")
+                assign(c_ipso, "lactone_CH_ipso", "gb")
+                assign(ipso_h, "edge_H", "gh")
+            else:
+                raise ValueError(f"Unsupported lactone ipso carbon {atoms[c_ipso]['id']} ({ipso_els})")
+            assign(c_carb, "lactone_C_carb", "gl")
+            assign(o_carb, "lactone_O_carb", "gn")
+            assign(o_ring, "lactone_O_ring", "gs")
+
+            c_ring_els = sorted(el[k] for k in adj[c_ring])
+            if c_ring_els == ["C", "C", "O"]:
+                assign(c_ring, "lactone_C_sp2", "gv")
+                ring_hs: list[int] = []
+                lac_res = "LC6" if ipso_h is not None else "LA6"
+            elif c_ring_els == ["C", "H", "H", "O"]:
+                assign(c_ring, "lactone_CH2", "g8")
+                ring_hs = sorted(k for k in adj[c_ring] if el[k] == "H")
+                for h_idx in ring_hs:
+                    assign(h_idx, "lactone_H", "g9")
+                lac_res = "LC5" if ipso_h is not None else "LA5"
+            else:
+                raise ValueError(f"Unsupported lactone ring carbon {atoms[c_ring]['id']} ({c_ring_els})")
+
+            unit_members = [c_ipso, c_carb, o_carb, o_ring, c_ring, *ring_hs] + (
+                [ipso_h] if ipso_h is not None else []
+            )
+            if any(m in used_res for m in unit_members):
+                raise ValueError("Overlapping lactone/Priority-3 motif atoms are unsupported")
+            used_res.update(unit_members)
+            claimed_o.update((o_carb, o_ring))
+            has_p3 = True
+            lac_units.append({
+                "resname": lac_res,
+                "c_ipso": c_ipso,
+                "ipso_h": ipso_h,
+                "c_carb": c_carb,
+                "o_carb": o_carb,
+                "o_ring": o_ring,
+                "c_ring": c_ring,
+                "ring_hs": ring_hs,
+            })
+
+    epx_units_tmp: list[tuple[int, int, int, dict[int, str]]] = []
+    for o_idx in range(n):
+        if el[o_idx] != "O" or o_idx in claimed_o:
+            continue
+        c_nbs = [j for j in adj[o_idx] if el[j] == "C"]
+        h_nbs = [j for j in adj[o_idx] if el[j] == "H"]
+        if len(c_nbs) + len(h_nbs) != len(adj[o_idx]):
+            raise ValueError(f"Unsupported O-O or non-CH bond at oxygen {atoms[o_idx]['id']}")
+        if len(c_nbs) == 2 and not h_nbs:
+            c1, c2 = sorted(c_nbs)
+            if c2 in adj[c1]:
+                sub = _classify_single_epoxy(c1, c2, o_idx, atoms, adj)
+                epx_units_tmp.append((o_idx, c1, c2, sub))
+                claimed_o.add(o_idx)
+
+    atom_color: dict[int, int] = {}
+    if epx_units_tmp:
+        epx_units: list[dict[str, Any]] = []
+        atom_to_epx: dict[int, int] = {}
+        for o_idx, c1, c2, _ in epx_units_tmp:
+            uid = len(epx_units)
+            epx_units.append({"uid": uid, "o_idx": o_idx, "c_idxs": [c1, c2]})
+            for c_idx in (c1, c2):
+                if c_idx in atom_to_epx:
+                    raise ValueError(f"Atom {atoms[c_idx]['id']} belongs to multiple epoxides")
+                atom_to_epx[c_idx] = uid
+        eadj: dict[int, set[int]] = {u: set() for u in range(len(epx_units))}
+        for u, info in enumerate(epx_units):
+            for c_idx in info["c_idxs"]:
+                for nb in adj[c_idx]:
+                    v = atom_to_epx.get(nb)
+                    if v is not None and v != u:
+                        eadj[u].add(v)
+        colors: dict[int, int] = {}
+        uncolored = set(range(len(epx_units)))
+        while uncolored:
+            u = min(
+                uncolored,
+                key=lambda uu: (
+                    -len({colors[v] for v in eadj[uu] if v in colors}),
+                    -len(eadj[uu]),
+                    epx_units[uu]["c_idxs"][0],
+                    epx_units[uu]["c_idxs"][1],
+                ),
+            )
+            used_c = {colors[v] for v in eadj[u] if v in colors}
+            col = next((c for c in range(4) if c not in used_c), None)
+            if col is None:
+                raise ValueError("Epoxide adjacency graph requires more than 4 colors (exceeds palette)")
+            colors[u] = col
+            uncolored.remove(u)
+        atom_color = {c_idx: colors[u] for c_idx, u in atom_to_epx.items()}
+
+    for _o_idx, c1, _c2, sub in epx_units_tmp:
+        col = atom_color[c1]
+        ct = EPX_COLOR_TYPES[col]
+        for idx, role in sub.items():
+            if role in ("epoxide_O", "EPH_O", "EPT_O"):
+                assign(idx, role, "gp")
+            elif role in ("EPH_H", "EPT_H"):
+                assign(idx, role, "g1")
+            else:
+                assign(idx, role, ct)
+
+    eth_units: list[dict[str, Any]] = []
+    phn_units: list[tuple[int, int, int]] = []
+    for o_idx in range(n):
+        if el[o_idx] != "O" or o_idx in claimed_o:
+            continue
+        c_nbs = [j for j in adj[o_idx] if el[j] == "C"]
+        h_nbs = [j for j in adj[o_idx] if el[j] == "H"]
+        if len(c_nbs) + len(h_nbs) != len(adj[o_idx]):
+            raise ValueError(f"Unsupported O-O or non-CH bond at oxygen {atoms[o_idx]['id']}")
+
+        if len(c_nbs) == 2 and not h_nbs:
+            c1, c2 = sorted(c_nbs)
+            if c2 in adj[c1]:
+                continue
+            assign(o_idx, "ether_O", "gf")
+            eth_chs: list[tuple[int, int]] = []
+            eth_cs: list[int] = []
+            for c_end in (c1, c2):
+                c_els = sorted(el[k] for k in adj[c_end])
+                if c_els == ["C", "C", "O"]:
+                    assign(c_end, "ether_C", "g5")
+                    eth_cs.append(c_end)
+                elif c_els == ["C", "H", "O"]:
+                    hi = next(k for k in adj[c_end] if el[k] == "H")
+                    assign(c_end, "ether_CH", "g5")
+                    assign(hi, "ether_H", "g7")
+                    eth_chs.append((c_end, hi))
+                else:
+                    raise ValueError(
+                        f"Unsupported Priority-3 sp3 ether carbon {atoms[c_end]['id']} ({c_els})"
+                    )
+            members = [o_idx, c1, c2, *(hi for _, hi in eth_chs)]
+            if any(m in used_res for m in members):
+                raise ValueError("Overlapping ether/Priority-3 motif atoms are unsupported")
+            used_res.update(members)
+            claimed_o.add(o_idx)
+            has_p3 = True
+            eth_units.append({"o": o_idx, "c_bare": eth_cs, "chs": eth_chs})
+        elif len(c_nbs) == 1 and len(h_nbs) == 1:
+            c = c_nbs[0]
+            h = h_nbs[0]
+            c_els = sorted(el[k] for k in adj[c])
+            if len(adj[c]) == 4 and all(el[k] == "C" for k in adj[c] if k != o_idx):
+                assign(c, "hydroxyl_C", "g6")
+                assign(o_idx, "hydroxyl_O", "gm")
+                assign(h, "hydroxyl_H", "gw")
+                claimed_o.add(o_idx)
+            elif len(adj[c]) == 3 and c_els == ["C", "O", "O"]:
+                sub = _classify_carboxyl(c, atoms, adj)
+                tmap = {"COOH_anchor": "gb", "COOH_C": "gc", "COOH_O": "go", "COOH_OH": "gm", "COOH_H": "gw"}
+                for idx, role in sub.items():
+                    assign(idx, role, tmap[role])
+                    if el[idx] == "O":
+                        claimed_o.add(idx)
+            elif len(adj[c]) == 3 and c_els == ["C", "C", "O"]:
+                assign(c, "phenol_C", "g2")
+                assign(o_idx, "phenol_O", "g3")
+                assign(h, "phenol_H", "g4")
+                if any(m in used_res for m in (c, o_idx, h)):
+                    raise ValueError("Overlapping phenol/Priority-3 motif atoms are unsupported")
+                used_res.update((c, o_idx, h))
+                claimed_o.add(o_idx)
+                has_p3 = True
+                phn_units.append((c, o_idx, h))
+            else:
+                raise ValueError(
+                    f"Unsupported Priority-3 hydroxyl environment (lactol/gem-diol/CHOH) at atom {atoms[c]['id']}"
+                )
+        elif len(c_nbs) == 1 and not h_nbs:
+            c = c_nbs[0]
+            c_els = sorted(el[k] for k in adj[c])
+            if len(adj[c]) == 3 and c_els == ["C", "C", "O"]:
+                assign(c, "carbonyl_C", "gk")
+                assign(o_idx, "carbonyl_O", "gq")
+                claimed_o.add(o_idx)
+            elif len(adj[c]) == 3 and c_els == ["C", "O", "O"]:
+                sub = _classify_carboxyl(c, atoms, adj)
+                tmap = (
+                    {"COOH_anchor": "gb", "COOH_C": "gc", "COOH_O": "go", "COOH_OH": "gm", "COOH_H": "gw"}
+                    if "COOH_C" in sub.values()
+                    else {"COO_anchor": "gb", "COO_C": "gd", "COO_O": "gu"}
+                )
+                for idx, role in sub.items():
+                    assign(idx, role, tmap[role])
+                    if el[idx] == "O":
+                        claimed_o.add(idx)
+            else:
+                raise ValueError(
+                    f"Unsupported Priority-3 C=O environment (e.g. aldehyde) at atom {atoms[c]['id']}"
+                )
+        else:
+            raise ValueError(f"Unsupported oxygen valence at atom {atoms[o_idx]['id']}")
+
+    for i in range(n):
+        if roles[i]:
+            continue
+        if el[i] == "C":
+            els = sorted(el[k] for k in adj[i])
+            if els == ["C", "C", "H"]:
+                hi = next(k for k in adj[i] if el[k] == "H")
+                assign(i, "edge_C", "gb")
+                assign(hi, "edge_H", "gh")
+            elif els == ["C", "C", "C"]:
+                assign(i, "scaffold_C", "ga")
+            else:
+                raise ValueError(f"Unsupported carbon environment at atom {atoms[i]['id']} ({els})")
+        elif el[i] == "H":
+            if len(adj[i]) != 1 or el[adj[i][0]] != "C":
+                raise ValueError(f"Unsupported hydrogen valence at atom {atoms[i]['id']}")
+
+    if any(not r for r in roles) or any(not t for t in v31_types):
+        missing = [atoms[i]["id"] for i in range(n) if not roles[i] or not v31_types[i]]
+        raise ValueError(f"Unclassified atoms in GO v3.1 perception: {missing}")
+
+    if not has_p3:
+        return decompose_go_v3(model, roles)
+
+    # Emit clean Priority-3 residues first, then Priority 1+2 residues over remaining atoms
+    for lac in lac_units:
+        rn = lac["resname"]
+        pairs = [(lac["c_ipso"], "CI")]
+        if lac["ipso_h"] is not None:
+            pairs.append((lac["ipso_h"], "HI"))
+        pairs.extend([(lac["c_carb"], "CL"), (lac["o_carb"], "ON"), (lac["o_ring"], "OS")])
+        if lac["ring_hs"]:
+            pairs.extend([(lac["c_ring"], "C8"), (lac["ring_hs"][0], "H9"), (lac["ring_hs"][1], "HA")])
+        else:
+            pairs.append((lac["c_ring"], "CV"))
+        res_list.append((rnum, rn, pairs))
+        rnum += 1
+
+    for eth in eth_units:
+        chs = eth["chs"]
+        cbs = eth["c_bare"]
+        o_i = eth["o"]
+        if len(chs) == 0:
+            res_list.append((rnum, "ETH", [(cbs[0], "C5"), (o_i, "OF"), (cbs[1], "C6")]))
+        elif len(chs) == 1:
+            c_ch, h_ch = chs[0]
+            res_list.append((rnum, "EF1", [(cbs[0], "C5"), (o_i, "OF"), (c_ch, "C6"), (h_ch, "H7")]))
+        else:
+            (c0, h0), (c1, h1) = chs[0], chs[1]
+            res_list.append((rnum, "EF2", [(c0, "C5"), (h0, "H7"), (o_i, "OF"), (c1, "C6"), (h1, "H8")]))
+        rnum += 1
+
+    for c_p, o_p, h_p in phn_units:
+        res_list.append((rnum, "PHN", [(c_p, "C2"), (o_p, "O3"), (h_p, "H4")]))
+        rnum += 1
+
+    for i in range(n):
+        if i in used_res:
+            continue
+        r = roles[i]
+        if r == "edge_C":
+            hs = [j for j in adj[i] if roles[j] == "edge_H"]
+            res_list.append((rnum, "GRT", [(i, "CH"), (hs[0], "HC")]))
+            used_res.update((i, hs[0]))
+            rnum += 1
+        elif r == "hydroxyl_C":
+            o = next(j for j in adj[i] if roles[j] == "hydroxyl_O")
+            h = next(j for j in adj[o] if roles[j] == "hydroxyl_H")
+            res_list.append((rnum, "HYD", [(i, "CL"), (o, "OL"), (h, "HL")]))
+            used_res.update((i, o, h))
+            rnum += 1
+        elif r == "epoxide_O":
+            cs = sorted(j for j in adj[i] if roles[j] == "epoxide_C")
+            col = atom_color[cs[0]]
+            res_list.append((rnum, RES_COLORS_EPX[col], [(cs[0], "CY"), (cs[1], "CZ"), (i, "OE")]))
+            used_res.update((cs[0], cs[1], i))
+            rnum += 1
+        elif r == "EPH_O":
+            c_ch = next(j for j in adj[i] if roles[j] == "EPH_CH")
+            c_c = next(j for j in adj[i] if roles[j] == "EPH_C")
+            h_k = next(j for j in adj[c_ch] if roles[j] == "EPH_H")
+            col = atom_color[c_c]
+            res_list.append((rnum, RES_COLORS_EPH[col], [(c_c, "CZ"), (c_ch, "CK"), (h_k, "HK"), (i, "OE")]))
+            used_res.update((c_c, c_ch, h_k, i))
+            rnum += 1
+        elif r == "EPT_O":
+            cs = sorted(j for j in adj[i] if roles[j] == "EPT_C")
+            h0 = next(j for j in adj[cs[0]] if roles[j] == "EPT_H")
+            h1 = next(j for j in adj[cs[1]] if roles[j] == "EPT_H")
+            col = atom_color[cs[0]]
+            res_list.append((rnum, RES_COLORS_EPT[col], [(cs[0], "CP"), (cs[1], "CK"), (h1, "HK"), (i, "OE"), (h0, "HP")]))
+            used_res.update((cs[0], cs[1], h0, h1, i))
+            rnum += 1
+        elif r == "COOH_anchor":
+            c4 = next(j for j in adj[i] if roles[j] == "COOH_C")
+            oj = next(j for j in adj[c4] if roles[j] == "COOH_O")
+            ok = next(j for j in adj[c4] if roles[j] == "COOH_OH")
+            hk = next(j for j in adj[ok] if roles[j] == "COOH_H")
+            res_list.append((rnum, "CBX", [(i, "CY"), (c4, "C4"), (oj, "OJ"), (ok, "OK"), (hk, "HK")]))
+            used_res.update((i, c4, oj, ok, hk))
+            rnum += 1
+        elif r == "COO_anchor":
+            c4 = next(j for j in adj[i] if roles[j] == "COO_C")
+            os_ = sorted(j for j in adj[c4] if roles[j] == "COO_O")
+            res_list.append((rnum, "CBD", [(i, "CY"), (c4, "C4"), (os_[0], "OJ"), (os_[1], "OK")]))
+            used_res.update((i, c4, os_[0], os_[1]))
+            rnum += 1
+        elif r == "carbonyl_C":
+            o = next(j for j in adj[i] if roles[j] == "carbonyl_O")
+            res_list.append((rnum, "CAB", [(i, "CN"), (o, "ON")]))
+            used_res.update((i, o))
+            rnum += 1
+
+    for i in range(n):
+        if i in used_res:
+            continue
+        if roles[i] == "scaffold_C":
+            res_list.append((rnum, "GGG", [(i, "CX")]))
+            used_res.add(i)
+            rnum += 1
+
+    if len(used_res) != n:
+        missing = [atoms[i]["id"] for i in range(n) if i not in used_res]
+        raise ValueError(f"Unassigned atoms in GO v3.1 residue decomposition: {missing}")
+
+    return roles, res_list, v31_types, atom_color
+
+
+def classify_go_v31_roles(model: dict[str, Any]) -> list[str]:
+    """Perceive all 40 Priority 1+2+3 (PHN/ETH/LAC) GO roles strictly from graph."""
+    roles, _, _, _ = _perceive_v31_graph(model)
+    return roles
+
+
+def decompose_go_v31(
+    model: dict[str, Any], roles: list[str] | None = None
+) -> tuple[list[str], list[tuple[int, str, list[tuple[int, str]]]], list[str], dict[int, int]]:
+    """Decompose GO graph into clean v3.1 residues & return (roles, res_list, v31_types, atom_color)."""
+    exp_roles, res_list, v31_types, atom_color = _perceive_v31_graph(model)
+    if roles is not None:
+        n_atoms = len(model.get("atoms", []))
+        if not isinstance(roles, (list, tuple)) or len(roles) != n_atoms:
+            raise ValueError(
+                f"Explicit roles sequence length does not match model atom count ({n_atoms})"
+            )
+        out = list(roles)
+        invalid = [r for r in out if not isinstance(r, str) or r not in V31_ALL_ROLES]
+        if invalid:
+            raise ValueError(f"Unsupported role name(s) in v3.1 roles argument: {invalid[:5]}")
+        for idx, (got, exp) in enumerate(zip(out, exp_roles, strict=True)):
+            if got != exp:
+                atom = model["atoms"][idx]
+                raise ValueError(
+                    f"Explicit role mismatch at atom index {idx} "
+                    f"(id={atom.get('id')}, element={atom.get('element')}): "
+                    f"got {got!r}, expected {exp!r}"
+                )
+    return exp_roles, res_list, v31_types, atom_color
+
+
+def compute_l0_v2_v31_charges(
+    model: dict[str, Any],
+    roles: list[str] | None = None,
+    *,
+    reference_dir: str | Path | None = None,
+    verified_bundle: dict[str, Any] | None = None,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Compute additive GO-RBI v3.1_local dual-regime charges (exact on Priority 1+2 + PHN/ETH/LAC)."""
+    info = verified_bundle if verified_bundle is not None else verify_v31_bundle(reference_dir)
+    l0_data = json.loads(info["l0_v2_bytes"].decode("utf-8"))
+    roles, _, _, _ = decompose_go_v31(model, roles)
+    merged_roles = {
+        **{k: _to_charge_float(v) for k, v in l0_data["role_charges_e"].items()},
+        **{k: _to_charge_float(v) for k, v in l0_data["v31_roles_p3_e"].items()},
+    }
+    return _compute_dual_regime_l0_charges(
+        model,
+        roles,
+        l0_data,
+        info["l0_v2_sha256"],
+        role_charges=merged_roles,
+        charge_model_label="GO_RBI_v31_local",
+        close_six_decimals=True,
+    )
+
+
+def assign_gaff2_v31(
+    model: dict[str, Any],
+    *,
+    reference_dir: str | Path | None = None,
+    verified_bundle: dict[str, Any] | None = None,
+    charge_model: str = "auto",
+    custom_charges: str | Path | dict[str, Any] | list[float] | np.ndarray | None = None,
+    parameter_templates: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a deep copy with GAFF2-GO 1.1 (gaff2_v3.1) 30-type assignments and auditable charges."""
+    assigned = deepcopy(model)
+    metadata = assigned.setdefault("metadata", {})
+    metadata["parameterized"] = False
+    if custom_charges is not None and charge_model != "custom":
+        raise ValueError(
+            f"custom_charges/charges_json requires charge_model='custom' (got {charge_model!r})"
+        )
+    if parameter_templates is not None:
+        if charge_model != "auto" or custom_charges is not None:
+            raise ValueError(
+                "parameter_templates supplies dedicated charges and cannot be combined with explicit charge_model/custom_charges overrides"
+            )
+        out = _assign_dedicated(assigned, parameter_templates)
+        for atom in out["atoms"]:
+            ameta = atom.setdefault("metadata", {})
+            ameta["charge_source"] = "dedicated_parameter_templates"
+            ameta.pop("v3_role", None)
+            ameta.pop("epoxide_color", None)
+        out.setdefault("metadata", {})["force_field"] = {
+            "preset": "gaff2_v3.1",
+            "version": FORCE_FIELD_PRESETS["gaff2_v3.1"]["version"],
+            "tier": "custom_combination",
+            "custom_combination": True,
+            "name": "GAFF2 + dedicated parameter_templates",
+            "bonded_model": "dedicated_parameter_templates",
+            "charge_model": "dedicated_parameter_templates",
+            "charge_regime": "dedicated_parameter_templates",
+            "charge_info": {
+                "charge_model": "dedicated_parameter_templates",
+                "regime": "dedicated_parameter_templates",
+                "provenance": parameter_templates.get("provenance"),
+            },
+        }
+        return out
+
+    bundle = verified_bundle if verified_bundle is not None else verify_v31_bundle(reference_dir)
+    roles, res_list, v31_types, atom_color = decompose_go_v31(assigned)
+
+    if charge_model in ("auto", "l0_v2", "L0_v2", "l0_v2_v31", "go_rbi_v31_local"):
+        q_vec, charge_meta = compute_l0_v2_v31_charges(
+            assigned, roles, verified_bundle=bundle
+        )
+        custom_combo = False
+        q_tag = "gaff2_v3.1:GO_RBI_v31_local"
+    elif charge_model == "custom":
+        if custom_charges is None:
+            raise ValueError("custom_charges is required when charge_model='custom'")
+        q_vec, charge_meta = _load_custom_charges_for_roles(custom_charges, assigned, roles)
+        custom_combo = True
+        q_tag = f"custom:{charge_meta['source']}"
+    else:
+        raise ValueError(
+            f"Unsupported charge_model {charge_model!r} for gaff2_v3.1; choose l0_v2_v31, l0_v2, or custom"
+        )
+
+    for rnum, rname, pairs in res_list:
+        for idx, aname in pairs:
+            atom = assigned["atoms"][idx]
+            atom["resid"] = rnum
+            atom["resname"] = rname
+            atom["name"] = aname
+            atom["atom_type"] = v31_types[idx]
+            atom["charge"] = float(q_vec[idx])
+            ameta = atom.setdefault("metadata", {})
+            ameta["v3_role"] = roles[idx]
+            ameta["charge_source"] = f"{q_tag}:{roles[idx]}"
+            if idx in atom_color:
+                ameta["epoxide_color"] = int(atom_color[idx])
+
+    metadata["force_field"] = {
+        "preset": "gaff2_v3.1",
+        "version": bundle["provenance"]["version"],
+        "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
+        "custom_combination": custom_combo,
+        "name": "GAFF2 + GO_gaff2_v3.1.frcmod",
+        "bonded_model": "GO_gaff2_v3.1 (30 lowercase GO-only types, additive PHN/ETH/LAC)",
         "charge_model": charge_meta["charge_model"],
         "charge_regime": charge_meta["regime"],
         "charge_info": charge_meta,

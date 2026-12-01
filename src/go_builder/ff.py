@@ -349,11 +349,17 @@ def __getattr__(name: str):
     if name in (
         "FORCE_FIELD_PRESETS",
         "assign_gaff2_v3",
+        "assign_gaff2_v31",
         "classify_go_v3_roles",
+        "classify_go_v31_roles",
         "compute_l0_v2_charges",
+        "compute_l0_v2_v31_charges",
+        "decompose_go_v3",
+        "decompose_go_v31",
         "list_force_field_presets",
         "resolve_force_field_preset",
         "verify_v3_bundle",
+        "verify_v31_bundle",
     ):
         from . import ff_v3
 

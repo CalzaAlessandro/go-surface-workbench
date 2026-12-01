@@ -268,6 +268,8 @@ _CO_MOTIF_RANGES: dict[str, tuple[float, float]] = {
     "C-O_sp3": (1.32, 1.56),
 }
 
+_EDGE_CO_RANGES = {"aryl_C-O": (1.30, 1.47), "ester_C-O": (1.25, 1.47)}
+
 
 def _classify_co_bond(
     ia: int,
@@ -287,6 +289,10 @@ def _classify_co_bond(
     c_res = ac.get("resname")
     o_res = ao.get("resname")
 
+    if o_group in ("phenol", "ether"):
+        return "aryl_C-O", _EDGE_CO_RANGES["aryl_C-O"]
+    if o_group == "lactone" and order == 1.0 and len(bonded_sets[ic]) == 3:
+        return "ester_C-O", _EDGE_CO_RANGES["ester_C-O"]
     if o_group == "COO" or o_res == "CBD" or c_group == "COO" or c_res == "CBD":
         return "COO-", _CO_MOTIF_RANGES["COO-"]
     if o_group == "COOH" or o_res == "CBX" or c_group == "COOH" or c_res == "CBX":
@@ -741,6 +747,11 @@ def check_geometry_integrity(
                 {
                     **{f"{a}-{b}": [lo, hi] for (a, b), (lo, hi) in _MOTIF_BOND_RANGES.items()},
                     **{motif: [lo, hi] for motif, (lo, hi) in _CO_MOTIF_RANGES.items()},
+                    **(
+                        {motif: [lo, hi] for motif, (lo, hi) in _EDGE_CO_RANGES.items()}
+                        if any(a.get("metadata", {}).get("group") in ("phenol", "ether", "lactone") for a in atoms)
+                        else {}
+                    ),
                 }
                 if enforce_bonds
                 else None
@@ -945,7 +956,18 @@ def compute_chemistry_summary(model: dict) -> dict:
                 sp2_scaffold_ids.add(aid)
 
         # Carbon chemical environment classification
-        if group in ("OH", "epoxide", "epoxide_eph", "epoxide_ept") or resname in (
+        if group in ("phenol", "ether", "lactone"):
+            oxygen_neighbors = sum(by_id[nbr]["element"] == "O" for nbr, _, _ in ns)
+            if group == "lactone" and oxygen_neighbors == 2:
+                environment = "O-C=O_ester"
+            elif oxygen_neighbors and deg == 4:
+                environment = "C-O_sp3"
+            elif oxygen_neighbors:
+                environment = "C-O_sp2"
+            else:
+                environment = "C-C_sp2"
+            env_counts[environment] = env_counts.get(environment, 0) + 1
+        elif group in ("OH", "epoxide", "epoxide_eph", "epoxide_ept") or resname in (
             "HYD",
             "EPX",
             "EPH",

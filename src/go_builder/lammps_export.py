@@ -29,6 +29,7 @@ from typing import Any
 
 import numpy as np
 
+from .ff_v3 import resolve_force_field_preset
 from .periodic_topology import _resolve_periodic_cutoff_nm, build_v3_parmed_structure
 from .topology import (
     ENGINE_SOURCES,
@@ -521,6 +522,7 @@ def export_periodic_lammps(
     model: dict[str, Any],
     output_prefix: str | Path,
     *,
+    preset: str = "gaff2_v3",
     charge_model: str = "auto",
     charges_json: str | Path | None = None,
     reference_dir: str | Path | None = None,
@@ -529,7 +531,8 @@ def export_periodic_lammps(
     allow_finite: bool = True,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Export a periodic or finite GO model directly with ``gaff2_v3`` to LAMMPS."""
+    """Export a periodic or finite GO model directly with ``gaff2_v3``/``gaff2_v3.1`` to LAMMPS."""
+    resolved_preset = resolve_force_field_preset(preset)
     if overwrite:
         raise ValueError("overwrite is unsupported; choose a fresh output prefix")
     if charges_json is not None and charge_model != "custom":
@@ -541,6 +544,7 @@ def export_periodic_lammps(
 
     amber_parm, assigned, meta = build_v3_parmed_structure(
         model,
+        preset=resolved_preset,
         charge_model=charge_model,
         custom_charges=charges_json,
         reference_dir=reference_dir,
