@@ -37,6 +37,145 @@ STAGES = (
 )
 
 
+def _add_solvent_template_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--write-solvent-templates",
+        action="store_true",
+        help="Write PBRadii-matched AMBER implicit-solvent inputs under solvent_templates/",
+    )
+    parser.add_argument(
+        "--include-decomp",
+        action="store_true",
+        help="Also write separate *_decomp.in MMPBSA inputs (needs --write-solvent-templates)",
+    )
+    parser.add_argument(
+        "--salt-molar", type=float, default=0.0, help="Salt concentration for the templates (mol/L)"
+    )
+
+
+def _check_solvent_template_arguments(args: argparse.Namespace) -> None:
+    if not args.write_solvent_templates and (args.include_decomp or args.salt_molar != 0.0):
+        raise ValueError("--include-decomp and --salt-molar require --write-solvent-templates")
+
+
+def _add_solvation_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--solvate",
+        action="store_true",
+        help="Also write a solvated, neutralized system under solvated/ (needs AmberTools; the dry system is kept)",
+    )
+    parser.add_argument("--water", choices=("opc", "tip3p"), help="Water model for --solvate (default: opc)")
+    size = parser.add_mutually_exclusive_group()
+    size.add_argument(
+        "--buffer",
+        type=float,
+        metavar="A",
+        help="Water around the solute in A (default: 10). Finite sheet: cube of edge diameter + 2 x buffer; "
+        "periodic sheet: along z only",
+    )
+    size.add_argument(
+        "--box",
+        type=float,
+        nargs=3,
+        metavar=("X", "Y", "Z"),
+        help="Explicit orthorhombic box edges in A, used as given (periodic sheets: X and Y must equal the cell)",
+    )
+    parser.add_argument(
+        "--ion-conc", type=float, metavar="M", help="NaCl added after neutralization, mol/L (default: 0.15)"
+    )
+    parser.add_argument(
+        "--pmemd-periodic",
+        choices=("strip", "rigid"),
+        help="Periodic sheet only: also write pmemd.cuda inputs. strip holds the atoms at the cell boundary and "
+        "leaves the interior flexible; rigid (fallback) holds the whole sheet. Raises z if pmemd.cuda needs it",
+    )
+
+
+def _solvation_request(args: argparse.Namespace, model: dict) -> dict | None:
+    """Validate the solvation options before any output exists; None when not requested."""
+    options = (args.water, args.buffer, args.box, args.ion_conc, args.pmemd_periodic)
+    if not args.solvate:
+        if any(value is not None for value in options):
+            raise ValueError(
+                "--water, --buffer, --box, --ion-conc and --pmemd-periodic require --solvate"
+            )
+        return None
+    import shutil
+
+    import numpy as np
+
+    from .solvate import (
+        DEFAULT_ION_MOLAR,
+        PMEMD_CUT_ANGSTROM,
+        periodic_cell_xy,
+        plan_box,
+        validate_solvation_request,
+    )
+
+    if not args.direct_periodic and not args.run:
+        raise ValueError("--solvate needs a parameterized solute: add --run")
+    if shutil.which(str(args.tleap)) is None:
+        raise ValueError(f"--solvate needs AmberTools; tleap executable unavailable: {args.tleap}")
+    request = {
+        "water": args.water or "opc",
+        "buffer": args.buffer,
+        "box": args.box,
+        "ion_molar": DEFAULT_ION_MOLAR if args.ion_conc is None else args.ion_conc,
+    }
+    validate_solvation_request(**request)
+    if args.pmemd_periodic and not args.direct_periodic:
+        raise ValueError("--pmemd-periodic applies to --direct-periodic sheets; finite sheets run in pmemd as written")
+    request["pmemd_cut"] = PMEMD_CUT_ANGSTROM if args.pmemd_periodic else None
+    request["periodic_cell"] = periodic_cell_xy(model) if args.direct_periodic else None
+    plan_box(
+        np.array([atom["position"] for atom in model["atoms"]], dtype=float),
+        periodic_cell=request["periodic_cell"],
+        buffer=args.buffer,
+        box=args.box,
+        pmemd_cut=request["pmemd_cut"],
+    )
+    request["tleap"] = args.tleap
+    return request
+
+
+def _add_solvated_system(result: dict, output_dir: Path, request: dict, pmemd_periodic: str | None = None) -> dict:
+    from .recommend import dynamics_advice
+    from .solvate import solvate_amber
+
+    output_dir = Path(output_dir).resolve()
+    result["solvated"] = solvate_amber(
+        result["topology"], result["coordinates"], output_dir / "solvated", **request
+    )
+    advice = dynamics_advice(request["periodic_cell"] is not None)
+    result["solvated"]["recommended"] = advice
+    (output_dir / "solvated" / "RECOMMENDED_SETTINGS.txt").write_text(
+        "\n".join(
+            [
+                "Recommended settings (advice only)",
+                *advice,
+                f"Box limits: {result['solvated']['engine_limits']}",
+                *result["solvated"]["notes"],
+                *result["solvated"]["warnings"],
+            ]
+        )
+        + "\n"
+    )
+    if pmemd_periodic:
+        from .pmemd_periodic import write_pmemd_periodic_inputs
+
+        files = result["solvated"]["files"]
+        result["pmemd_periodic"] = write_pmemd_periodic_inputs(
+            files["prmtop"],
+            files["inpcrd"],
+            result["atom_count"],
+            output_dir / "solvated" / f"pmemd_{pmemd_periodic}",
+            mode=pmemd_periodic,
+            cut=request["pmemd_cut"],
+        )
+    (output_dir / "manifest.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+    return result
+
+
 def parser_for(stage: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=f"GO Builder: {stage}. Coordinates in Å; Amber/Gaussian remain external."
@@ -366,6 +505,8 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             action="store_true",
             help="Directly build periodic Amber prmtop/inpcrd from gaff2_v3/v3.1 frcmod without tleap",
         )
+        _add_solvent_template_arguments(parser)
+        _add_solvation_arguments(parser)
     elif stage == "gromacs":
         parser.add_argument("--topology", type=Path)
         parser.add_argument("--coordinates", type=Path)
@@ -460,6 +601,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             help="One ordered pre-docking reference per ligand, for SDF stereo validation",
         )
         parser.add_argument("--output-dir", required=True, type=Path)
+        _add_solvent_template_arguments(parser)
     elif stage == "snapshot":
         parser.add_argument("--topology", required=True, type=Path)
         parser.add_argument("--coordinates", required=True, type=Path)
@@ -975,6 +1117,7 @@ def _edge_motifs_summary(model: dict) -> dict:
 
 def _build_display_context(model: dict, recipe: dict, written_files: dict[str, str]) -> dict:
     from .model import check_geometry_integrity, compute_chemistry_summary
+    from .recommend import recommended_settings
 
     metadata = model.get("metadata", {})
     dims = metadata.get("dimensions") or {}
@@ -982,7 +1125,9 @@ def _build_display_context(model: dict, recipe: dict, written_files: dict[str, s
     nx = dims.get("nx", recipe.get("nx", 6))
     ny = dims.get("ny", recipe.get("ny", 6))
     residues = len({(int(a.get("resid", 1)), str(a.get("resname", "GO"))) for a in model["atoms"]})
+    chemistry = compute_chemistry_summary(model)
     return {
+        "recommended": recommended_settings(model, chemistry),
         "name": model.get("name", recipe.get("name", "GO")),
         "shape": morph.get("shape", recipe.get("shape", "rectangular")),
         "edge_type": morph.get("edge_type", recipe.get("edge_type")),
@@ -1000,7 +1145,7 @@ def _build_display_context(model: dict, recipe: dict, written_files: dict[str, s
         ),
         "placement": metadata.get("placement") or recipe.get("placement", "random"),
         "faces": recipe.get("faces", "both"),
-        "chemistry": compute_chemistry_summary(model),
+        "chemistry": chemistry,
         "geometry": check_geometry_integrity(model),
         "written_files": dict(written_files),
         "effective_recipe": recipe,
@@ -1048,6 +1193,12 @@ def _format_chemistry_and_qm_lines(
         f"largest={dom.get('largest_domain_carbons', 0)} C, "
         f"mean={float(dom.get('mean_domain_carbons', 0.0)):.1f} C"
     )
+    if "percolates" in dom:
+        spans = dom["percolates"]
+        lines.append(
+            f"  sp2 Network    : percolates x={'yes' if spans.get('x') else 'no'}, "
+            f"y={'yes' if spans.get('y') else 'no'}   |   sp2-sp3 boundary bonds={dom.get('sp2_sp3_boundary_bonds', 0)}"
+        )
     envs = chem.get("chemical_environments", {})
     ec = envs.get("counts", {})
     ef = envs.get("fractions", {})
@@ -1190,6 +1341,11 @@ def format_build_report(ctx: dict) -> str:
         ]
     )
 
+    if ctx.get("recommended"):
+        lines.append("Recommended Settings (advice only)")
+        lines.extend(f"  {line}" for line in ctx["recommended"])
+        lines.append("")
+
     label_map = {
         "output": "JSON model",
         "pdb": "PDB",
@@ -1328,6 +1484,24 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
         summary["candidates"] = list(result["candidates"])
     if "presets" in result:
         summary["presets"] = result["presets"]
+    if "solvent_templates" in result:
+        summary["solvent_templates"] = result["solvent_templates"]["directory"]
+        if result["solvent_templates"].get("advisory"):
+            summary["solvent_advisory"] = result["solvent_templates"]["advisory"]
+    if "solvated" in result:
+        solvated = result["solvated"]
+        summary["solvated"] = {
+            key: solvated[key]
+            for key in (
+                "water_model", "box_angstrom", "box_rule", "engine_limits", "n_water", "n_na", "n_cl",
+                "notes", "warnings", "recommended", "files",
+            )
+        }
+    if "pmemd_periodic" in result:
+        summary["pmemd_periodic"] = {
+            key: result["pmemd_periodic"][key]
+            for key in ("mode", "frozen_fraction", "n_frozen_oxygen", "n_solute_oxygen", "limitation", "directory")
+        }
     if "gbsa" in result:
         summary["gbsa_ready"] = result["gbsa"]["ready"]
     if "geometry" in result:
@@ -1435,6 +1609,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
         result["output_dir"] = str(args.output_dir)
         return result
     if stage == "complex":
+        _check_solvent_template_arguments(args)
         from .complexes import assemble_complex
 
         result = assemble_complex(
@@ -1444,6 +1619,9 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             args.ligand_coordinates,
             args.output_dir,
             ligand_reference_coordinates=args.ligand_reference_coordinates,
+            write_solvent_templates=args.write_solvent_templates,
+            include_decomp=args.include_decomp,
+            salt_molar=args.salt_molar,
         )
         result["output_dir"] = str(args.output_dir)
         return result
@@ -1665,6 +1843,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             result["_display"] = display_ctx
         return result
     if stage == "amber":
+        _check_solvent_template_arguments(args)
         from .ff_v3 import list_force_field_presets
         from .topology import prepare_amber
 
@@ -1674,10 +1853,16 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                 "presets": list_force_field_presets(),
             }
         if args.direct_periodic:
+            if args.write_solvent_templates:
+                raise ValueError(
+                    "--write-solvent-templates needs a finite sheet: implicit solvent is not valid with --direct-periodic"
+                )
             from .periodic_topology import export_periodic_amber
 
-            return export_periodic_amber(
-                _read(args.model),
+            model = _read(args.model)
+            solvation = _solvation_request(args, model)
+            result = export_periodic_amber(
+                model,
                 args.output_dir,
                 preset=args.preset or "gaff2_v3",
                 charge_model=args.charge_model,
@@ -1685,9 +1870,14 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                 reference_dir=args.reference_dir,
                 radii=args.radii,
             )
+            if not solvation:
+                return result
+            return _add_solvated_system(result, args.output_dir, solvation, args.pmemd_periodic)
+        model = _read(args.model)
+        solvation = _solvation_request(args, model)
         templates = _read(args.parameter_templates) if args.parameter_templates else None
-        return prepare_amber(
-            _read(args.model),
+        result = prepare_amber(
+            model,
             args.output_dir,
             run=args.run,
             tleap=args.tleap,
@@ -1697,7 +1887,11 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             reference_dir=args.reference_dir,
             parameter_templates=templates,
             radii=args.radii,
+            write_solvent_templates=args.write_solvent_templates,
+            include_decomp=args.include_decomp,
+            salt_molar=args.salt_molar,
         )
+        return _add_solvated_system(result, args.output_dir, solvation) if solvation else result
     if stage == "gromacs":
         if args.model is not None:
             from .periodic_topology import export_periodic_gromacs

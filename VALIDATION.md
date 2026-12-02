@@ -1,11 +1,11 @@
 # Software and Force-Field Validation Status
 
 ## Automated Regression Suite
-- Verified with `uv sync --frozen` + `uv run pytest -q`: **420 passing tests** covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, and `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening.
+- Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-02): **470 passed, 6 skipped** (the skips need external programs such as AmberTools), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, and `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening.
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
 
 ## Core Amber Force-Field Validation (`gaff2_v3` + `L0_v2`)
-- **Parameterization acceptance criteria:** **11/11 benchmarks passed** (bonded parameters fitted on `37` core finite models plus 2 pyrene-carboxyl torsion scans):
+- **Parameterization acceptance criteria:** **11/11 internal acceptance criteria passed** (bonded parameters fitted on `37` core finite models plus 2 pyrene-carboxyl torsion scans; several of the benchmarks below overlap the fitting data and are not blind tests):
   - `0/129` Amber atom-type namespace collisions across 18 lowercase GO-only types (`ga, gb, gc, gd, ge, gh, gk, gm, go, gp, gq, gu, gw, gx, gy, gz, g1, g6`);
   - `0` imaginary harmonic modes across `52/52` in-domain finite models (`max min F_RMS = 1.88e-4 kJ/(mol·nm) < 0.01`);
   - Complete `52`-model in-domain benchmark: `F_med = 14.78`, `F_max = 25.39 kcal/(mol·Å)`, `H_med = 17.64%`, `G_med = 0.100 Å`, unscaled `Freq_med = 35.0 cm⁻¹`;
@@ -13,16 +13,34 @@
   - `pyrene_COOH` torsion MAE `0.0445 kcal/mol` (`pyrene_COO`: `0.0123 kcal/mol`);
   - `52/52` Amber `sander` vs OpenMM single-point energy/force parity (`max|ΔE| = 0.0141 kJ/mol`, `max|ΔF| = 0.0317 kJ/(mol·nm)`);
   - `4/4` synthetic dense multi-group + `ff19SB+TIP3P+Na` co-loading stress tests passing.
-- **Electrostatic potential (`HF/6-31G*` MK ESP, `L0_v2`):** `40`-model training median RRMS `18.85%`; unseen `14`-model `C54` panel `15.35%` (`C54_neutral_9` `17.05%`, `C54_anionic_5` `8.85%`); permutation- and Kekulé-invariant (`< 1e-12 e`); exact integer formal-charge conservation.
-- **Multi-suite cross-comparison:** Exact `1e-17..1e-9` parity checks; `52/58` finite reference models supported in-domain and `6/58` unsupported edge motifs cleanly rejected; `gaff2_v3` + `L0_v2` improves $\pi$–$\pi$ stacking energetics (`MAE = 1.231 kcal/mol` vs legacy `2.154`) and improves dense-OH electrostatic accuracy over AM1-BCC/ABCG2.
-- **Cross-engine topology parity (`58`-model verification):**
+- **Electrostatic potential (`HF/6-31G*` MK ESP, `L0_v2`):** `40`-model training median RRMS `18.85%`; `14`-model `C54` size-transfer panel `15.35%` (`C54_neutral_9` `17.05%`, `C54_anionic_5` `8.85%`; excluded from the fits but inspected when selecting the charge variant, so not a blind test); permutation- and Kekulé-invariant (`< 1e-12 e`); exact integer formal-charge conservation.
+- **Multi-suite cross-comparison:** `52/58` finite reference models supported in-domain and `6/58` unsupported edge motifs cleanly rejected; on the $\pi$–$\pi$ stacking curves used in that comparison `gaff2_v3` + `L0_v2` has `MAE = 1.231 kcal/mol` against `2.154` for the legacy preset (other scans depend on the region sampled), and dense-OH electrostatic accuracy is better than AM1-BCC/ABCG2.
+- **Cross-engine topology parity:**
   - **Evaluated engines:** native Amber **`sander` 24.0 (`AmberTools 25`)** and `tleap`, **OpenMM 8.6.1** (`AmberPrmtopFile` native vs pure-Python `export_openmm` XML across `NoCutoff`, `CutoffNonPeriodic`, and boxed `PME`), and **OpenMM `GromacsTopFile`** reading exported `.top`/`.itp` on exact `.inpcrd` coordinates;
+  - Energies and forces were compared on selected cases, not on all 58 models: `5` for the OpenMM XML export, `3` of them also for `sander` and the GROMACS `.top`, plus `1` boxed PME case. GROMACS files were read by OpenMM; the native `gmx` engine was not part of this comparison;
   - `OpenMM pure-Py XML` vs `OpenMM native`: `max|ΔE| < 1e-6 kJ/mol`, `max|ΔF| < 5e-5 kJ/(mol·nm)`;
   - `GROMACS .top/.itp` (exact `.inpcrd` coords) vs `OpenMM native`: `max|ΔE| = 5.43e-6 kJ/mol`, `max|ΔF| = 3.36e-5 kJ/(mol·nm)`;
   - **`sander` 24.0** vs `OpenMM native`: `max|ΔE| = 0.0267 kJ/mol`, `max|ΔF| = 0.0212 kJ/(mol·nm)`;
-  - Across all 58 benchmark models: `52/52` in-domain accepted, `6/6` unsupported edge-motif models rejected, `0.0 e` maximum charge discrepancy.
+  - Separately, across all 58 benchmark models only acceptance, rejection and charges were checked: `52/52` in-domain accepted, `6/6` unsupported edge-motif models rejected, `0.0 e` maximum charge discrepancy.
+  - These comparisons are archived campaign results; CI runs the unit tests and the quickstart only.
+
+## Optional Edge-Motif Extension (`gaff2_v3.1` / GAFF2-GO 1.1)
+- Adds phenolic, ether and lactone edge motifs (`12` additional atom types); `gaff2_v3` output is unchanged by the extension; shared motifs differ between the two presets only by charge rounding (`≤ 0.5 × 10⁻⁶ e` per atom in the regression tests).
+- ESP against `HF/6-31G*` with the local (`L0_v2`-type) charges on single-motif extended sheets: RRMS between `18.6%` and `22.7%` (6 sheets). A first set of ternary mixed sheets ranged from `23%` to `46%` (4 sheets with low RHF singlet-stability eigenvalues, `0.016–0.041`). Eight new mixed sheets built with a Hückel-gap filter give `18.5–23.2%` for the 6 neutral and `10.7–11.7%` (RMSE `5.1–5.5 kcal/mol/e`) for the 2 anionic ones; their internal singlet eigenvalues are higher (`0.052–0.090`), but **all eight HF references still carry an external RHF→UHF instability**, so these numbers are measured against flagged references. The `EF2` and `LC5` templates are extrapolations without dedicated QM validation. Per-sheet tables for these mixed-sheet panels are research results not yet bundled in this repository.
+
+## Explicit Solvent and Engines (technical checks, 2026-12-02)
+- Finite solvated sheets (`OPC`, `TIP3P`; about `7–9 × 10³` atoms): single-point bonded energies of `pmemd.cuda`, OpenMM (CUDA) and GROMACS (GPU) agree within `0.1 kJ/mol`; potential-energy totals differ by up to `26 kJ/mol` (of `1.4–1.8 × 10⁵`) under PME settings that were not matched, and the residual was not attributed. Short NPT runs (`100 ps`, one replica) are stable in all three; whole-system densities for the default box are within `0.002 g/cm³`.
+- Covalently periodic sheets run stably in OpenMM and GROMACS. With the in-plane cell fixed in both, the equilibrated z edge is `28.52` and `28.47 Å`. **`sander`, `pmemd` and `pmemd.cuda` fail**: bonded and 1-4 terms across the cell lack the minimum image.
+- `--pmemd-periodic strip`: with a frozen boundary frame, `pmemd.cuda` reproduces the OpenMM energies of the modified topology (bonded terms to `0.1 kJ/mol`) and, in an OpenMM emulation of `pmemd`'s rules, the forces on mobile atoms equal those of the correctly periodic system. In one `1 ns` comparison, local geometry and mobile `-OH` rotation match a fully flexible sheet; out-of-plane fluctuations are suppressed.
+- In-plane lattice: the force field's energy minimum for pristine periodic graphene is at C–C `1.403 Å` (builder: `1.42 Å`). With the plane free (GROMACS semi-isotropic) lightly oxidized test sheets contract by about `1.2%` per axis; fixing the plane keeps the built lattice under tension. Fixing the plane also damps ripples (RMS height `0.26 A` against `0.73 A` with the plane free, one `1 ns` run each). Neither choice is validated against experiment here.
+- These are engine checks on small systems, not thermodynamic validation of the force field in water.
+
+## Known Limitations
+- The two carbonyl-bearing test sheets (lowest RHF singlet-stability eigenvalues, `0.013`) show ESP RRMS of `70–77%` with fixed local charges.
+- Lennard-Jones parameters are those of `GAFF2` (`gaff2.dat`); the aromatic ring torsion term was refitted and ends at the lower bound imposed on the fit (`2.40 kcal/mol` per path vs `3.625` in `GAFF2`), so it should not be read as a free optimum.
+- The Clar/Kekulé filter guarantees a formal closed-shell bond assignment, not a stable restricted QM wavefunction (`HF` references of controlled sheets show RHF→UHF instabilities).
 
 ## Domains Under Active Development
 - Larger-sheet (`80–190` atoms) closed-shell QM electrostatic/vibrational benchmarks and charge regularization refinements (`L1_reg`/`SQE`) remain in progress.
-- Extended edge-oxygen motifs (phenolic `sp2`-OH, planar furanic ethers, and edge lactones) are not yet included in `gaff2_v3` and are explicitly rejected until validated parameters are finalized.
+- The default `gaff2_v3` preset rejects phenolic `sp2`-OH, planar ether and edge lactone motifs; use the optional `gaff2_v3.1` preset within the scope above.
 - Periodic covalent MD benchmarks across external engines and non-Amber force fields (`OPLS-AA`, `OpenFF`, `CHARMM36m`) remain outside current production validation claims.

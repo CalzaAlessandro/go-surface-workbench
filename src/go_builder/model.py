@@ -852,6 +852,51 @@ def _compute_scaffold_diameter_nm(atoms: list[dict], scaffold_ids: set[int]) -> 
     return round(math.sqrt(max(0.0, max_d2)) / 10.0, 6)
 
 
+def _sp2_connectivity(model, by_id, adj, sp2_ids, sp3_ids, edge_tolerance=1.5):
+    """Per-axis (x, y) spanning of the sp2 network and the number of sp2-sp3 scaffold bonds."""
+    sp2, sp3 = set(sp2_ids), set(sp3_ids)
+    boundary = sum(1 for u in sp2 for v, _, _ in adj[u] if v in sp3)
+    spans = [False, False]
+    scaffold = sp2 | sp3
+    if not scaffold:
+        return {"x": False, "y": False}, boundary
+    pbc = list(model.get("pbc", [False, False, False]))
+    # An axis is covalently periodic only if some scaffold bond actually crosses it.
+    wraps = [
+        bool(pbc[axis]) and any(int(image[axis]) for u in scaffold for v, image, _ in adj[u] if v in scaffold)
+        for axis in range(2)
+    ]
+    xy = {u: by_id[u]["position"][:2] for u in scaffold}
+    low = [min(p[axis] for p in xy.values()) for axis in range(2)]
+    high = [max(p[axis] for p in xy.values()) for axis in range(2)]
+    offsets: dict = {}
+    for root in sp2:
+        if root in offsets:
+            continue
+        offsets[root] = (0, 0)
+        stack, domain = [root], [root]
+        while stack:
+            u = stack.pop()
+            for v, image, _ in adj[u]:
+                if v not in sp2:
+                    continue
+                reached = (offsets[u][0] + int(image[0]), offsets[u][1] + int(image[1]))
+                if v not in offsets:
+                    offsets[v] = reached
+                    stack.append(v)
+                    domain.append(v)
+                else:
+                    for axis in range(2):
+                        spans[axis] = spans[axis] or (wraps[axis] and reached[axis] != offsets[v][axis])
+        for axis in range(2):
+            if not wraps[axis]:
+                values = [xy[u][axis] for u in domain]
+                spans[axis] = spans[axis] or (
+                    min(values) <= low[axis] + edge_tolerance and max(values) >= high[axis] - edge_tolerance
+                )
+    return {"x": spans[0], "y": spans[1]}, boundary
+
+
 def compute_chemistry_summary(model: dict) -> dict:
     """Compute structural chemistry, sp2 domains, and QM diagnostics on any valid model."""
     atoms = model["atoms"]
@@ -1039,12 +1084,16 @@ def compute_chemistry_summary(model: dict) -> dict:
                     stack.append(nbr)
         domain_sizes.append(size)
     domain_sizes.sort(reverse=True)
+    percolation, boundary_bonds = _sp2_connectivity(model, by_id, adj, sp2_scaffold_ids, sp3_scaffold_ids)
 
     sp2_domains = {
         "count": len(domain_sizes),
         "largest_domain_carbons": domain_sizes[0] if domain_sizes else 0,
         "mean_domain_carbons": (sum(domain_sizes) / len(domain_sizes)) if domain_sizes else 0.0,
         "size_distribution": domain_sizes,
+        "percolates": percolation,
+        "percolation_rule": "periodic axis: a domain closes on its own image; finite axis: reaches both sheet edges",
+        "sp2_sp3_boundary_bonds": boundary_bonds,
     }
 
     env_fractions = {

@@ -230,10 +230,90 @@ The anti-addition mechanism represents the design choice implemented in this wor
 ## Amber Topologies, Periodicity, Docking & MM/GBSA
 
 Supported Amber execution centers on **finite covalent flakes**, solvated within
-periodic boundary solvent boxes. Covalent bonds spanning periodic boundaries in
-infinite lattice graphs are preserved in JSON models, but export to Amber/GROMACS is
-gated pending engine-level verification. PDB coordinates do not preserve image shifts.
-`examples/periodic_GO.json` demonstrates graph connectivity, not production Amber MD.
+periodic boundary solvent boxes. Covalently periodic sheets can be written directly
+(`03_prepare_amber.py --direct-periodic`), but `sander`, `pmemd` and `pmemd.cuda` do not
+apply the minimum image to bonded terms across the cell: run periodic sheets with
+GROMACS (`periodic-molecules = yes`) or OpenMM, or use `--pmemd-periodic` (below). PDB coordinates do not preserve image shifts.
+
+### Explicit Solvent (`--solvate`)
+
+```bash
+# finite sheet: needs AmberTools; the dry system is always written as well
+uv run python 03_prepare_amber.py --model work/finite_GO.json --output-dir work/amber --run --solvate
+# periodic sheet: the in-plane box equals the cell, the buffer acts along z
+uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/periodic --direct-periodic --solvate
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--water` | `opc` | `opc` (Li/Merz ions) or `tip3p` (Joung-Cheatham ions), from the installed AmberTools |
+| `--buffer A` | `10` | water around the solute, measured from atom centres (see the box rule below) |
+| `--box X Y Z` | — | explicit orthorhombic box, used as given (periodic: X and Y must equal the cell) |
+| `--ion-conc M` | `0.15` | NaCl added after neutralization, scaled by the number of waters |
+| `--pmemd-periodic` | — | periodic sheets only: `strip` or `rigid` inputs for `pmemd.cuda` |
+
+Box rule:
+
+* **finite sheet**: a cube whose edge is the sheet diameter (largest interatomic distance) plus
+  twice the buffer, so the buffer holds whatever the orientation of a freely rotating flake;
+* **periodic sheet**: the in-plane edges are the cell; z is the sheet thickness plus twice the
+  buffer. With `--pmemd-periodic`, z is raised if `pmemd.cuda` needs it, and the output says so.
+
+`solvated/` holds `go_solv.prmtop/.inpcrd/.pdb`, the GROMACS `go_solv.top/.gro`,
+`solvation.json` and `RECOMMENDED_SETTINGS.txt`. The box is unequilibrated (about 7% below liquid
+density): minimize and equilibrate the density before production.
+
+**Box size and engines.** Every engine needs every box edge to stay above a multiple of the cutoff
+during the whole run, and the starting box shrinks during equilibration (measured: about 3% per edge
+for a finite sheet, about 13% of the water thickness along z for a periodic one). The builder
+estimates the equilibrated box, writes the largest usable cutoff per engine in `solvation.json`
+(`engine_limits`) and warns when it is below the recommended value:
+
+| Engine | Rule on every edge during the run | Cutoff → smallest edge |
+|---|---|---|
+| GROMACS, OpenMM | > 2 × cutoff | 1.0 nm → 20 A; 1.2 nm → 24 A |
+| `pmemd.cuda` | > about 3.3 × cut (refuses the box otherwise, "small box") | 8 A → 26.5 A; 9 A → 30 A; 10 A → 33 A |
+
+The `pmemd.cuda` limit was measured on boxes built by the builder, with `--box` and by `tleap`
+(`solvateBox ... 10.0` on a flat 4 nm flake gave z = 30 A, refused with cut 9 and 10). It comes from
+`pmemd.cuda` itself. `-AllowSmallBox` lifts it; a single-point check matched CPU `pmemd`, but Amber
+marks the option as unsafe and it has not been validated here.
+
+**Minimum sheet size.**
+
+* Finite: with the cubic box there is no thin-box limit. For adsorption on a finite flake, the
+  adsorbate should sit at least one cutoff from every edge, so about 3 nm across or more.
+* Periodic: the cell must exceed 2 × cutoff in-plane for GROMACS/OpenMM (2.4 nm at 1.2 nm), and an
+  adsorbate must not reach its own image: cell edge at least cutoff + adsorbate size (about 2.5–3 nm
+  for small aromatics). For `pmemd.cuda` with the fixed strip: at least 3.3 × cut (3.0 nm at cut 9);
+  below about 10 nm per side the fixed strip is more than 13% of the sheet. Corrugation (ripples)
+  grows with cell size and has no converged value.
+
+### Periodic Sheets in `pmemd.cuda` (`--pmemd-periodic`)
+
+```bash
+uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/periodic \
+  --direct-periodic --solvate --pmemd-periodic strip
+cd work/periodic/solvated/pmemd_strip && ./run_pmemd.sh 50   # 50 blocks of 20 ps NPT (z only)
+```
+
+* `strip`: atoms within two bonds of the cell boundary are held fixed and the terms that `pmemd`
+  would compute without the minimum image are switched off; they involve fixed atoms only, so the
+  mobile atoms feel the forces of the correctly periodic system with that frame held still.
+* `rigid` (fallback): the whole sheet is held fixed, including `-OH` rotation.
+
+The inputs use cut = 9 A; the builder refuses cells smaller than 30 A per side and raises z so that
+it stays above 30 A after equilibration.
+
+Compared with a fully flexible sheet at the same fixed plane (one 1 ns run on a 68 x 34 A test
+sheet, 29% of the sheet atoms fixed), `strip` kept local geometry and the rotation rate of the
+mobile `-OH` groups, but reduced out-of-plane fluctuations (by about 57% within 6 A of the cell
+boundary and 15% at the centre) and made the first water layer about 10% sharper; the same frozen
+frame run in OpenMM gives the same numbers. The fixed fraction falls with sheet size (about 13% at
+10 x 10 nm, 7% at 20 x 20 nm). Keeping the plane fixed at C-C 1.42 A also puts the sheet under
+tension, which damps ripples more than the frame does (RMS height 0.26 A against 0.73 A with the
+plane free). Do not use either mode to study corrugation, bending or mechanics. The in-plane cell is fixed; the frozen atoms keep the coordinates given at export, so
+relax the builder geometry first if that matters. Analyze trajectories with `solvated/go_solv.prmtop`.
 
 Receptors for docking and MM/GBSA comprise the GO sheet **plus all covalent functionalizations**.
 Retain the Amber topology as the definitive reference when preparing PDBQT files:

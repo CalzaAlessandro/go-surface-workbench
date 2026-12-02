@@ -16,6 +16,7 @@ import numpy as np
 import parmed as pmd
 from parmed.tools.changeradii import ChRad
 
+from .advisory import validate_template_request, write_implicit_solvent_templates
 from .model import write_pdb
 from .topology import _check_parameterized, _verify_parameter_roundtrip
 
@@ -625,6 +626,9 @@ def assemble_complex(
     output_dir,
     *,
     ligand_reference_coordinates=None,
+    write_solvent_templates=False,
+    include_decomp=False,
+    salt_molar=0.0,
 ):
     """Merge one complete receptor and one or more simultaneous ligand poses.
 
@@ -688,6 +692,8 @@ def assemble_complex(
         raise ValueError("Explicit PDB identifier limits exceeded; use a smaller assembly")
     if any(np.max(np.abs(part.coordinates)) >= 9999 for part in parts):
         raise ValueError("Docking coordinates exceed PDB representation limits")
+    if write_solvent_templates:
+        validate_template_request(information[0]["radii"], salt_molar)
     output_dir.mkdir(parents=True)
     outputs = {}
     verification = {}
@@ -761,6 +767,13 @@ def assemble_complex(
         },
         "policy": "complete topology atom order; same coordinate frame; no alignment, bond inference, solvation or MD",
     }
+    if write_solvent_templates:
+        result["solvent_templates"] = write_implicit_solvent_templates(
+            output_dir,
+            radii=information[0]["radii"],
+            include_decomp=include_decomp,
+            salt_molar=salt_molar,
+        )
     (output_dir / "masks.json").write_text(json.dumps(masks, indent=2) + "\n")
     (output_dir / "manifest.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     return result

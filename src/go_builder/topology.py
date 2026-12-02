@@ -22,6 +22,11 @@ from pathlib import Path
 
 import numpy as np
 
+from .advisory import (
+    compute_crowding_descriptors,
+    validate_template_request,
+    write_implicit_solvent_templates,
+)
 from .ff import DEFAULT_REFERENCE, assign_current_fragments, normalize_libraries
 from .ff_v3 import (
     RES_COLORS_EPX,
@@ -213,6 +218,9 @@ def prepare_amber(
     parameter_templates=None,
     radii="mbondi2",
     overwrite=False,
+    write_solvent_templates=False,
+    include_decomp=False,
+    salt_molar=0.0,
 ):
     """Prepare exact atom creation and explicit LEaP bonds, optionally execute.
 
@@ -233,6 +241,8 @@ def prepare_amber(
         )
     if radii not in ("bondi", "mbondi", "mbondi2", "mbondi3"):
         raise ValueError("Unsupported GB radii set")
+    if write_solvent_templates:
+        validate_template_request(radii, salt_molar)
 
     if preset is None:
         resolved_preset = "gaff2_current" if reference_dir is not None else "gaff2_v3"
@@ -514,6 +524,14 @@ def prepare_amber(
             coordinates=str(crd),
             topology_sha256=top_sha,
             gbsa=gbsa_readiness(imported),
+        )
+    if write_solvent_templates:
+        result["solvent_templates"] = write_implicit_solvent_templates(
+            output_dir,
+            radii=radii,
+            include_decomp=include_decomp,
+            salt_molar=salt_molar,
+            descriptors=compute_crowding_descriptors(assigned),
         )
     _json(output_dir / "manifest.json", result)
     return result
@@ -1550,7 +1568,9 @@ def _link_upstream_provenance(topology, coordinates, *, top_sha: str | None = No
     }
 
 
-def _upgrade_gromacs_precision(top_path: Path, itp_path: Path, structure, converted) -> int:
+def _upgrade_gromacs_precision(
+    top_path: Path, itp_path: Path, structure, converted, *, first_molecule_only: bool = False
+) -> int:
     """Rewrite ParmEd GROMACS force-field numbers at full float64 precision.
 
     ParmEd formats .top/.itp values with 4-8 digits (e.g. fudgeQQ=0.83333333,
@@ -1620,11 +1640,17 @@ def _upgrade_gromacs_precision(top_path: Path, itp_path: Path, structure, conver
 
     updated_bonds = 0
     section = None
+    n_molecule_types = 0
     out_lines: list[str] = []
     for raw_line in itp_path.read_text(encoding="utf-8").splitlines(keepends=True):
         stripped = raw_line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             section = stripped[1:-1].strip().lower()
+            n_molecule_types += section == "moleculetype"
+            out_lines.append(raw_line)
+            continue
+        if first_molecule_only and n_molecule_types > 1:
+            # Atom numbers restart in later molecule types (ions, water).
             out_lines.append(raw_line)
             continue
         if section == "atoms" and stripped and not stripped.startswith((";", "#")):

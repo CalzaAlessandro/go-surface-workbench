@@ -1,0 +1,251 @@
+"""Explicit-solvent boxes: geometry helpers, assembly with a synthetic water template, AmberTools runs."""
+
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+import parmed as pmd
+import pytest
+from scipy.spatial import cKDTree
+
+from go_builder.build import build_sheet
+from go_builder.periodic_topology import export_periodic_amber
+from go_builder.pmemd_periodic import FROZEN_MASS, crosses_boundary, write_pmemd_periodic_inputs
+from go_builder.solvate import (
+    CUTOFF_FACTOR_PMEMD_CUDA,
+    SHRINK_PERIODIC_WATER_Z,
+    choose_ion_sites,
+    engine_limits,
+    ion_counts,
+    periodic_cell_xy,
+    plan_box,
+    remove_overlaps,
+    solvate_amber,
+    tile_water,
+    validate_solvation_request,
+)
+from go_builder.topology import prepare_amber
+
+PERIODIC = {
+    "nx": 12, "ny": 14, "seed": 3, "pbc": [True, True, False], "vacuum": 30, "faces": "both",
+    "groups": {"OH": 10, "epoxide": 6},
+}
+FINITE = {"nx": 6, "ny": 6, "seed": 17, "groups": {"OH": 5, "epoxide": 3, "COO": 2}}
+AMBERTOOLS = shutil.which("tleap") is not None
+
+
+def _template_atom(name, kind, number, charge, mass, rmin, epsilon):
+    atom = pmd.Atom(name=name, type=kind, charge=charge, mass=mass, atomic_number=number)
+    atom.atom_type = pmd.AtomType(kind, None, mass, number)
+    atom.atom_type.set_lj_params(epsilon, rmin)
+    return atom
+
+
+def _write(structure, directory, stem):
+    amber = pmd.amber.AmberParm.from_structure(structure)
+    amber.save(str(directory / f"{stem}.prmtop"))
+    amber.save(str(directory / f"{stem}.inpcrd"), format="rst7")
+
+
+@pytest.fixture(scope="module")
+def water_templates(tmp_path_factory):
+    """A rigid three-site water lattice and Na+/Cl-, so assembly runs without AmberTools."""
+    directory = tmp_path_factory.mktemp("water")
+    box = pmd.Structure()
+    oh, hh = pmd.BondType(553.0, 0.9572), pmd.BondType(553.0, 1.5136)
+    box.bond_types.extend([oh, hh])
+    box.bond_types.claim()
+    n, spacing = 6, 3.1
+    coordinates = []
+    for i, index in enumerate(np.ndindex(n, n, n)):
+        atoms = [
+            _template_atom("O", "OW", 8, -0.834, 16.0, 1.7683, 0.152),
+            _template_atom("H1", "HW", 1, 0.417, 1.008, 0.0, 0.0),
+            _template_atom("H2", "HW", 1, 0.417, 1.008, 0.0, 0.0),
+        ]
+        for atom in atoms:
+            box.add_atom(atom, "WAT", i + 1)
+        for a, b, kind in ((0, 1, oh), (0, 2, oh), (1, 2, hh)):
+            box.bonds.append(pmd.Bond(atoms[a], atoms[b], type=kind))
+        origin = (np.array(index) + 0.5) * spacing
+        coordinates += [origin, origin + [0.7569, 0.5859, 0.0], origin + [-0.7569, 0.5859, 0.0]]
+    box.coordinates = np.array(coordinates)
+    box.box = [n * spacing] * 3 + [90.0] * 3
+    _write(box, directory, "box")
+    ions = pmd.Structure()
+    ions.add_atom(_template_atom("Na+", "Na+", 11, 1.0, 22.99, 1.369, 0.0874), "Na+", 1)
+    ions.add_atom(_template_atom("Cl-", "Cl-", 17, -1.0, 35.45, 2.513, 0.0356), "Cl-", 2)
+    ions.coordinates = np.array([[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]])
+    ions.box = [20.0] * 3 + [90.0] * 3
+    _write(ions, directory, "ions")
+    return directory
+
+
+def test_plan_box_keeps_the_periodic_cell_and_buffers_only_z():
+    xyz = np.array([[1.0, 2.0, 14.0], [49.0, 28.0, 16.0]])
+    dims, shift, notes = plan_box(xyz, periodic_cell=[51.12, 29.51], buffer=10.0)
+    np.testing.assert_allclose(dims, [51.12, 29.51, 22.0])
+    np.testing.assert_allclose(shift, [0.0, 0.0, -4.0])
+    assert notes == []
+    with pytest.raises(ValueError, match="in-plane"):
+        plan_box(xyz, periodic_cell=[51.12, 29.51], box=[60.0, 29.51, 30.0])
+
+
+def test_pmemd_cut_raises_z_and_rejects_small_cells():
+    xyz = np.array([[1.0, 2.0, 14.0], [49.0, 33.0, 16.0]])
+    dims, _, notes = plan_box(xyz, periodic_cell=[51.12, 34.43], buffer=10.0, pmemd_cut=9.0)
+    assert dims[2] > 22.0 and notes and "pmemd.cuda" in notes[0]
+    after = 2.0 + (dims[2] - 2.0) * (1.0 - SHRINK_PERIODIC_WATER_Z)
+    assert after >= CUTOFF_FACTOR_PMEMD_CUDA * 9.0
+    with pytest.raises(ValueError, match="pmemd.cuda refuses this cell"):
+        plan_box(xyz, periodic_cell=[51.12, 25.0], buffer=10.0, pmemd_cut=9.0)
+
+
+def test_finite_box_is_a_cube_of_diameter_plus_twice_the_buffer():
+    xyz = np.array([[0.0, 0.0, 0.0], [30.0, 0.0, 0.0], [30.0, 40.0, 2.0]])
+    dims, shift, _ = plan_box(xyz, buffer=10.0)
+    diameter = np.sqrt(30.0**2 + 40.0**2 + 2.0**2)
+    np.testing.assert_allclose(dims, [diameter + 20.0] * 3)
+    np.testing.assert_allclose((xyz + shift).min(0) + (xyz + shift).max(0), dims)
+    dims, _, _ = plan_box(xyz, box=[60.0, 60.0, 30.0])
+    np.testing.assert_allclose(dims, [60.0, 60.0, 30.0])
+    with pytest.raises(ValueError, match="too small"):
+        plan_box(xyz, box=[32.0, 60.0, 30.0])
+
+
+def test_engine_limits_follow_the_measured_rules():
+    finite = engine_limits([40.0, 40.0, 40.0], [20.0, 20.0, 4.0], periodic=False)
+    assert finite["smallest_edge_after_equilibration_A"] == pytest.approx(38.8)
+    periodic = engine_limits([68.0, 34.0, 24.0], [68.0, 34.0, 4.0], periodic=True)
+    assert periodic["smallest_edge_after_equilibration_A"] == pytest.approx(21.4)
+    assert periodic["max_cutoff_gromacs_openmm_A"] == pytest.approx(10.7)
+    assert periodic["max_cut_pmemd_cuda_A"] == pytest.approx(6.5)
+
+
+def test_tiled_water_has_no_overlap_across_the_cell_seams():
+    spacing = 3.1
+    oxygens = (np.array(list(np.ndindex(4, 4, 4))) + 0.5) * spacing
+    molecules = oxygens[:, None, :] + np.array([[0.0, 0.0, 0.0], [0.96, 0.0, 0.0], [0.0, 0.96, 0.0]])
+    dims = np.array([20.0, 25.0, 18.0])
+    solute = np.array([[10.0, 12.0, 9.0]])
+    kept = remove_overlaps(tile_water(molecules, [4 * spacing] * 3, dims), solute, [False], dims)
+    wrapped = np.mod(kept[:, 0, :], dims)
+    tree = cKDTree(wrapped, boxsize=dims)
+    assert not tree.query_pairs(2.4)
+    assert tree.query(np.mod(solute, dims))[0][0] >= 2.6
+
+
+def test_ion_counts_neutralize_and_add_salt():
+    assert ion_counts(1108, -4.0, 0.15) == (7, 3)
+    assert ion_counts(1108, 2.0, 0.0) == (0, 2)
+    with pytest.raises(ValueError, match="not an integer"):
+        ion_counts(100, -0.4, 0.15)
+    with pytest.raises(ValueError, match="Could only place"):
+        choose_ion_sites(np.random.default_rng(0).uniform(0, 8, (20, 3)), [[4.0, 4.0, 4.0]], [8.0] * 3, 10)
+
+
+@pytest.mark.parametrize(
+    "request_kwargs",
+    [{"water": "spc"}, {"buffer": 10.0, "box": [40, 40, 40]}, {"ion_molar": -0.1}, {"box": [40, 40]}],
+)
+def test_invalid_solvation_requests_are_rejected(request_kwargs):
+    with pytest.raises(ValueError):
+        validate_solvation_request(**request_kwargs)
+
+
+@pytest.mark.parametrize("periodic", [True, False])
+def test_assembly_is_neutral_ordered_and_matches_gromacs_files(tmp_path, water_templates, periodic):
+    # A finite solute needs tleap, so the non-periodic box branch is exercised on the same solute.
+    model = build_sheet(PERIODIC)
+    dry = export_periodic_amber(model, tmp_path / "dry")
+    top, crd = dry["topology"], dry["coordinates"]
+    cell = periodic_cell_xy(model) if periodic else None
+    result = solvate_amber(
+        top, crd, tmp_path / "solv", water="tip3p", periodic_cell=cell, template_dir=water_templates
+    )
+    solute = pmd.load_file(top, xyz=crd)
+    full = pmd.load_file(result["files"]["prmtop"], xyz=result["files"]["inpcrd"])
+    n = len(solute.atoms)
+    assert len(full.atoms) == result["n_atoms"] == n + result["n_na"] + result["n_cl"] + 3 * result["n_water"]
+    assert abs(sum(a.charge for a in full.atoms)) < 0.01
+    assert [a.name for a in full.atoms[:n]] == [a.name for a in solute.atoms]
+    if periodic:
+        np.testing.assert_allclose(full.box[:2], cell, atol=1e-4)
+        np.testing.assert_allclose(full.coordinates[:n, :2], solute.coordinates[:, :2], atol=1e-5)
+    gro = Path(result["files"]["gro"]).read_text().splitlines()
+    assert int(gro[1]) == result["n_atoms"] and len(gro) == result["n_atoms"] + 3
+    molecules = Path(result["files"]["top"]).read_text().split("[ molecules ]")[1]
+    assert f"{'SOL':<18s} {result['n_water']}" in molecules
+    assert json.loads((tmp_path / "solv" / "solvation.json").read_text())["n_water"] == result["n_water"]
+
+
+def _terms(system):
+    yield from ((b.atom1.idx, b.atom2.idx, b.type.k) for b in system.bonds)
+    yield from ((a.atom1.idx, a.atom2.idx, a.atom3.idx, a.type.k) for a in system.angles)
+    yield from ((d.atom1.idx, d.atom2.idx, d.atom3.idx, d.atom4.idx, d.type.phi_k) for d in system.dihedrals)
+
+
+@pytest.mark.parametrize("mode", ["strip", "rigid"])
+def test_pmemd_inputs_switch_off_exactly_the_boundary_terms_and_freeze_their_atoms(tmp_path, water_templates, mode):
+    model = build_sheet(PERIODIC)
+    dry = export_periodic_amber(model, tmp_path / "dry")
+    wet = solvate_amber(
+        dry["topology"], dry["coordinates"], tmp_path / "solv", water="tip3p",
+        periodic_cell=periodic_cell_xy(model), template_dir=water_templates,
+    )
+    n = dry["atom_count"]
+    result = write_pmemd_periodic_inputs(
+        wet["files"]["prmtop"], wet["files"]["inpcrd"], n, tmp_path / "pm", mode=mode
+    )
+    before = pmd.load_file(wet["files"]["prmtop"], xyz=wet["files"]["inpcrd"])
+    after = pmd.load_file(str(tmp_path / "pm" / "go_solv_pmemd.prmtop"), xyz=wet["files"]["inpcrd"])
+    frozen = {i - 1 for i in result["frozen_atom_indices_1based"]}
+    xyz, box = np.array(before.coordinates), np.array(before.box[:3])
+    spanning = 0
+    for old, new in zip(_terms(before), _terms(after), strict=True):
+        assert old[:-1] == new[:-1]
+        if max(old[:-1]) < n and crosses_boundary(xyz, box, old[:-1]):
+            spanning += 1
+            assert new[-1] == 0.0 and frozen.issuperset(old[:-1])
+        else:
+            assert new[-1] == pytest.approx(old[-1])
+    assert spanning > 0
+    assert [a.mass == pytest.approx(FROZEN_MASS) for a in after.atoms] == [i in frozen for i in range(len(after.atoms))]
+    assert [a.charge for a in after.atoms] == pytest.approx([a.charge for a in before.atoms])
+    assert (len(frozen) == n) is (mode == "rigid")
+    assert "noshakemask='@ZC,ZH'" in (tmp_path / "pm" / "npt.in").read_text()
+    assert "baroscalingdir=3" in (tmp_path / "pm" / "npt.in").read_text()
+
+
+def test_pmemd_inputs_refuse_a_finite_solute(tmp_path, water_templates):
+    model = build_sheet(PERIODIC)
+    dry = export_periodic_amber(model, tmp_path / "dry")
+    wet = solvate_amber(
+        dry["topology"], dry["coordinates"], tmp_path / "solv", water="tip3p",
+        periodic_cell=periodic_cell_xy(model), template_dir=water_templates,
+    )
+    with pytest.raises(ValueError, match="not covalently periodic"):
+        # Declaring no solute atoms leaves no bond that could cross the boundary.
+        write_pmemd_periodic_inputs(wet["files"]["prmtop"], wet["files"]["inpcrd"], 0, tmp_path / "pm")
+
+
+@pytest.mark.skipif(not AMBERTOOLS, reason="AmberTools unavailable")
+@pytest.mark.parametrize("water", ["opc", "tip3p"])
+@pytest.mark.parametrize("periodic", [True, False])
+def test_ambertools_water_gives_a_neutral_system_sander_can_read(tmp_path, water, periodic):
+    if periodic:
+        model = build_sheet(PERIODIC)
+        dry = export_periodic_amber(model, tmp_path / "dry")
+        cell = periodic_cell_xy(model)
+    else:
+        dry = prepare_amber(build_sheet(FINITE), tmp_path / "dry", run=True)
+        cell = None
+    result = solvate_amber(
+        dry["topology"], dry["coordinates"], tmp_path / "solv", water=water, periodic_cell=cell
+    )
+    assert result["n_water"] > 500
+    assert result["n_na"] - result["n_cl"] == -round(result["solute_net_charge"])
+    full = pmd.load_file(result["files"]["prmtop"])
+    assert full.ptr("IFBOX") == 1
+    assert full.ptr("NUMEXTRA") == (result["n_water"] if water == "opc" else 0)

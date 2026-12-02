@@ -1,0 +1,558 @@
+"""Explicit-solvent boxes with neutralizing and added NaCl for finite and periodic sheets.
+
+Water and ion parameters come from the installed AmberTools (``leaprc.water.*``).
+The pre-equilibrated water box is tiled to the requested orthorhombic cell, waters
+overlapping the solute or each other across the cell seams are removed, and random
+waters away from the solute are replaced by ions. The result is unequilibrated.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+# leaprc, solvent box unit, ion parameter set loaded by that leaprc
+WATER_MODELS = {
+    "opc": ("leaprc.water.opc", "OPCBOX", "Li/Merz 12-6 monovalent ions for OPC"),
+    "tip3p": ("leaprc.water.tip3p", "TIP3PBOX", "Joung-Cheatham monovalent ions for TIP3P"),
+}
+WATER_MOLARITY = 55.4  # mol/L, pure water near 298 K
+DEFAULT_BUFFER_ANGSTROM = 10.0
+DEFAULT_ION_MOLAR = 0.15
+# Engine limits, as rules on the smallest box edge during the run (GPU tests, 2 December 2026):
+#   GROMACS and OpenMM need every edge above 2 x cutoff;
+#   pmemd.cuda refuses boxes with too few neighbour-list cells: every edge had to stay above about
+#   3.3 x cut (cut 8 -> 26.5 A, cut 9 -> 30 A, cut 10 -> 33 A), whatever built the box (tleap included).
+CUTOFF_FACTOR_GROMACS_OPENMM = 2.0
+CUTOFF_FACTOR_PMEMD_CUDA = 3.3
+RECOMMENDED_CUTOFF_ANGSTROM = 12.0  # GROMACS/OpenMM rvdw = rcoulomb = 1.2 nm, as in the validation runs
+PMEMD_CUT_ANGSTROM = 9.0  # cut written in the --pmemd-periodic inputs
+# Starting boxes are below liquid density (template boxes and tiling seams), so NPT shrinks them:
+# measured about 3% per edge for finite sheets and about 13% of the water thickness along z for periodic ones.
+SHRINK_FINITE_EDGE = 0.03
+SHRINK_PERIODIC_WATER_Z = 0.13
+
+_MIN_O_HEAVY = 2.6  # water O to solute heavy atom, A
+_MIN_O_HYDROGEN = 2.0  # water O to solute H, A
+_MIN_O_O = 2.4  # below the closest contact of the pre-equilibrated boxes (about 2.57 A)
+_MIN_ION_SOLUTE = 4.0
+_MIN_ION_ION = 5.0
+_MIN_PADDING = 4.0  # smallest total free space accepted along a non-periodic axis, A
+
+
+def validate_solvation_request(water="opc", buffer=None, box=None, ion_molar=DEFAULT_ION_MOLAR):
+    """Check the request before any output is written."""
+    if water not in WATER_MODELS:
+        raise ValueError(f"Unsupported water model {water!r}; expected one of {tuple(WATER_MODELS)}")
+    if buffer is not None and box is not None:
+        raise ValueError("Give either a solvent buffer or an explicit box, not both")
+    if buffer is not None and not (np.isfinite(buffer) and buffer >= _MIN_PADDING / 2):
+        raise ValueError(f"Solvent buffer must be at least {_MIN_PADDING / 2:g} A")
+    if box is not None:
+        values = np.asarray(box, dtype=float)
+        if values.shape != (3,) or not np.all(np.isfinite(values)) or np.any(values <= 0):
+            raise ValueError("Box must be three positive edge lengths in A")
+    if not (np.isfinite(ion_molar) and 0.0 <= ion_molar <= 5.0):
+        raise ValueError("Ion concentration must be between 0 and 5 mol/L")
+
+
+def flake_diameter(coordinates) -> float:
+    """Largest interatomic distance of a solute (A)."""
+    xyz = np.asarray(coordinates, dtype=float)
+    if len(xyz) > 50:
+        from scipy.spatial import ConvexHull
+
+        try:
+            xyz = xyz[ConvexHull(xyz).vertices]
+        except Exception:  # noqa: BLE001  (flat or degenerate solute: keep all points)
+            pass
+    diffs = xyz[:, None, :] - xyz[None, :, :]
+    return float(np.sqrt((diffs**2).sum(-1)).max()) if len(xyz) > 1 else 0.0
+
+
+def plan_box(coordinates, *, periodic_cell=None, buffer=None, box=None, pmemd_cut=None):
+    """Return the orthorhombic cell edges (A), the rigid shift applied to the solute, and notes.
+
+    Finite solute: a cube whose edge is the solute diameter plus twice the buffer, so the buffer holds in
+    any orientation of a freely rotating flake. Periodic sheet: the in-plane edges are the cell, the sheet is
+    not moved in-plane and the buffer acts along z only. An explicit ``box`` is used as given.
+    ``pmemd_cut`` (periodic only) raises z to what pmemd.cuda needs with that cut after NPT shrinkage.
+    """
+    xyz = np.asarray(coordinates, dtype=float)
+    low, high = xyz.min(axis=0), xyz.max(axis=0)
+    extent, middle = high - low, (high + low) / 2.0
+    padding = DEFAULT_BUFFER_ANGSTROM if buffer is None else float(buffer)
+    notes = []
+    if periodic_cell is None:
+        if box is not None:
+            dims = np.asarray(box, dtype=float)
+        else:
+            dims = np.full(3, flake_diameter(xyz) + 2.0 * padding)
+        if np.any(dims < extent + _MIN_PADDING):
+            raise ValueError(
+                f"Box {np.round(dims, 2).tolist()} A is too small for a solute spanning "
+                f"{np.round(extent, 2).tolist()} A"
+            )
+        return dims, dims / 2.0 - middle, notes
+    cell_xy = np.asarray(periodic_cell, dtype=float)
+    if box is not None:
+        dims = np.asarray(box, dtype=float)
+        if not np.allclose(dims[:2], cell_xy, atol=0.01, rtol=0):
+            raise ValueError(
+                f"A periodic sheet fixes the in-plane box to {np.round(cell_xy, 4).tolist()} A; "
+                "only the z edge can be chosen"
+            )
+        dims = np.array([cell_xy[0], cell_xy[1], dims[2]])
+    else:
+        dims = np.array([cell_xy[0], cell_xy[1], extent[2] + 2.0 * padding])
+    if dims[2] < extent[2] + _MIN_PADDING:
+        raise ValueError(f"Box z edge {dims[2]:.2f} A is too small for a sheet {extent[2]:.2f} A thick")
+    if pmemd_cut is not None:
+        need = CUTOFF_FACTOR_PMEMD_CUDA * pmemd_cut + 0.5
+        if np.min(cell_xy) < need:
+            raise ValueError(
+                f"pmemd.cuda refuses this cell: in-plane edges {np.round(cell_xy, 1).tolist()} A, it needs at least "
+                f"{need:.1f} A with cut = {pmemd_cut:g} A. Build a larger periodic sheet, or use GROMACS/OpenMM"
+            )
+        z_needed = extent[2] + (need - extent[2]) / (1.0 - SHRINK_PERIODIC_WATER_Z)
+        if dims[2] < z_needed:
+            notes.append(
+                f"z edge raised from {dims[2]:.1f} to {z_needed:.1f} A: pmemd.cuda needs every edge above "
+                f"{need:.1f} A with cut = {pmemd_cut:g} A, and the water layer shrinks by about "
+                f"{100 * SHRINK_PERIODIC_WATER_Z:.0f}% during equilibration"
+            )
+            dims[2] = z_needed
+    return dims, np.array([0.0, 0.0, dims[2] / 2.0 - middle[2]]), notes
+
+
+def engine_limits(dims, extent, periodic) -> dict:
+    """Expected smallest edge after equilibration and the largest cutoff each engine accepts with it."""
+    dims, extent = np.asarray(dims, float), np.asarray(extent, float)
+    if periodic:
+        after = dims.copy()
+        after[2] = extent[2] + (dims[2] - extent[2]) * (1.0 - SHRINK_PERIODIC_WATER_Z)
+    else:
+        after = dims * (1.0 - SHRINK_FINITE_EDGE)
+    smallest = float(np.min(after))
+    return {
+        "smallest_edge_after_equilibration_A": round(smallest, 1),
+        "max_cutoff_gromacs_openmm_A": round(smallest / CUTOFF_FACTOR_GROMACS_OPENMM, 1),
+        "max_cut_pmemd_cuda_A": round(smallest / CUTOFF_FACTOR_PMEMD_CUDA, 1),
+    }
+
+
+def periodic_cell_xy(model):
+    """In-plane edges (A) of a periodic model; only orthogonal cells can be solvated."""
+    cell = np.asarray(model.get("cell"), dtype=float)
+    pbc = list(model.get("pbc", [False, False, False]))
+    if cell.shape != (3, 3) or not (pbc[0] and pbc[1]):
+        raise ValueError("Periodic solvation needs a model periodic in x and y with a 3 x 3 cell")
+    if np.max(np.abs(cell - np.diag(np.diag(cell)))) > 1e-6:
+        raise ValueError("Periodic solvation needs an orthogonal cell")
+    return np.diag(cell)[:2].copy()
+
+
+def tile_water(molecules, template_dims, dims):
+    """Replicate whole water molecules (n, sites, 3; oxygen first) over an orthorhombic cell."""
+    template_dims = np.asarray(template_dims, dtype=float)
+    molecules = np.array(molecules, dtype=float)
+    molecules -= (np.floor(molecules[:, 0, :] / template_dims) * template_dims)[:, None, :]
+    counts = np.ceil(np.asarray(dims, dtype=float) / template_dims).astype(int)
+    tiles = []
+    for index in np.ndindex(*counts):
+        shifted = molecules + np.asarray(index) * template_dims
+        inside = np.all(shifted[:, 0, :] < dims, axis=1)
+        tiles.append(shifted[inside])
+    return np.concatenate(tiles)
+
+
+def _wrapped(points, dims):
+    wrapped = np.mod(points, dims)
+    return np.where(wrapped >= dims, 0.0, wrapped)
+
+
+def remove_overlaps(molecules, solute_xyz, solute_is_hydrogen, dims):
+    """Drop waters overlapping the solute or another water under the minimum-image convention."""
+    dims = np.asarray(dims, dtype=float)
+    oxygens = _wrapped(molecules[:, 0, :], dims)
+    tree = cKDTree(oxygens, boxsize=dims)
+    removed = np.zeros(len(molecules), dtype=bool)
+    solute = _wrapped(np.asarray(solute_xyz, dtype=float), dims)
+    is_h = np.asarray(solute_is_hydrogen, dtype=bool)
+    for mask, cutoff in ((~is_h, _MIN_O_HEAVY), (is_h, _MIN_O_HYDROGEN)):
+        if mask.any():
+            for hits in tree.query_ball_point(solute[mask], cutoff):
+                removed[hits] = True
+    for first, second in sorted(tree.query_pairs(_MIN_O_O)):
+        if not removed[first] and not removed[second]:
+            removed[second] = True
+    return molecules[~removed]
+
+
+def ion_counts(n_water, net_charge, ion_molar):
+    """Neutralizing counter-ions plus salt pairs scaled by the number of waters."""
+    charge = int(round(float(net_charge)))
+    if abs(float(net_charge) - charge) > 0.01:
+        raise ValueError(f"Solute net charge {net_charge:.4f} e is not an integer")
+    pairs = int(round(ion_molar * n_water / WATER_MOLARITY))
+    return pairs + max(-charge, 0), pairs + max(charge, 0)
+
+
+def choose_ion_sites(oxygens, solute_xyz, dims, n_ions, seed=0):
+    """Pick water positions away from the solute and from each other."""
+    dims = np.asarray(dims, dtype=float)
+    if n_ions == 0:
+        return []
+    oxygens = _wrapped(np.asarray(oxygens, dtype=float), dims)
+    solute = cKDTree(_wrapped(np.asarray(solute_xyz, dtype=float), dims), boxsize=dims)
+    distance, _ = solute.query(oxygens, k=1)
+    candidates = np.flatnonzero(distance >= _MIN_ION_SOLUTE)
+    np.random.default_rng(seed).shuffle(candidates)
+    chosen: list[int] = []
+    for index in candidates:
+        if chosen:
+            delta = oxygens[chosen] - oxygens[index]
+            delta -= dims * np.round(delta / dims)
+            if np.min(np.linalg.norm(delta, axis=1)) < _MIN_ION_ION:
+                continue
+        chosen.append(int(index))
+        if len(chosen) == n_ions:
+            return chosen
+    raise ValueError(f"Could only place {len(chosen)} of {n_ions} ions; enlarge the box or lower the salt")
+
+
+def make_water_templates(directory, water, tleap="tleap"):
+    """Write the AmberTools water box and a Na+/Cl- pair as prmtop/inpcrd files."""
+    executable = shutil.which(str(tleap))
+    if executable is None:
+        raise ValueError(f"tleap executable unavailable: {tleap} (solvation needs AmberTools)")
+    leaprc, unit, _ = WATER_MODELS[water]
+    directory = Path(directory)
+    (directory / "tleap.in").write_text(
+        f"source {leaprc}\nsaveAmberParm {unit} box.prmtop box.inpcrd\n"
+        "ions = combine { Na+ Cl- }\nsaveAmberParm ions ions.prmtop ions.inpcrd\nquit\n"
+    )
+    done = subprocess.run(
+        [executable, "-f", "tleap.in"], cwd=directory, capture_output=True, text=True, check=False
+    )
+    log = done.stdout + "\n" + done.stderr
+    produced = all((directory / n).is_file() for n in ("box.prmtop", "box.inpcrd", "ions.prmtop", "ions.inpcrd"))
+    if done.returncode or re.search(r"FATAL|Errors\s*=\s*[1-9]", log) or not produced:
+        raise ValueError(f"LEaP could not provide the {water} templates:\n{log[-2000:]}")
+
+
+def _detach_extra_point_children(structure):
+    """Work around ParmEd 4.3.1: copying an extra-point water leaves orphan ``children`` atoms.
+
+    Bonds already record each virtual site, and ParmEd rebuilds the lists from them.
+    """
+    for atom in structure.atoms:
+        atom.children = []
+    return structure
+
+
+def _template_molecule(residue):
+    """Plain description of one template residue: atoms and bonds with their parameters."""
+    atoms = list(residue.atoms)
+    local = {atom: i for i, atom in enumerate(atoms)}
+    bonds = sorted(
+        {
+            (*sorted((local[b.atom1], local[b.atom2])), float(b.type.k), float(b.type.req))
+            for atom in atoms
+            for b in atom.bonds
+            if b.atom1 in local and b.atom2 in local
+        }
+    )
+    return residue.name, atoms, bonds
+
+
+def _append_molecules(structure, template, count, bond_types):
+    """Append ``count`` copies of a template molecule atom by atom (no ParmEd copying)."""
+    import parmed as pmd
+
+    name, atoms, bonds = template
+    for _ in range(count):
+        number = len(structure.residues) + 1
+        new = []
+        for atom in atoms:
+            clone = type(atom)(
+                name=atom.name, type=atom.type, charge=atom.charge, mass=atom.mass,
+                atomic_number=atom.atomic_number,
+            )
+            clone.atom_type = atom.atom_type
+            structure.add_atom(clone, name, number)
+            new.append(clone)
+        for first, second, k, req in bonds:
+            if (k, req) not in bond_types:
+                bond_types[k, req] = pmd.BondType(k, req)
+                structure.bond_types.append(bond_types[k, req])
+                structure.bond_types.claim()
+            structure.bonds.append(pmd.Bond(new[first], new[second], type=bond_types[k, req]))
+
+
+def _lj_gromacs(atom):
+    return float(atom.rmin) * 2.0 ** (5.0 / 6.0) * 0.1, float(atom.epsilon) * 4.184
+
+
+def _water_itp(water, water_template, sodium_template, chloride_template):
+    """GROMACS atom types and molecule types built from the AmberTools template parameters."""
+    _, atoms, bonds = water_template
+    o_h = [req for i, j, _, req in bonds if i == 0 and atoms[j].atomic_number == 1]
+    h_h = [req for i, j, _, req in bonds if atoms[i].atomic_number == 1 and atoms[j].atomic_number == 1]
+    if len(o_h) != 2 or len(h_h) != 1 or len(atoms) not in (3, 4):
+        raise ValueError("Water template is not a rigid three-site or four-site water")
+    d_oh, d_hh = o_h[0] * 0.1, h_h[0] * 0.1
+    names = [f"OW_{water}", f"HW_{water}", f"HW_{water}"] + ([f"EP_{water}"] if len(atoms) == 4 else [])
+    ions = [("NA", f"Na_{water}", sodium_template), ("CL", f"Cl_{water}", chloride_template)]
+    types, seen = [], set()
+    for type_name, atom in [*zip(names, atoms, strict=True), *[(t, tpl[1][0]) for _, t, tpl in ions]]:
+        if type_name not in seen:
+            seen.add(type_name)
+            sigma, eps = _lj_gromacs(atom)
+            types.append(
+                f"{type_name:<10s} {atom.atomic_number:5d} {atom.mass:11.5f} {0.0:11.5f}  A "
+                f"{sigma:21.15e} {eps:21.15e}"
+            )
+    lines = ["[ moleculetype ]", "SOL  2", "", "[ atoms ]"]
+    for i, (type_name, atom) in enumerate(zip(names, atoms, strict=True), 1):
+        gro_name = ("OW", "HW1", "HW2", "MW")[i - 1]
+        lines.append(f"{i} {type_name} 1 SOL {gro_name} 1 {float(atom.charge):.15g} {float(atom.mass):.6f}")
+    lines += [
+        "", "#ifndef FLEXIBLE", "[ settles ]", f"1 1 {d_oh:.10f} {d_hh:.10f}", "#else", "[ bonds ]",
+        f"1 2 1 {d_oh:.10f} 462750.4", f"1 3 1 {d_oh:.10f} 462750.4", f"2 3 1 {d_hh:.10f} 462750.4", "#endif",
+    ]
+    if len(atoms) == 4:
+        d_oe = next(req for i, j, _, req in bonds if i == 0 and atoms[j].atomic_number == 0) * 0.1
+        weight = d_oe / (2.0 * np.sqrt(d_oh**2 - (d_hh / 2.0) ** 2))
+        lines += ["", "[ virtual_sites3 ]", f"4 1 2 3 1 {weight:.10f} {weight:.10f}"]
+    everyone = range(1, len(atoms) + 1)
+    lines += ["", "[ exclusions ]"]
+    lines += [" ".join(map(str, [i, *(j for j in everyone if j != i)])) for i in everyone]
+    for mol, type_name, template in ions:
+        atom = template[1][0]
+        lines += [
+            "", "[ moleculetype ]", f"{mol}  1", "", "[ atoms ]",
+            f"1 {type_name} 1 {mol} {mol} 1 {float(atom.charge):.1f} {float(atom.mass):.6f}",
+        ]
+    return types, "\n".join(lines) + "\n"
+
+
+def _write_gromacs(solute, paths, water, templates, counts, xyz, dims):
+    """Solute topology through ParmEd; ions and water appended from the template parameters."""
+    import parmed as pmd
+
+    from .topology import _upgrade_gromacs_precision
+
+    water_template, sodium_template, chloride_template = templates
+    n_water, n_sodium, n_chloride = counts
+    converted = pmd.gromacs.GromacsTopologyFile.from_structure(solute)
+    converted.write(str(paths["top"]))
+    _upgrade_gromacs_precision(paths["top"], paths["top"], solute, converted)
+    types, molecules = _water_itp(water, water_template, sodium_template, chloride_template)
+    text = paths["top"].read_text()
+    head, _, tail = text.partition("[ moleculetype ]")
+    head = head.rstrip() + "\n" + "\n".join(types) + "\n\n"
+    body, marker, system = ("[ moleculetype ]" + tail).partition("[ system ]")
+    if not marker or system.count("[ molecules ]") != 1:
+        raise ValueError("Unexpected GROMACS topology layout from ParmEd")
+    system = system.rstrip() + "\n"
+    for name, number in (("NA", n_sodium), ("CL", n_chloride), ("SOL", n_water)):
+        if number:
+            system += f"{name:<18s} {number}\n"
+    paths["top"].write_text(head + body + molecules + "\n" + marker + system)
+
+    labels = [(a.residue.idx + 1, a.residue.name, a.name) for a in solute.atoms]
+    resid = len(solute.residues)
+    for template, number, resname in (
+        (sodium_template, n_sodium, "NA"), (chloride_template, n_chloride, "CL"), (water_template, n_water, "SOL")
+    ):
+        names = ("OW", "HW1", "HW2", "MW") if resname == "SOL" else (resname,)
+        for _ in range(number):
+            resid += 1
+            labels += [(resid, resname, names[i]) for i in range(len(template[1]))]
+    gro = ["Solvated graphene oxide (unequilibrated)", str(len(labels))]
+    for serial, ((residue, resname, name), position) in enumerate(zip(labels, xyz, strict=True), 1):
+        x, y, z = position / 10.0
+        gro.append(f"{residue % 100000:5d}{resname[:5]:<5s}{name[:5]:>5s}{serial % 100000:5d}{x:8.3f}{y:8.3f}{z:8.3f}")
+    gro.append("".join(f"{v / 10.0:10.5f}" for v in dims))
+    paths["gro"].write_text("\n".join(gro) + "\n")
+
+
+def _box_warnings(dims, extent, periodic, limits, explicit_box):
+    warnings = []
+    rc = RECOMMENDED_CUTOFF_ANGSTROM
+    if limits["max_cutoff_gromacs_openmm_A"] < rc:
+        axis = "z edge" if periodic else "smallest edge"
+        warnings.append(
+            f"thin box: the {axis} is expected to shrink to about {limits['smallest_edge_after_equilibration_A']} A, "
+            f"so GROMACS/OpenMM need a cutoff of at most {limits['max_cutoff_gromacs_openmm_A']} A (recommended "
+            f"{rc:g} A) and pmemd.cuda a cut of at most {limits['max_cut_pmemd_cuda_A']} A; use a larger "
+            "--buffer or --box"
+        )
+    elif limits["max_cut_pmemd_cuda_A"] < 9.0:
+        warnings.append(
+            f"pmemd.cuda will need cut <= {limits['max_cut_pmemd_cuda_A']} A with this box (smallest edge after "
+            f"equilibration about {limits['smallest_edge_after_equilibration_A']} A)"
+        )
+    if periodic:
+        warnings.append(
+            f"sheet and its periodic image are separated by {dims[2] - extent[2]:.1f} A of water "
+            "(a hydrated stacked geometry); increase the z edge for an isolated interface"
+        )
+        warnings.append(
+            "covalently periodic sheet: sander, pmemd and pmemd.cuda do not apply the minimum image to bonded "
+            "terms across the cell; run these files with GROMACS or OpenMM, or use --pmemd-periodic"
+        )
+    elif explicit_box and np.min(dims) < flake_diameter_from_extent(extent) + 2.0 * rc:
+        warnings.append(
+            "a finite sheet can rotate and meet its periodic image in this box; without --box the builder "
+            "uses a cube of edge diameter + 2 x buffer, or restrain the sheet orientation"
+        )
+    return warnings
+
+
+def flake_diameter_from_extent(extent) -> float:
+    return float(np.linalg.norm(np.asarray(extent, float)))
+
+
+def solvate_amber(
+    topology,
+    coordinates,
+    output_dir,
+    *,
+    water="opc",
+    buffer=None,
+    box=None,
+    ion_molar=DEFAULT_ION_MOLAR,
+    periodic_cell=None,
+    pmemd_cut=None,
+    seed=0,
+    tleap="tleap",
+    template_dir=None,
+):
+    """Write a solvated Amber topology (and the GROMACS equivalent) next to the dry system."""
+    import parmed as pmd
+
+    validate_solvation_request(water, buffer, box, ion_molar)
+    output_dir = Path(output_dir).resolve()
+    if output_dir.exists():
+        raise FileExistsError(f"Choose a fresh solvation output directory: {output_dir}")
+
+    solute = pmd.load_file(str(topology), xyz=str(coordinates)).copy(pmd.Structure)
+    solute_xyz = np.array(solute.coordinates, dtype=float)
+    dims, shift, notes = plan_box(
+        solute_xyz, periodic_cell=periodic_cell, buffer=buffer, box=box, pmemd_cut=pmemd_cut
+    )
+    solute_xyz = solute_xyz + shift
+
+    with tempfile.TemporaryDirectory() as scratch:
+        if template_dir is None:
+            template_dir = scratch
+            make_water_templates(template_dir, water, tleap)
+        template_dir = Path(template_dir)
+        water_box = pmd.load_file(str(template_dir / "box.prmtop"), xyz=str(template_dir / "box.inpcrd"))
+        ions = pmd.load_file(str(template_dir / "ions.prmtop"), xyz=str(template_dir / "ions.inpcrd"))
+        water_dims = np.array(water_box.box[:3], dtype=float)
+        sites = len(water_box.residues[0].atoms)
+        molecules = np.array(water_box.coordinates, dtype=float).reshape(-1, sites, 3)
+        if water_box.residues[0].atoms[0].atomic_number != 8:
+            raise ValueError("Water template must list oxygen first")
+        water_template = _template_molecule(water_box.residues[0])
+        by_charge = {round(r.atoms[0].charge): r for r in ions.residues}
+        sodium_template, chloride_template = _template_molecule(by_charge[1]), _template_molecule(by_charge[-1])
+
+    is_h = np.array([a.atomic_number == 1 for a in solute.atoms])
+    molecules = remove_overlaps(tile_water(molecules, water_dims, dims), solute_xyz, is_h, dims)
+    net_charge = float(sum(a.charge for a in solute.atoms))
+    n_sodium, n_chloride = ion_counts(len(molecules), net_charge, ion_molar)
+    chosen = choose_ion_sites(molecules[:, 0, :], solute_xyz, dims, n_sodium + n_chloride, seed)
+    ion_xyz = molecules[chosen, 0, :].reshape(-1, 3)
+    molecules = np.delete(molecules, chosen, axis=0)
+
+    n_solute, n_solute_bonds = len(solute.atoms), len(solute.bonds)
+    reference = [(a.type, a.charge, a.rmin, a.epsilon) for a in solute.atoms]
+    solute.coordinates = solute_xyz
+    solute.box = [*dims.tolist(), 90.0, 90.0, 90.0]
+    combined = solute.copy(pmd.Structure)
+    bond_types: dict = {}
+    for template, number in (
+        (sodium_template, n_sodium), (chloride_template, n_chloride), (water_template, len(molecules))
+    ):
+        _append_molecules(combined, template, number, bond_types)
+    xyz = np.vstack([solute_xyz, ion_xyz, molecules.reshape(-1, 3)])
+    combined.coordinates = xyz
+    combined.box = [*dims.tolist(), 90.0, 90.0, 90.0]
+    names = [a.name for a in combined.atoms]
+    amber = pmd.amber.AmberParm.from_structure(_detach_extra_point_children(combined))
+    if [a.name for a in amber.atoms] != names:
+        raise ValueError("ParmEd reordered atoms while assembling the solvated topology")
+
+    output_dir.mkdir(parents=True)
+    try:
+        paths = {k: output_dir / f"go_solv.{k}" for k in ("prmtop", "inpcrd", "pdb", "top", "gro")}
+        amber.save(str(paths["prmtop"]))
+        amber.coordinates = xyz
+        amber.box = combined.box
+        amber.save(str(paths["inpcrd"]), format="rst7")
+        reloaded = pmd.load_file(str(paths["prmtop"]), xyz=str(paths["inpcrd"]))
+        pmd.formats.PDBFile.write(_detach_extra_point_children(reloaded), str(paths["pdb"]))
+        kept = [(a.type, a.charge, a.rmin, a.epsilon) for a in reloaded.atoms[:n_solute]]
+        if any(k[0] != r[0] or not np.allclose(k[1:], r[1:], atol=1e-6, rtol=0) for k, r in zip(kept, reference, strict=True)):
+            raise ValueError("Solvation changed solute atom types, charges or Lennard-Jones parameters")
+        solute_bonds = sum(1 for b in reloaded.bonds if b.atom1.idx < n_solute and b.atom2.idx < n_solute)
+        if solute_bonds != n_solute_bonds:
+            raise ValueError("Solvation changed the solute bond graph")
+        total = float(sum(a.charge for a in reloaded.atoms))
+        if len(reloaded.atoms) != len(xyz) or abs(total) > 0.01:
+            raise ValueError(f"Solvated topology is inconsistent: {len(reloaded.atoms)} atoms, {total:.4f} e")
+        _write_gromacs(
+            solute, paths, water, (water_template, sodium_template, chloride_template),
+            (len(molecules), n_sodium, n_chloride), xyz, dims,
+        )
+    except Exception:
+        shutil.rmtree(output_dir, ignore_errors=True)
+        raise
+
+    extent = np.ptp(solute_xyz, axis=0)
+    limits = engine_limits(dims, extent, periodic_cell is not None)
+    volume_l = float(np.prod(dims)) * 1e-27
+    result = {
+        "water_model": water,
+        "ion_parameters": WATER_MODELS[water][2],
+        "box_angstrom": [round(float(v), 4) for v in dims],
+        "periodic_sheet": periodic_cell is not None,
+        "box_rule": (
+            "explicit --box"
+            if box is not None
+            else "periodic: cell in-plane, z = sheet thickness + 2 x buffer"
+            if periodic_cell is not None
+            else "finite: cube of edge = solute diameter + 2 x buffer (orientation-independent buffer)"
+        ),
+        "buffer_angstrom": None if box is not None else float(buffer or DEFAULT_BUFFER_ANGSTROM),
+        "notes": notes,
+        "engine_limits": limits,
+        "padding_per_axis_angstrom": [
+            None if periodic_cell is not None and axis < 2 else round(float(dims[axis] - extent[axis]) / 2.0, 2)
+            for axis in range(3)
+        ],
+        "n_water": len(molecules),
+        "n_na": n_sodium,
+        "n_cl": n_chloride,
+        "requested_salt_molar": float(ion_molar),
+        "salt_pairs_per_box_volume_molar": round(min(n_sodium, n_chloride) / 6.02214076e23 / volume_l, 4),
+        "solute_net_charge": round(net_charge, 6),
+        "n_atoms": len(reloaded.atoms),
+        "ion_seed": seed,
+        "state": "unequilibrated: minimize, then equilibrate density before production",
+        "warnings": _box_warnings(dims, extent, periodic_cell is not None, limits, box is not None),
+        "files": {key: str(path) for key, path in paths.items()},
+    }
+    (output_dir / "solvation.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
