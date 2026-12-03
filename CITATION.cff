@@ -3,12 +3,12 @@ message: "If you use this software or its parameterization toolchain, please cit
 title: "GO Workbench"
 type: software
 license: Apache-2.0
-version: "0.1.0"
-date-released: "2026-11-10"
+version: "0.2.0"
+date-released: "2026-12-04"
 repository-code: "https://github.com/CalzaAlessandro/go-surface-workbench"
 authors:
   - family-names: "Calza"
     given-names: "Alessandro"
     affiliation: "NanoBio Interface Lab, Dipartimento di Chimica “Giacomo Ciamician,” Alma Mater Studiorum – Università di Bologna, 40129 Bologna, Italy; IRCCS Azienda Ospedaliero – Universitaria di Bologna, Preclinical & Translational Research in Oncology lab (PRO), 40138 Bologna, Italy"
     orcid: "https://orcid.org/0009-0002-3700-3240"
-doi: "10.5281/zenodo.24119849"
+doi: "10.5281/zenodo.24119848"

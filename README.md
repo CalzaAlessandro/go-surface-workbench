@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://doi.org/10.5281/zenodo.24119849"><img src="https://img.shields.io/badge/Archive-10.5281%2Fzenodo.24119849-2457A7?style=flat" alt="Archive DOI: 10.5281/zenodo.24119849"></a>
+  <a href="https://doi.org/10.5281/zenodo.24119848"><img src="https://img.shields.io/badge/Archive-10.5281%2Fzenodo.24119848-2457A7?style=flat" alt="Archive DOI: 10.5281/zenodo.24119848"></a>
   <a href="https://github.com/CalzaAlessandro/go-surface-workbench/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/CalzaAlessandro/go-surface-workbench/tests.yml?branch=main&amp;style=flat" alt="Tests"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-%E2%89%A53.11-58616B?style=flat" alt="Python: 3.11 or later"></a>
   <img src="https://img.shields.io/badge/Status-Active%20development-9A6700?style=flat" alt="Status: active development">
@@ -122,8 +122,8 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 
 ## Roadmap
 
-- **Available now:** Explicit-solvent boxes (`--solvate`), direct periodic topology writers, sheet construction, spatial oxidation & pore modes (including branched Lerf–Klinowski islands and `--clar` Kekulé screening), $O(N)$ structural checks, `gaff2_v3` + `L0_v2` Amber parameterization, custom charges, multi-format exports, covalent epoxide opening and docking preparation, cross-engine GROMACS and OpenMM exporters, and the optional `gaff2_v3.1` edge-motif preset.
-- **In progress:** Large-sheet quantum-chemical electrostatic benchmarks, charge-model comparison and adsorption benchmarks against quantum chemistry and experiment.
+- **Available now:** Explicit-solvent boxes (`--solvate`), direct periodic topology writers, sheet construction, spatial oxidation & pore modes (including branched Lerf–Klinowski islands and `--clar` Kekulé screening), $O(N)$ structural checks, `gaff2_v3` + `L0_v2` Amber parameterization, custom charges, multi-format exports, covalent epoxide opening and docking preparation, cross-engine GROMACS and OpenMM exporters, the optional `gaff2_v3.1` edge-motif preset, and covalent grafting (amino acids, PEG, PEI, cyclodextrins and user structures) with pH-dependent protonation, as geometry.
+- **In progress:** force-field parameters for graft junctions and edge lactols, large-sheet quantum-chemical electrostatic benchmarks, charge-model comparison and adsorption benchmarks against quantum chemistry and experiment.
 - **Planned:** additional force-field presets (`OPLS-AA`, `OpenFF`, `CHARMM36m`), longer periodic MD validation and automated explicit-solvent MD protocols.
 
 ## Documentation
@@ -146,8 +146,8 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 
 If you use this software or its parameter libraries, please cite:
 
-Alessandro Calza (2026). *GO Workbench*, version 0.1.0.
-[DOI: 10.5281/zenodo.24119849](https://doi.org/10.5281/zenodo.24119849).
+Alessandro Calza (2026). *GO Workbench*, version 0.2.0.
+[DOI: 10.5281/zenodo.24119848](https://doi.org/10.5281/zenodo.24119848).
 
 Citation metadata is available in [CITATION.cff](CITATION.cff).
 
@@ -158,9 +158,9 @@ Citation metadata is available in [CITATION.cff](CITATION.cff).
 @software{Calza2026GOWorkbench,
   author = {Alessandro Calza},
   title = {GO Workbench},
-  version = {0.1.0},
+  version = {0.2.0},
   year = {2026},
-  doi = {10.5281/zenodo.24119849},
+  doi = {10.5281/zenodo.24119848},
   url = {https://github.com/CalzaAlessandro/go-surface-workbench}
 }
 ```
