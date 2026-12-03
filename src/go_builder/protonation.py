@@ -171,12 +171,13 @@ def _vicinal(g: _Graph, i: int) -> set[int]:
 def _coupling(g: _Graph, donor: int | None, donor_charged: bool = True) -> dict[int, int]:
     """For each alkyl amine, how many stronger-protonating amines sit two carbons away."""
     amines = [
-        i for i, e in g.element.items()
-        if e == "N" and _nitrogen_kind(g, i) == "amine" and (donor_charged or i != donor)
+        i for i, e in g.element.items() if e == "N" and _nitrogen_kind(g, i) == "amine" and i != donor
     ]  # fmt: skip
     strong = {i for i, e in g.element.items() if e == "N" and _nitrogen_kind(g, i) == "quaternary"}
-    # Terminal and tertiary pendant amines protonate first, then the junction.
-    order = sorted(amines, key=lambda i: (1 if i == donor else 2 if len(g.heavy(i)) == 2 else 0, i))
+    if donor_charged:
+        strong.add(donor)
+    # Terminal and tertiary pendant amines protonate before secondary ones.
+    order = sorted(amines, key=lambda i: (len(g.heavy(i)) == 2, i))
     counts = {}
     for i in order:
         counts[i] = len(_vicinal(g, i) & strong)
@@ -329,8 +330,13 @@ def _retitrated(fragment: dict, changes: list[dict]) -> dict:
     order = list(
         mol.GetPropsAsDict(includePrivate=True, includeComputed=True)["_smilesAtomOutputOrder"]
     )
+    # A neutral guanidine has an imine C=N whose E/Z geometry is not given; accept
+    # that only when every stereocentre is still defined.
+    centres = Chem.FindMolChiralCenters(mol, includeUnassigned=True, useLegacyImplementation=False)
+    guanidine = any(s["group"] == "guanidinium" and s["protonated"] for s in changes)
     new = prepare_fragment(
         smiles=smiles,
+        allow_undefined_stereo=guanidine and all(label != "?" for _, label in centres),
         attachment_atom=1,
         seed=meta["geometry"]["seed"],
         conformers=1 + len(fragment.get("conformers") or []),
@@ -351,63 +357,23 @@ def _retitrated(fragment: dict, changes: list[dict]) -> dict:
     return new
 
 
-def _titrate_polymer(fragment: dict, ph: float) -> tuple[dict, dict]:
-    """Deprotonate pendant ammoniums of a generated polymer by removing one H each.
+def _set_protons(fragment: dict, order: list[int], wanted: set[int]) -> dict:
+    """Copy of a generated polymer in which exactly `wanted` of `order` are ammoniums.
 
-    A polymer cannot be re-embedded per state, so only protons are removed: the
-    expected number stays protonated, chosen at random with the build seed.
-    """
-    import copy
-    import random
-
-    g = _Graph(fragment)
-    ammonium = sorted(i for i, e in g.element.items() if e == "N" and g.charge[i] == 1)
-    pka, source = _GENERIC["amine1"]
-    fraction = protonated_fraction(pka, ph)
-    keep = int(fraction * len(ammonium) + 0.5)
-    site = {"group": f"{len(ammonium)} pendant amines", "pka": pka, "source": source,
-            "protonated_fraction": round(fraction, 4)}  # fmt: skip
-    if keep == len(ammonium):
-        return fragment, site
-    seed = fragment["metadata"]["polymer"]["seed"]
-    neutral = random.Random(seed).sample(ammonium, len(ammonium) - keep)
-    drop = {next(j for j, _, _ in g.ns[n] if g.element[j] == "H") for n in neutral}
-    out = copy.deepcopy(fragment)
-    kept = [k for k, a in enumerate(out["atoms"]) if a["id"] not in drop]
-    out["atoms"] = [out["atoms"][k] for k in kept]
-    if out.get("conformers"):
-        out["conformers"] = [[shape[k] for k in kept] for shape in out["conformers"]]
-    out["bonds"] = [b for b in out["bonds"] if b["a"] not in drop and b["b"] not in drop]
-    for atom in out["atoms"]:
-        if atom["id"] in neutral:
-            atom["formal_charge"] = 0
-    return out, site
-
-
-def _titrate_pei(fragment: dict, ph: float) -> tuple[dict, dict]:
-    """Add or remove ammonium protons of a generated branched PEI to follow the curve.
-
-    The order in which nitrogens protonate is fixed when the polymer is built
-    (primary first, avoiding neighbouring charges), so higher pH only removes protons.
+    A polymer cannot be re-embedded per state: protons are removed, or added along
+    the free tetrahedral direction, in every stored shape.
     """
     import copy
     import math
 
-    order = fragment["metadata"]["polymer"]["protonation_order"]
-    fraction = pei_protonated_fraction(ph)
-    wanted = set(order[: int(fraction * len(order) + 0.5)])
     g = _Graph(fragment)
     drop = {
         next(j for j, _, _ in g.ns[n] if g.element[j] == "H")
         for n in order if g.charge[n] == 1 and n not in wanted
     }  # fmt: skip
     gain = [n for n in order if g.charge[n] != 1 and n in wanted]
-    site = {"group": f"{len(order)} pendant amines of branched PEI", "source": "CH, whole-polymer curve",
-            "protonated_fraction": round(fraction, 4)}  # fmt: skip
-    if not _PEI_TITRATION[0][0] <= ph <= _PEI_TITRATION[-2][0]:
-        site["source"] += ", pH outside the titrated range"
     if not drop and not gain:
-        return fragment, site
+        return fragment
     out = copy.deepcopy(fragment)
     index = {a["id"]: k for k, a in enumerate(out["atoms"])}
     shapes = [[a["position"] for a in out["atoms"]]] + list(out.get("conformers") or [])
@@ -416,7 +382,6 @@ def _titrate_pei(fragment: dict, ph: float) -> tuple[dict, dict]:
     last = max(index)
     added = []
     for n in gain:
-        out["atoms"][index[n]]["formal_charge"] = 1
         last += 1
         points = []
         for shape in shapes:
@@ -430,20 +395,76 @@ def _titrate_pei(fragment: dict, ph: float) -> tuple[dict, dict]:
             points.append([centre[k] + 1.02 * away[k] / length for k in range(3)])
         atom = copy.deepcopy(template)
         atom.update(id=last, name=f"H{last}", position=points[0], formal_charge=0)
-        added.append((atom, points))
+        added.append((atom, n, points))
         out["bonds"].append({**copy.deepcopy(link), "a": n, "b": last})
-    for n in order:
-        if n not in wanted:
-            out["atoms"][index[n]]["formal_charge"] = 0
+    charges = {n: int(n in wanted) for n in order}
+    for atom in out["atoms"]:
+        if atom["id"] in charges:
+            atom["formal_charge"] = charges[atom["id"]]
     kept = [k for k, a in enumerate(out["atoms"]) if a["id"] not in drop]
-    out["atoms"] = [out["atoms"][k] for k in kept] + [atom for atom, _ in added]
+    out["atoms"] = [out["atoms"][k] for k in kept] + [atom for atom, _, _ in added]
     if out.get("conformers"):
         out["conformers"] = [
-            [shape[k] for k in kept] + [points[number + 1] for _, points in added]
+            [shape[k] for k in kept] + [points[number + 1] for _, _, points in added]
             for number, shape in enumerate(out["conformers"])
         ]
     out["bonds"] = [b for b in out["bonds"] if b["a"] not in drop and b["b"] not in drop]
-    return out, site
+    _update_mapping(out, charges, drop, added)
+    return out
+
+
+def _update_mapping(fragment: dict, charges: dict, drop: set, added: list) -> None:
+    """Keep the per-atom provenance of a retitrated fragment in step with its graph."""
+    mapping = fragment["metadata"].get("atom_mapping")
+    if mapping is None:
+        return
+    mapping = [entry for entry in mapping if entry["id"] not in drop]
+    by_id = {entry["id"]: entry for entry in mapping}
+    for entry in mapping:
+        for key in ("neighbor_ids", "hydrogen_ids"):
+            if key in entry:
+                entry[key] = [i for i in entry[key] if i not in drop]
+    for atom, nitrogen, _ in added:
+        entry = {"id": atom["id"], "original_atom_id": None, "added_hydrogen": True,
+                 "element": "H", "name": atom["name"], "formal_charge": 0, "isotope": 0,
+                 "chiral_tag": "CHI_UNSPECIFIED", "cip_code": None,
+                 "neighbor_ids": [nitrogen], "hydrogen_ids": []}  # fmt: skip
+        mapping.append(entry)
+        for key in ("neighbor_ids", "hydrogen_ids"):
+            if nitrogen in by_id and key in by_id[nitrogen]:
+                by_id[nitrogen][key] = [*by_id[nitrogen][key], atom["id"]]
+    for identifier, charge in charges.items():
+        if identifier in by_id:
+            by_id[identifier]["formal_charge"] = charge
+    fragment["metadata"]["atom_mapping"] = mapping
+
+
+def _titrate_polymer(fragment: dict, ph: float) -> tuple[dict, dict]:
+    """Pendant amines of the cyclodextrin polymer, one Henderson-Hasselbalch pKa.
+
+    The expected number is protonated, in an order drawn when the polymer was built.
+    """
+    order = fragment["metadata"]["polymer"]["protonation_order"]
+    pka, source = _GENERIC["amine1"]
+    fraction = protonated_fraction(pka, ph)
+    site = {"group": f"{len(order)} pendant amines", "pka": pka, "source": source,
+            "protonated_fraction": round(fraction, 4)}  # fmt: skip
+    return _set_protons(fragment, order, set(order[: int(fraction * len(order) + 0.5)])), site
+
+
+def _titrate_pei(fragment: dict, ph: float) -> tuple[dict, dict]:
+    """Branched PEI follows one experimental curve for the whole polymer.
+
+    The order in which nitrogens protonate is fixed when the polymer is built, so
+    higher pH only removes protons.
+    """
+    order = fragment["metadata"]["polymer"]["protonation_order"]
+    fraction = pei_protonated_fraction(ph)
+    site = {"group": f"{len(order)} pendant amines of branched PEI", "source": "CH, whole-polymer curve",
+            "protonated_fraction": round(fraction, 4)}  # fmt: skip
+    if not _PEI_TITRATION[0][0] <= ph <= _PEI_TITRATION[-2][0]:
+        site["source"] += ", pH outside the titrated range"
+    return _set_protons(fragment, order, set(order[: int(fraction * len(order) + 0.5)])), site
 
 
 def apply_ph(step: dict, ph: float, junction_pka: float | None = None) -> dict:

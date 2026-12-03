@@ -82,7 +82,7 @@ def test_the_grafted_nitrogen_is_neutral_unless_asked():
         # DETA: terminal ammonium; the central amine is weakened by it (6.83).
         ({"reagent": "DETA", "count": 2}, {2.0: 4, 12.0: 0}),
         # A protonated junction lowers the pKa of the amine two carbons away.
-        ({"reagent": "EDA", "count": 2, "junction": "protonated"}, {7.0: 4, 12.0: 2}),
+        ({"reagent": "EDA", "count": 2, "junction": "protonated"}, {7.0: 3, 12.0: 2}),
         ({"reagent": "BA", "count": 2}, {7.0: 0, 12.0: 0}),
     ],
 )

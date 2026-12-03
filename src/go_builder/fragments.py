@@ -654,6 +654,12 @@ def resolve_graft_step(step: dict, base_dir=".", ph=None) -> dict:
     resolved = _resolve_source(
         {k: v for k, v in step.items() if k not in ("junction_pka", "junction")}, base_dir, ph
     )
+    # A recipe file may carry the same keys; the step wins.
+    written = {k: resolved.pop(k) for k in ("junction_pka", "junction") if k in resolved}
+    step = {**written, **step}
+    junction = step.get("junction")
+    if junction not in (None, "neutral", "protonated"):
+        raise ValueError("junction must be neutral or protonated")
     if junction:
         # Applies to grafted nitrogen only; S and O donors in the same step are left alone.
         fragment = resolved["fragment"]

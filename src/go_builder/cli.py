@@ -386,9 +386,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         react_group.add_argument(
             "--junction",
             choices=("neutral", "protonated"),
-            help="State of grafted nitrogens: neutral secondary amine (default, as drawn in the "
-            "Melucci/Marforio papers) or protonated. For a pH-dependent junction set junction_pka "
-            "in a config",
+            help="State of grafted nitrogens: neutral amine (default; secondary for primary "
+            "donors, as drawn in the Melucci/Marforio papers) or protonated. For a pH-dependent "
+            "junction set junction_pka in a config",
         )
         react_group.add_argument(
             "--cooperativity",
@@ -1038,6 +1038,12 @@ def _resolve_functionalize_steps(args: argparse.Namespace, recipe: dict) -> list
                 if junction:
                     drop = ("protonate_junction", "junction", "junction_pka")
                     step = {k: v for k, v in step.items() if k not in drop}
+                    if isinstance(step.get("mix"), list):
+                        step["mix"] = [
+                            {k: v for k, v in part.items() if k not in drop}
+                            if isinstance(part, dict) else part
+                            for part in step["mix"]
+                        ]  # fmt: skip
                     step["junction"] = junction
             elif any(
                 key in step for key in ("recipe", "structure", "amino_acid", "reagent", "peptide", "mix")
@@ -2067,7 +2073,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                     provenance, recipe, model
                 )
         elif stage == "functionalize" and (args.graft or args.open_epoxides is not None):
-            from .build import _apply_functionalization
+            from .build import _apply_functionalization, _finite_real
             from .composition import DEFAULT_PH
 
             if args.recipe or args.id is not None or args.count is not None:
@@ -2075,8 +2081,11 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             model = _read(args.model)
             metadata = model.get("metadata", {})
             steps = _resolve_functionalize_steps(args, {})
-            stated = metadata.get("composition", {}).get("protonation", {}).get("ph")
+            stated = metadata.get("graft_ph")
+            if stated is None:
+                stated = metadata.get("composition", {}).get("protonation", {}).get("ph")
             ph = args.ph if args.ph is not None else DEFAULT_PH if stated is None else stated
+            ph = _finite_real(ph, "ph")
             seed = args.seed if args.seed is not None else metadata.get("seed", 0)
             model = _apply_functionalization(model, steps, seed, ph)
         elif stage == "functionalize":

@@ -19,16 +19,17 @@ Branched polyethylenimine
 The reported GO-PEI synthesis uses branched PEI of Mw 25 kDa and Mn 10 kDa (Mantovani
 et al., Chem. Commun. 2021, 57, 3765, doi 10.1039/D1CC00704A). Here: a random tree of
 -CH2CH2- links between nitrogens with as many primary as tertiary amines and about
-twice as many secondary ones (nominal 25:50:25). The branching pattern is assumed.
+twice as many secondary ones (primary = tertiary + 2, so the nominal 25:50:25 is
+approached only by larger sizes). The branching pattern is assumed.
 One primary amine reacts with the sheet and stays neutral; the others follow an
 experimental titration curve of branched PEI (protonation.py). Which ones take the
-protons: primary first, then secondary, tertiary last, avoiding charged neighbours
-where possible. In water ethylene-spaced polyamines protonate that way (tris(2-
-aminoethyl)amine: log K 10.08, 9.55, 8.41 on the primary and 2.16 on the central
-tertiary N; Nurchi et al., J. Inorg. Biochem. 2019, 194, 26, doi 10.1016/
-j.jinorgbio.2019.02.006), and a titration-based model of hyperbranched PEI puts
-all primary amines protonated at pH 7.8 and also half of the secondary ones at pH
-5.9 (Kim et al., Macromolecules 2018, 51, 2187, doi 10.1021/acs.macromol.7b02573).
+protons is a rule of the builder: primary first, then secondary, tertiary last,
+fewer charged neighbours first within a class. It is motivated by ethylene-spaced
+polyamines in water (tris(2-aminoethyl)amine: log K 10.08, 9.55, 8.41 on the
+primary and 2.16 on the central tertiary N; Nurchi et al., J. Inorg. Biochem.
+2019, 194, 26, doi 10.1016/j.jinorgbio.2019.02.006) and agrees with the states
+assumed in a simulation of hyperbranched PEI based on titration data (Kim et al.,
+Macromolecules 2018, 51, 2187, doi 10.1021/acs.macromol.7b02573).
 The shape is built like the cyclodextrin polymer.
 """
 
@@ -56,7 +57,10 @@ _UNIT_MASS = 1134.0  # mono-6-amino-beta-cyclodextrin
 _RELAX_CUTOFF = 12.0  # A, nonbonded cutoff for the assembly relaxation
 _RELAX_ROUNDS = 3  # the pair list is rebuilt between rounds
 _RELAX_STEPS = 700
-_WALL_OFFSET = 0.3  # A beyond the donor N, along its transferred N-H
+_WALL_OFFSET = 0.3  # A, allowed height next to the donor N (see _above_ceiling)
+_WALL_DROP = 2.8  # A, further fall of the ceiling between the two lateral distances below
+_WALL_RAMP = (1.5, 6.0)  # A
+_WALL_TOLERANCE = 0.8  # A, largest rise accepted after relaxation
 _WALL_FORCE = 5.0  # kcal/mol/A^2
 _ATTEMPTS = 8  # new random assemblies tried before giving up
 _BOND_LIMITS = {("C", "C"): (1.30, 1.65), ("C", "O"): (1.32, 1.56), ("C", "N"): (1.30, 1.60)}  # A
@@ -87,9 +91,9 @@ def _relax_assembly(mol, nitrogen, hydrogen, normal=None):
     """MMFF energy with a limited-memory optimiser and a nonbonded cutoff.
 
     RDKit's own minimiser keeps a dense 3N x 3N matrix, which is too slow for the
-    thousands of atoms of a polymer. A one-sided harmonic wall keeps every atom
-    except the donor N-H behind the plane where the sheet will be attached, and a
-    spring keeps that N-H pointing along `normal` (default: its starting direction).
+    thousands of atoms of a polymer. A one-sided harmonic wall (_ceiling) keeps the
+    polymer clear of the sheet it will be attached to, and a spring keeps the donor
+    N-H pointing along `normal` (default: its starting direction).
     """
     from scipy.optimize import minimize
 
@@ -100,8 +104,7 @@ def _relax_assembly(mol, nitrogen, hydrogen, normal=None):
     if normal is None:
         normal = conformer.GetPositions()[hydrogen] - conformer.GetPositions()[nitrogen]
     normal = np.asarray(normal, dtype=float) / np.linalg.norm(normal)
-    walled = np.ones(mol.GetNumAtoms(), dtype=bool)
-    walled[[nitrogen, hydrogen]] = False
+    walled = _walled_atoms(mol, nitrogen)
     for _ in range(_RELAX_ROUNDS):
         for index, position in enumerate(x.reshape(-1, 3)):
             conformer.SetAtomPosition(index, [float(v) for v in position])
@@ -113,8 +116,9 @@ def _relax_assembly(mol, nitrogen, hydrogen, normal=None):
         def energy(values, field=field):
             flat = values.tolist()
             xyz = values.reshape(-1, 3)
-            excess = np.maximum((xyz - xyz[nitrogen]) @ normal - _WALL_OFFSET, 0.0) * walled
-            push = 2.0 * _WALL_FORCE * excess[:, None] * normal
+            excess, outward = _above_ceiling(xyz, nitrogen, normal)
+            excess = excess * walled
+            push = 2.0 * _WALL_FORCE * excess[:, None] * outward
             push[nitrogen] -= push.sum(axis=0)
             slack = xyz[hydrogen] - xyz[nitrogen] - 1.02 * normal
             push[hydrogen] += 2.0 * _AIM_FORCE * slack
@@ -128,8 +132,81 @@ def _relax_assembly(mol, nitrogen, hydrogen, normal=None):
         x = minimize(
             energy, x, jac=True, method="L-BFGS-B", options={"maxiter": _RELAX_STEPS}
         ).x
-    for index, position in enumerate(x.reshape(-1, 3)):
+    # The reaction moves this hydrogen away; only its direction matters, because the
+    # graft engine turns it towards the sheet. Put it exactly on the wall's axis.
+    xyz = x.reshape(-1, 3)
+    xyz[hydrogen] = xyz[nitrogen] + 1.02 * normal
+    for index, position in enumerate(xyz):
         conformer.SetAtomPosition(index, [float(v) for v in position])
+
+
+def _threaded(mol):
+    """Bonds passing through a small ring they do not belong to."""
+    xyz = mol.GetConformer().GetPositions()
+    rings = [list(r) for r in mol.GetRingInfo().AtomRings() if len(r) <= 8]
+    if not rings:
+        return 0
+    bonds = np.array([(b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in mol.GetBonds()])
+    starts, ends = xyz[bonds[:, 0]], xyz[bonds[:, 1]]
+    found = 0
+    for ring in rings:
+        points = xyz[ring]
+        centre = points.mean(axis=0)
+        normal = np.linalg.svd(points - centre)[2][-1]
+        radius = float(np.linalg.norm(points - centre, axis=1).mean())
+        first, second = (starts - centre) @ normal, (ends - centre) @ normal
+        cross = (first * second < 0) & ~np.isin(bonds, ring).any(axis=1)
+        if not cross.any():
+            continue
+        share = first[cross] / (first[cross] - second[cross])
+        hit = starts[cross] + share[:, None] * (ends[cross] - starts[cross])
+        found += int((np.linalg.norm(hit - centre, axis=1) < 0.75 * radius).sum())
+    return found
+
+
+def _walled_atoms(mol, nitrogen):
+    """All atoms except the donor nitrogen and the atoms bonded to it."""
+    walled = np.ones(mol.GetNumAtoms(), dtype=bool)
+    walled[nitrogen] = False
+    for neighbor in mol.GetAtomWithIdx(nitrogen).GetNeighbors():
+        walled[neighbor.GetIdx()] = False
+    return walled
+
+
+def _ceiling(relative, normal):
+    """Height above the ceiling, lateral offset and ceiling slope for positions relative to N.
+
+    Heights are measured along `normal`, towards the sheet (the carbon bonded to the
+    nitrogen sits at about +1.47 A). The ceiling starts at _WALL_OFFSET next to the
+    nitrogen and drops by _WALL_DROP a few A away, so that the rest of the polymer
+    stays clear of the carbons and oxygen groups of the sheet.
+    """
+    normal = np.asarray(normal, dtype=float)
+    height = relative @ normal
+    sideways = relative - np.outer(height, normal)
+    distance = np.linalg.norm(sideways, axis=1)
+    near, far = _WALL_RAMP
+    ceiling = _WALL_OFFSET - _WALL_DROP * np.clip((distance - near) / (far - near), 0.0, 1.0)
+    slope = np.where((distance > near) & (distance < far), _WALL_DROP / (far - near), 0.0)
+    return height - ceiling, sideways / np.maximum(distance, 1e-8)[:, None], slope
+
+
+def _rise(relative, normal):
+    return _ceiling(np.atleast_2d(relative), normal)[0]
+
+
+def _above_ceiling(xyz, nitrogen, normal):
+    """How far each atom rises above its allowed height, and the gradient of that excess."""
+    excess, unit, slope = _ceiling(xyz - xyz[nitrogen], normal)
+    return np.maximum(excess, 0.0), np.asarray(normal, dtype=float) + slope[:, None] * unit
+
+
+def _protrusion(mol, nitrogen, hydrogen):
+    """Largest rise above the ceiling of any walled atom, along the final donor N-H."""
+    xyz = mol.GetConformer().GetPositions()
+    normal = xyz[hydrogen] - xyz[nitrogen]
+    excess, _ = _above_ceiling(xyz, nitrogen, normal / np.linalg.norm(normal))
+    return float((excess * _walled_atoms(mol, nitrogen)).max())
 
 
 def _hydroxyls(mol):
@@ -230,7 +307,8 @@ def poly_cyclodextrin(units: int = DEFAULT_UNITS, seed: int = 0) -> dict:
         origin = base[nitrogen]
 
         def behind(points):
-            return bool(((points - origin) @ normal < 0.3).all())
+            """Whether new atoms start below the ceiling that the relaxation enforces."""
+            return bool((_rise(points - origin, normal) <= 0.0).all())
 
         assembly.add_unit(donor_unit, base)
         placed = [(0, donor_unit)]
@@ -320,17 +398,8 @@ def poly_cyclodextrin(units: int = DEFAULT_UNITS, seed: int = 0) -> dict:
             key=lambda h: float((guess[h] - guess[nitrogen]) @ normal),
         )
         _relax_assembly(mol, nitrogen, anchor)
-        relaxed = conformer.GetPositions()
-        n_pos = relaxed[nitrogen]
-        donor_h = [
-            n.GetIdx() for n in mol.GetAtomWithIdx(nitrogen).GetNeighbors() if n.GetSymbol() == "H"
-        ]
-        clearance = {
-            h: float(((relaxed - n_pos) @ ((relaxed[h] - n_pos) / np.linalg.norm(relaxed[h] - n_pos))).max())
-            for h in donor_h
-        }
-        proton = min(clearance, key=clearance.get)
-        if _strained(mol) or (clearance[proton] > 1.6 and attempt < _ATTEMPTS - 1):
+        proton = anchor
+        if _strained(mol) or _threaded(mol) or (_protrusion(mol, nitrogen, proton) > _WALL_TOLERANCE and attempt < _ATTEMPTS - 1):
             continue
         break
     else:
@@ -340,7 +409,10 @@ def poly_cyclodextrin(units: int = DEFAULT_UNITS, seed: int = 0) -> dict:
     total = weight + spent + _GLYCERYL_MASS * added
     metadata = fragment["metadata"]
     metadata["label"] = f"POLY-BCD{units}"
+    pendant = sorted(a["id"] for a in fragment["atoms"] if a["element"] == "N" and a["formal_charge"] == 1)
+    random.Random(seed).shuffle(pendant)
     metadata["polymer"] = {
+        "protonation_order": pendant,
         "name": f"POLY-BCD{units}",
         "kind": "cyclodextrin",
         "units": units,
@@ -367,18 +439,6 @@ def _strained(mol):
         low, high = _BOND_LIMITS.get(pair, (0.85, 1.2))  # others: bonds to hydrogen
         bad += not low <= float(np.linalg.norm(xyz[i] - xyz[j])) <= high
     return bad
-
-
-def _clearance(mol, nitrogen):
-    """(extent beyond the N along its clearest N-H, that hydrogen)."""
-    xyz = mol.GetConformer().GetPositions()
-    options = []
-    for neighbor in mol.GetAtomWithIdx(nitrogen).GetNeighbors():
-        if neighbor.GetSymbol() == "H":
-            direction = xyz[neighbor.GetIdx()] - xyz[nitrogen]
-            reach = ((xyz - xyz[nitrogen]) @ (direction / np.linalg.norm(direction))).max()
-            options.append((float(reach), neighbor.GetIdx()))
-    return min(options)
 
 
 def _as_fragment(mol, nitrogen, proton, seed):
@@ -425,9 +485,8 @@ def _random_tree(units, rng):
 def _protonation_order(neighbors, donor, rng):
     """Pendant nitrogens in the order they take a proton: primary, secondary, tertiary.
 
-    Each charged neighbour pushes a nitrogen back, and a tertiary amine counts as
-    having one more, so that primary amines fill first, then secondary ones, with
-    tertiary ones last (see the sources in the module docstring).
+    Within one class, nitrogens with fewer charged neighbours go first (see the
+    sources in the module docstring).
     """
     tie = [rng.random() for _ in neighbors]
     left = [node for node in range(len(neighbors)) if node != donor]
@@ -435,11 +494,7 @@ def _protonation_order(neighbors, donor, rng):
     while left:
         node = min(
             left,
-            key=lambda n: (
-                sum(m in charged for m in neighbors[n]) + (len(neighbors[n]) == 3),
-                len(neighbors[n]),
-                tie[n],
-            ),
+            key=lambda n: (len(neighbors[n]), sum(m in charged for m in neighbors[n]), tie[n]),
         )
         left.remove(node)
         charged.add(node)
@@ -474,14 +529,14 @@ def _grow_tree(neighbors, donor, rng):
                     [start + direction * along + side * across
                      for along, across in ((1.22, 0.42), (2.45, -0.42), (3.68, 0.42))]
                 )  # fmt: skip
-                if (points[:, 2] > 0.3).any():
+                if (_rise(points, (0.0, 0.0, 1.0)) > 0.0).any():
                     continue
                 needed = 2.4 if trial < 45 else 1.8
                 if not len(others) or np.linalg.norm(others[None] - points[:, None], axis=2).min() > needed:
                     break
             else:
                 # Crowded: keep the last direction, folded behind the sheet side.
-                points[:, 2] = np.minimum(points[:, 2], 0.0)
+                points[:, 2] -= np.maximum(_rise(points, (0.0, 0.0, 1.0)), 0.0)
             previous = atom[node]
             for symbol, point in zip(("C", "C", "N"), points, strict=True):
                 symbols.append(symbol)
@@ -527,8 +582,8 @@ def branched_pei(units: int = PEI_DEFAULT_UNITS, seed: int = 0) -> dict:
             key=lambda h: float(guess[h][2]),
         )
         _relax_assembly(mol, 0, anchor, normal=(0.0, 0.0, 1.0))
-        reach, proton = _clearance(mol, 0)
-        if _strained(mol) or (reach > 1.6 and attempt < _ATTEMPTS - 1):
+        proton = anchor
+        if _strained(mol) or _threaded(mol) or (_protrusion(mol, 0, proton) > _WALL_TOLERANCE and attempt < _ATTEMPTS - 1):
             continue
         break
     else:

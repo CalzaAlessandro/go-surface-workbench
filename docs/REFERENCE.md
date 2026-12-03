@@ -309,7 +309,8 @@ default is 7.0**, also in the `template-*` presets. It is the pH of the system
 you simulate, not of the synthesis: which amine reacts stays your choice
 (`@side`, mixture ratios).
 
-- **The grafted nitrogen is a neutral secondary amine at every pH** (an amino
+- **The grafted nitrogen stays neutral at every pH** (a secondary amine for a
+  primary amine donor, tertiary for proline or another secondary donor; an amino
   acid grafted through its alpha amine therefore carries its carboxylate and
   side chain only). No measured pKa was found for an amine grafted on GO. To
   change it: `--junction protonated` or `protonate_junction = true` forces the
@@ -365,21 +366,23 @@ of glyceryl bridges), one amine reacts and the others follow the pH.
 (n = 4-600; 35 is about 1.5 kDa, 580 about 25 kDa). The source of the GO-PEI
 synthesis reports a branched polymer of Mw 25 kDa and Mn 10 kDa. The branching is
 assumed: a random tree of -CH2CH2- links with as many primary as tertiary amines
-and twice as many secondary ones. One primary amine reacts. The others are not
+and twice as many secondary ones (primary = tertiary + 2, so the nominal 25:50:25
+ratio is only approached by larger sizes). One primary amine reacts. The others are not
 given individual pKa values: the polymer as a whole follows a titration curve of
 branched PEI (Chen & Hankins, J. Water Process Eng. 2020, 34, 101170; 10 mM in
 repeat units, a 750 kDa polymer, read from their figure), about 26% protonated at
 pH 7, 60% at pH 4 and 10% at pH 8.2. Other reports give 17-33% near pH 7, and
 nothing was measured on grafted PEI.
 
-Which nitrogens take the protons: primary amines first, then secondary, tertiary
-last, avoiding charged neighbours where possible. This is the order in water for
-ethylene-spaced amines (tris(2-aminoethyl)amine: log K 10.08, 9.55 and 8.41 on the
-primary and 2.16 on the central tertiary nitrogen; Nurchi et al., J. Inorg.
-Biochem. 2019, 194, 26), and a titration-based model of hyperbranched PEI has all
-primary amines charged at pH 7.8 and also half of the secondary ones at pH 5.9
-(Kim et al., Macromolecules 2018, 51, 2187). The gas-phase order (tertiary most
-basic) does not carry over to water.
+Which nitrogens take the protons is a rule of the builder: primary amines first,
+then secondary, tertiary last, and within a class those with fewer charged
+neighbours. It is motivated by measurements on ethylene-spaced amines in water
+(tris(2-aminoethyl)amine: log K 10.08, 9.55 and 8.41 on the primary and 2.16 on
+the central tertiary nitrogen; Nurchi et al., J. Inorg. Biochem. 2019, 194, 26)
+and agrees with the states assumed in a simulation of hyperbranched PEI based on
+titration data (all primary amines charged at pH 7.8, also half of the secondary
+ones at pH 5.9; Kim et al., Macromolecules 2018, 51, 2187). The gas-phase order
+(tertiary most basic) does not carry over to water.
 
 Both polymers are a single relaxation of the isolated molecule (MMFF, screened
 electrostatics with dielectric 78.5, no explicit water, a wall on the sheet side

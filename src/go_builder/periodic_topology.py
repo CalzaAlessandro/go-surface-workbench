@@ -367,12 +367,13 @@ def validate_periodic_model(model: dict[str, Any], *, require_periodic: bool = T
     # Covalently infinite means some bond cycle closes on a non-zero lattice image. A finite
     # molecule merely written across a cell face has image bonds but no such cycle.
     offsets: list = [None] * n_atoms
-    covalently_infinite = False
+    infinite: list[int] = []
     for start in range(n_atoms):
         if offsets[start] is not None:
             continue
         offsets[start] = np.zeros(3, dtype=int)
         queue = deque([start])
+        component, closes = [start], False
         while queue:
             u = queue.popleft()
             for v in adj[u]:
@@ -380,14 +381,18 @@ def validate_periodic_model(model: dict[str, Any], *, require_periodic: bool = T
                 if offsets[v] is None:
                     offsets[v] = shifted
                     queue.append(v)
+                    component.append(v)
                 elif np.any(offsets[v] != shifted):
-                    covalently_infinite = True
+                    closes = True
+        if closes:
+            infinite += component
 
     return {
         "is_periodic": is_periodic,
         "pbc": pbc,
         "n_periodic_bonds": n_periodic_bonds,
-        "covalently_infinite": covalently_infinite,
+        "covalently_infinite": bool(infinite),
+        "infinite_atom_ids": sorted(model["atoms"][k]["id"] for k in infinite),
         "box_lengths_A": lengths,
         "box_angles_deg": angles,
         "box_heights_nm": [0.1 * h for h in heights] if heights is not None else None,
@@ -513,24 +518,27 @@ def build_v3_parmed_structure(
     covalently_periodic = bool(cell_meta.get("covalently_infinite"))
     shifted_bonds: dict[str, dict] = {}
     adj: list[list[int]] = [[] for _ in range(n_atoms)]
-    bond_type_cache: dict[tuple[str, str], pmd.BondType] = {}
+    infinite_ids = set(cell_meta.get("infinite_atom_ids", ()))
+    bond_type_cache: dict[tuple, pmd.BondType] = {}
     for b in assigned["bonds"]:
         i, j = id_to_idx[int(b["a"])], id_to_idx[int(b["b"])]
         adj[i].append(j)
         adj[j].append(i)
         bk = (min(atom_types_list[i], atom_types_list[j]), max(atom_types_list[i], atom_types_list[j]))
-        if bk not in bond_type_cache:
+        # A finite molecule sharing the box with a periodic sheet keeps the released r0.
+        shift = int(b["a"]) in infinite_ids and bk in PERIODIC_BOND_R0_SHIFT_A
+        if (bk, shift) not in bond_type_cache:
             if bk not in frc["bonds"]:
                 raise ValueError(f"Missing BOND parameters in {frcmod_name} for {bk[0]}-{bk[1]}")
             kb, req = frc["bonds"][bk]
-            if covalently_periodic and bk in PERIODIC_BOND_R0_SHIFT_A:
+            if shift:
                 original, req = req, req + PERIODIC_BOND_R0_SHIFT_A[bk]
                 shifted_bonds["-".join(bk)] = {"r0_original_A": original, "r0_applied_A": req, "n_bonds": 0}
             bt = pmd.BondType(kb, req, list=structure.bond_types)
             structure.bond_types.append(bt)
-            bond_type_cache[bk] = bt
-        structure.bonds.append(pmd.Bond(pmd_atoms[i], pmd_atoms[j], type=bond_type_cache[bk]))
-        if "-".join(bk) in shifted_bonds:
+            bond_type_cache[(bk, shift)] = bt
+        structure.bonds.append(pmd.Bond(pmd_atoms[i], pmd_atoms[j], type=bond_type_cache[(bk, shift)]))
+        if shift:
             shifted_bonds["-".join(bk)]["n_bonds"] += 1
 
     # Angles (i < k around center j)

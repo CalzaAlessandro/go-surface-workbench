@@ -4,7 +4,8 @@ Each entry is the *reacting* form: a neutral donor atom (the free base that can
 attack an epoxide) with carboxylates deprotonated and side chains in their usual
 state near neutral pH (Asp/Glu anionic, Lys/Arg cationic, His neutral Nε–H,
 Cys/Tyr neutral). At build time the pH (default 7) re-titrates these
-forms (protonation.py). The grafted nitrogen stays a neutral secondary amine
+forms (protonation.py). The grafted nitrogen stays neutral (a secondary amine,
+tertiary for proline)
 unless protonate_junction or junction_pka say otherwise.
 """
 

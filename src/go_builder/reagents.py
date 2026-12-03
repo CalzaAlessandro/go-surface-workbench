@@ -127,8 +127,8 @@ def _announce(family: str, units: int) -> None:
         _, _, side, vacuum, seconds = row
         print(
             f"Building {family}{units}: about {max(1, round(seconds / 60))} min on one laptop core; "
-            f"tested on a {side} x {side} nm sheet with {vacuum} A of vacuum. On a smaller "
-            "sheet the site search can run for a very long time before it gives up.",
+            f"tested on a {side} x {side} nm sheet with {vacuum} A of vacuum. A sheet that "
+            "is too small is refused after a bounded search of a few minutes.",
             file=sys.stderr,
             flush=True,
         )

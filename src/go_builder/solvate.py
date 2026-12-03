@@ -145,8 +145,8 @@ def engine_limits(dims, extent, periodic) -> dict:
     return {
         "smallest_edge_after_equilibration_A": round(smallest, 1),
         # Rounded down: a cutoff limit must never be reported higher than it is.
-        "max_cutoff_gromacs_openmm_A": math.floor(10 * smallest / CUTOFF_FACTOR_GROMACS_OPENMM + 1e-9) / 10,
-        "max_cut_pmemd_cuda_A": math.floor(10 * smallest / CUTOFF_FACTOR_PMEMD_CUDA + 1e-9) / 10,
+        "max_cutoff_gromacs_openmm_A": math.floor(round(10 * smallest / CUTOFF_FACTOR_GROMACS_OPENMM, 12)) / 10,
+        "max_cut_pmemd_cuda_A": math.floor(round(10 * smallest / CUTOFF_FACTOR_PMEMD_CUDA, 12)) / 10,
     }
 
 

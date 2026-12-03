@@ -6,6 +6,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from go_builder.build import build_sheet
@@ -134,6 +135,38 @@ def test_branched_pei_composition_and_titration():
         )
     # 23 pendant amines on the experimental curve (0.71 at pH 3, 0.26 at pH 7, 0 at 12).
     assert charges == {3.0: 16, 7.0: 6, 12.0: 0}
+
+
+def test_a_polymer_that_does_not_fit_is_refused_after_a_bounded_search(monkeypatch):
+    from go_builder import functionalize
+    from go_builder.functionalize import PlacementError
+
+    monkeypatch.setattr(functionalize, "LARGE_FRAGMENT_ATOMS", 100)
+    monkeypatch.setattr(functionalize, "LARGE_TRIALS_PER_SITE", 5)
+    monkeypatch.setattr(functionalize, "LARGE_FAILED_TRIALS", 15)
+    recipe = {"lx_nm": 1.5, "ly_nm": 1.5, "pbc": [True, True, False], "vacuum": 60, "seed": 2,
+              "groups": {"epoxide": 6}}  # fmt: skip
+    with pytest.raises(PlacementError) as failure:
+        build_sheet({**recipe, "functionalize": [{"fragment": reagent_fragment("PEI60")}]})
+    assert 0 < failure.value.attempts <= 20
+    assert any("stops after 15" in text for text in failure.value.suggestions)
+
+
+def test_polymers_stay_on_their_side_of_the_sheet():
+    from go_builder import polymers
+
+    for name in ("PEI120", "POLY-BCD4"):
+        fragment = reagent_fragment(name)
+        place = {a["id"]: np.array(a["position"]) for a in fragment["atoms"]}
+        donor = place[fragment["attachment_atom"]]
+        normal = place[fragment["transfer_hydrogen"]] - donor
+        normal /= np.linalg.norm(normal)
+        relative = np.array(list(place.values())) - donor
+        height = relative @ normal
+        lateral = np.linalg.norm(relative - np.outer(height, normal), axis=1)
+        far = lateral > polymers._WALL_RAMP[1]
+        # The sheet carbon sits 1.47 A above the donor; the rest stays well below it.
+        assert far.any() and height[far].max() < -1.2
 
 
 def test_pei_protons_go_to_primary_then_secondary_amines():

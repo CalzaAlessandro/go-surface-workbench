@@ -5434,6 +5434,9 @@ def _apply_functionalization(model: dict, steps: list[dict], seed: int, ph: floa
             from .fragments import resolve_graft_step
 
             step = resolve_graft_step(step, ph=ph)
+            model = open_epoxides(model, {"seed": seed, **step}, product_geometry=True)
+            model["metadata"]["graft_ph"] = float(ph)
+            continue
         model = open_epoxides(model, {"seed": seed, **step}, product_geometry=True)
     if "composition" in model["metadata"]:
         model["metadata"]["composition"]["measured_before_functionalization"] = True

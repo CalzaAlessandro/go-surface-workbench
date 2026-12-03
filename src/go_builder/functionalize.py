@@ -37,6 +37,11 @@ DEFAULT_COOPERATIVITY_RADIUS = 5.0
 BUILD_TRIALS = 720
 BUILD_ANGLES = 24
 BUILD_TILTS = (0.0, 0.3, -0.3)
+# One trial of a fragment of thousands of atoms takes about a second, so its search is
+# bounded: if it does not fit, say so within minutes instead of trying for hours.
+LARGE_FRAGMENT_ATOMS = 1000
+LARGE_TRIALS_PER_SITE = 40
+LARGE_FAILED_TRIALS = 240  # failed trials in a row before giving up
 
 
 def _validated_fragment(fragment):
@@ -1018,12 +1023,20 @@ def open_epoxides(model: dict, recipe: dict, *, product_geometry: bool = False) 
             seed,
             cycles,
         )
-    cycles = GRAFT_CYCLES if product_geometry else 1
+    cycles = GRAFT_CYCLES if product_geometry and not _has_large_fragment(recipe) else 1
     return _placement_cycles(
         lambda cycle_seed, cycle: _graft(model, recipe, cycle_seed, seed, cycle, product_geometry),
         seed,
         cycles,
     )
+
+
+def _has_large_fragment(recipe) -> bool:
+    entries = recipe.get("mix") or [recipe]
+    return any(
+        len((entry.get("fragment") or {}).get("atoms") or []) > LARGE_FRAGMENT_ATOMS
+        for entry in entries if isinstance(entry, dict)
+    )  # fmt: skip
 
 
 def _placement_cycles(run, seed, cycles):
@@ -1191,8 +1204,13 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
     placed = [0] * len(components)
     next_resid = max(a.get("resid", 1) for a in out["atoms"]) + 1
     sheet = {"current": out}
+    large = _has_large_fragment(recipe)
+    failed_in_a_row, gave_up = 0, False
     for group_id in _site_order(sheet, selected, rng, cooperativity, radius):
         if len(opened) == requested_count:
+            break
+        if large and failed_in_a_row >= LARGE_FAILED_TRIALS:
+            gave_up = True
             break
         success = False
         which = assignment[len(opened)]
@@ -1230,9 +1248,12 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
                 for k in range(120)
                 for attacked in attack_sites
             ]
+        if large:
+            trials = trials[:LARGE_TRIALS_PER_SITE]
         crop_atoms, crop_bonds = _local_submodel(out, group, reach + 12.0)
         for attacked, angle, shape, tilt, transferred in trials:
             attempted_orientations += 1
+            failed_in_a_row += 1
             trial = _clone_trial(out, crop_atoms, crop_bonds, group)
             if not _open_one(
                 trial, trial["metadata"]["groups"][0], shape, donor, transferred, attacked, angle,
@@ -1245,6 +1266,7 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
                 continue
             _merge_trial(out, trial, group)
             success = True
+            failed_in_a_row = 0
             break
         if success:
             opened.append(group_id)
@@ -1274,6 +1296,11 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
             capacity={"available_epoxides": len(groups)},
             attempts=attempted_orientations,
             suggestions=[
+                *(
+                    [f"The search for this large fragment stops after {LARGE_FAILED_TRIALS} "
+                     "failed trials; use a larger sheet (see --list-reagents for polymers)."]
+                    if gave_up else []
+                ),
                 _fraction_hint() if recipe.get("fraction") is not None
                 else _enlarge_hint(model, requested_count, len(opened)),
                 "Increase the sheet size or reduce the requested loading.",

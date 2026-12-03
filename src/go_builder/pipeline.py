@@ -75,20 +75,62 @@ def _substitute(argument: str, places: dict[str, str]) -> str:
     return _PLACEHOLDER.sub(lambda m: places[m.group(1)], argument)
 
 
+def _input_file(text: str, here: Path) -> Path | None:
+    """The existing file named by an argument, which may carry a suffix such as FILE@7:2."""
+    for candidate in (text, re.split(r"[@:](?=[^/\\]*$)", text)[0]):
+        if not candidate:
+            continue
+        path = Path(candidate)
+        path = path if path.is_absolute() else here / path
+        try:
+            if path.is_file():
+                return path
+        except OSError:  # an argument that is not a file name at all
+            return None
+    return None
+
+
+def _referenced(path: Path, seen: set) -> list[str]:
+    """Digests of a file and of the files its TOML or JSON content names."""
+    if path in seen:
+        return []
+    seen.add(path)
+    found = [_digest(path)]
+    suffix = path.suffix.lower()
+    if suffix not in (".toml", ".json"):
+        return found
+    try:
+        text = path.read_text(encoding="utf-8")
+        pending = [tomllib.loads(text) if suffix == ".toml" else json.loads(text)]
+    except (UnicodeDecodeError, ValueError):
+        return found
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            pending += list(value.values())
+        elif isinstance(value, list):
+            pending += value
+        elif isinstance(value, str) and "\n" not in value and 0 < len(value) < 1024:
+            inner = _input_file(value, path.parent)
+            if inner is not None:
+                found += _referenced(inner.resolve(), seen)
+    return sorted(found)
+
+
 def _signature(stage: dict, places: dict[str, str], here: Path) -> str:
     """Command, arguments as written, and the current content of every input file they name."""
     inputs = {}
     for argument in stage["args"]:
         if "{out}" in argument:
             continue
-        # An input may carry a suffix such as FILE@7:2 in a --graft specification.
         text = _substitute(argument, {**places, "out": ""})
-        for candidate in (text, re.split(r"[@:](?=[^/\\]*$)", text)[0]):
-            path = Path(candidate)
-            path = path if path.is_absolute() else here / path
-            if candidate and path.is_file():
-                inputs[argument] = _digest(path)
-                break
+        if text.startswith("--") and "=" in text:
+            text = text.split("=", 1)[1]
+        # A --graft mixture joins several sources with "+".
+        for part in dict.fromkeys([text, *text.split("+")]):
+            path = _input_file(part.split("=")[0] if "+" in text else part, here)
+            if path is not None:
+                inputs[f"{argument}::{part}"] = _referenced(path.resolve(), set())
     package = hashlib.sha256(
         b"".join(f.read_bytes() for f in sorted(Path(__file__).resolve().parent.glob("*.py")))
     ).hexdigest()
