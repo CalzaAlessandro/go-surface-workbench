@@ -3,7 +3,7 @@
   "created_utc": "2026-10-29T20:21:39.596809+00:00",
   "model_id": "pyrene_dione",
   "status": "unsupported_BCC_parameter_coverage_diagnostic_ONLY",
-  "attempt_dir": "parameterization-archive/calculations/am1_bcc/pyrene_dione/attempt_003",
+  "attempt_dir": "~/Desktop/GO_PARAMETERIZATION/calculations/am1_bcc/pyrene_dione/attempt_003",
   "strict_production_gate_unchanged": true,
   "existing_failure_marker": {
     "exception": "ValueError",

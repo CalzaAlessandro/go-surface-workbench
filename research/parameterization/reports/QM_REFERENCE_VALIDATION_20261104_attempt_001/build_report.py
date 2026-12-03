@@ -1,7 +1,7 @@
 """Build a self-contained, table-based research status report from artifacts."""
 import datetime,hashlib,html,json,pathlib
 HERE=pathlib.Path(__file__).resolve().parent
-ROOT=pathlib.Path('project/PARAMETERIZATION')
+ROOT=pathlib.Path.home()/'Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION'
 ESC=html.escape
 
 def table(headers,rows):

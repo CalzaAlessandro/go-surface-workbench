@@ -20,7 +20,7 @@ import time
 import tracemalloc
 from pathlib import Path
 
-SOURCE = Path('project/WORKBENCH')
+SOURCE = Path.home() / 'Desktop/CURRENT_PROJECTS/GO_BUILDER/WORKBENCH'
 REPORT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SOURCE / 'src'))
 from go_builder.build import build_sheet  # noqa: E402

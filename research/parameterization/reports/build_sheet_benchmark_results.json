@@ -1,7 +1,7 @@
 {
   "benchmark": "go_builder.build.build_sheet",
   "source_checkout": "~/go-surface-workbench",
-  "python_executable": "builder-archive/.venv/bin/python",
+  "python_executable": "~/Desktop/GO_BUILDER/.venv/bin/python",
   "python_version": "3.14.10 (main, Oct 25 2026, 17:12:00) [Clang 21.0.0 (clang-2100.3.34.2)]",
   "platform": "darwin",
   "method": "5 wall-time repetitions after warmup; isolated tracemalloc and cProfile calls; each case alarm-limited to 90 s",

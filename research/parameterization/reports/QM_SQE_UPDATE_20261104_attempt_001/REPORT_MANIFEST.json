@@ -20,10 +20,10 @@
     "status_payload.py": "bd174e12c1157334cd70b6f0ba8ab23a3230fc5441839c6d4e737443e72e6afa"
   },
   "original_source_SHA256": {
-    "project/PARAMETERIZATION/calculations/sqe_resp_fit_results_20261104_snapshot_001/results/CALIBRATION_COMPLETE.json": "b428da850eff84f6bdd39b4259a59646b6e44a496bf67905c059355d286c701b",
-    "project/PARAMETERIZATION/calculations/sqe_resp_fit_results_20261104_snapshot_001/results/HF_ESP_scores.csv": "61c131ed00eae648be6dd943bde285149f8f347069ae0438079ac48f1a9070a9",
-    "project/PARAMETERIZATION/calculations/complementary_results_20261103_snapshot_001/cross_method_ESP_scores.csv": "743e6be5c8572f2d883ebc75c17eaf828b751e22f6a724b9f379efecfb7c6de1",
-    "project/PARAMETERIZATION/calculations/complementary_results_20261103_snapshot_001/l0_hf_train_C16/inputs.json": "da4d4a34923bea6d233393216c4801ca052092ab585f7bed57d7aaa30b8e08b6"
+    "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/sqe_resp_fit_results_20261104_snapshot_001/results/CALIBRATION_COMPLETE.json": "b428da850eff84f6bdd39b4259a59646b6e44a496bf67905c059355d286c701b",
+    "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/sqe_resp_fit_results_20261104_snapshot_001/results/HF_ESP_scores.csv": "61c131ed00eae648be6dd943bde285149f8f347069ae0438079ac48f1a9070a9",
+    "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/complementary_results_20261103_snapshot_001/cross_method_ESP_scores.csv": "743e6be5c8572f2d883ebc75c17eaf828b751e22f6a724b9f379efecfb7c6de1",
+    "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/complementary_results_20261103_snapshot_001/l0_hf_train_C16/inputs.json": "da4d4a34923bea6d233393216c4801ca052092ab585f7bed57d7aaa30b8e08b6"
   },
   "figure": {
     "width_inches": 7.1,

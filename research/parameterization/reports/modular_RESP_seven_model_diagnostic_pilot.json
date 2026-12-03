@@ -3437,14 +3437,14 @@
   ],
   "provenance": {
     "resp": {
-      "path": "cluster-run/calculations/external_resp_capacity_attempt_003/maxq_1024/resp",
+      "path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/external_resp_capacity_attempt_003/maxq_1024/resp",
       "sha256": "092cb112fdbf0f7476bd78e77b498f0abcdf5ffce561616aac3faa4a02634762"
     },
     "code_sha256": "5eed6ca52083daff27efddfbf93f0b18ae1bad652f1203642bec1df0c58d7ea3",
     "inputs": [
       {
         "model_id": "pyrene_pristine",
-        "source_path": "cluster-run/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/orientation_001.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/orientation_001.esp",
         "sha256": "93e64827c80ec94b0f331b7b68cad100d6c795f49f743b6ead4350bd2a1a3cb9",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_001.esp",
@@ -3452,7 +3452,7 @@
       },
       {
         "model_id": "pyrene_pristine",
-        "source_path": "cluster-run/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/orientation_002.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/orientation_002.esp",
         "sha256": "4844e4fc337f7ff3ab50c87c7833a47bebf573b5bb3176b787893fec36f87dc8",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_002.esp",
@@ -3460,7 +3460,7 @@
       },
       {
         "model_id": "pyrene_pristine",
-        "source_path": "cluster-run/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/orientation_003.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/orientation_003.esp",
         "sha256": "e57c93875c5475ed811f2f4b93b761b7a8da23935fc02c8743c13c9425790786",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_003.esp",
@@ -3468,7 +3468,7 @@
       },
       {
         "model_id": "pyrene_diol_trans",
-        "source_path": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/orientation_001.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/orientation_001.esp",
         "sha256": "696469fee848a0bbd0978c277b566101a77a5fed877a93c199f4c80a1c64ea88",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_004.esp",
@@ -3476,7 +3476,7 @@
       },
       {
         "model_id": "pyrene_diol_trans",
-        "source_path": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/orientation_002.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/orientation_002.esp",
         "sha256": "2017e5fbe97d5e9fca1ecc8b0b86fe178dde069bf1869126cd1aa8922f439a7b",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_005.esp",
@@ -3484,7 +3484,7 @@
       },
       {
         "model_id": "pyrene_diol_trans",
-        "source_path": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/orientation_003.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/orientation_003.esp",
         "sha256": "ab4b79d2088fa3df05a32e31e742f2bef7a40bf3e4bcb2f1392c73cfd98d87fc",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_006.esp",
@@ -3492,7 +3492,7 @@
       },
       {
         "model_id": "pyrene_diol_cis",
-        "source_path": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/orientation_001.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/orientation_001.esp",
         "sha256": "13cb436112fedcc4aed1d865303da476f78702e4e55c52d13586c4cd3a3c40a1",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_007.esp",
@@ -3500,7 +3500,7 @@
       },
       {
         "model_id": "pyrene_diol_cis",
-        "source_path": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/orientation_002.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/orientation_002.esp",
         "sha256": "8d7bc2d635664f1e3db92e58cf8eaddac3bf66dc98764376b3b7446843632e58",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_008.esp",
@@ -3508,7 +3508,7 @@
       },
       {
         "model_id": "pyrene_diol_cis",
-        "source_path": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/orientation_003.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/orientation_003.esp",
         "sha256": "299d1a5db1afb51e1fcf8ace81d423dcb03fc5bece906d2139dc1e540c1459c8",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_009.esp",
@@ -3516,7 +3516,7 @@
       },
       {
         "model_id": "pyrene_diol_epoxide",
-        "source_path": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/orientation_001.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/orientation_001.esp",
         "sha256": "74dcd950ab070e8fa4f89ff1dc2b4dc842d7444bd4fd0691c3069bc55d5b0060",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_010.esp",
@@ -3524,7 +3524,7 @@
       },
       {
         "model_id": "pyrene_diol_epoxide",
-        "source_path": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/orientation_002.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/orientation_002.esp",
         "sha256": "9a3a528f603cce8b0c71498896aec55ef1414663b617786a75f33d8d003eebd8",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_011.esp",
@@ -3532,7 +3532,7 @@
       },
       {
         "model_id": "pyrene_diol_epoxide",
-        "source_path": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/orientation_003.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/orientation_003.esp",
         "sha256": "e5ab0a0562287ae2fbf0f929e5bdb9b130aee263990c5d1e89bbf6364dc0b116",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_012.esp",
@@ -3540,7 +3540,7 @@
       },
       {
         "model_id": "pyrene_dione",
-        "source_path": "cluster-run/postprocess/pyrene_dione/attempt_001/fits/attempt_001/orientation_001.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/fits/attempt_001/orientation_001.esp",
         "sha256": "ddad5cd8bd79fdc51010bb2eaec03b3543671decd2c6004b761cde05f42f6c3c",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_013.esp",
@@ -3548,7 +3548,7 @@
       },
       {
         "model_id": "pyrene_dione",
-        "source_path": "cluster-run/postprocess/pyrene_dione/attempt_001/fits/attempt_001/orientation_002.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/fits/attempt_001/orientation_002.esp",
         "sha256": "a52fb3538f00014b7eafa8a152d14a9aac329f62151baa5d96e46d5e7b39d924",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_014.esp",
@@ -3556,7 +3556,7 @@
       },
       {
         "model_id": "pyrene_dione",
-        "source_path": "cluster-run/postprocess/pyrene_dione/attempt_001/fits/attempt_001/orientation_003.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/fits/attempt_001/orientation_003.esp",
         "sha256": "fc223a1e10a497607022970e0bce1d5c20cc0b94b93f5464ad2df0bc0fcd6623",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_015.esp",
@@ -3564,7 +3564,7 @@
       },
       {
         "model_id": "pyrene_COOH",
-        "source_path": "cluster-run/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/orientation_001.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/orientation_001.esp",
         "sha256": "f8424275863b329873d21c94adedb0ded8e13e78d2c68682b7c34a23180c70da",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_016.esp",
@@ -3572,7 +3572,7 @@
       },
       {
         "model_id": "pyrene_COOH",
-        "source_path": "cluster-run/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/orientation_002.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/orientation_002.esp",
         "sha256": "24ca00ee28b0f2c0cebb09e7a27dce4e8ac3242567d95cd8b8349fee3b34d7a6",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_017.esp",
@@ -3580,7 +3580,7 @@
       },
       {
         "model_id": "pyrene_COOH",
-        "source_path": "cluster-run/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/orientation_003.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/orientation_003.esp",
         "sha256": "f651a28033eaba892cb1a4a93c7adbfe4d2da7fdd8221b02006f88c6c08c1c56",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_018.esp",
@@ -3588,7 +3588,7 @@
       },
       {
         "model_id": "pyrene_COO",
-        "source_path": "cluster-run/postprocess/pyrene_COO/attempt_001/fits/attempt_001/orientation_001.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/fits/attempt_001/orientation_001.esp",
         "sha256": "5e1b03d7e500e9755c8fa2e9d0b8d8e01a3f8ffa017aa53066c4598cc3791be1",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_019.esp",
@@ -3596,7 +3596,7 @@
       },
       {
         "model_id": "pyrene_COO",
-        "source_path": "cluster-run/postprocess/pyrene_COO/attempt_001/fits/attempt_001/orientation_002.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/fits/attempt_001/orientation_002.esp",
         "sha256": "89b6bbe2538ad643dabb4499ace70506ca2a6e0c784de6beebaae851a2a48ba8",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_020.esp",
@@ -3604,7 +3604,7 @@
       },
       {
         "model_id": "pyrene_COO",
-        "source_path": "cluster-run/postprocess/pyrene_COO/attempt_001/fits/attempt_001/orientation_003.esp",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/fits/attempt_001/orientation_003.esp",
         "sha256": "6cc15712a921df5ae515816cb8674e825bee078904c031382a2d68f95ec0cc2a",
         "scope": "rhf_instability_diagnostic_control_NOT_final_electronic_reference",
         "snapshot": "orientation_021.esp",

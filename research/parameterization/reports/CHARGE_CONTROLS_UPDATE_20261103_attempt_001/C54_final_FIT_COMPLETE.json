@@ -2,9 +2,9 @@
   "schema_version": 1,
   "status": "atomic_resp_fit_completed",
   "model_id": "C54_single_basal_EPX_control",
-  "attempt_dir": "cluster-run/calculations/c54_single_followup_20261103_attempt_001/fits/attempt_001",
-  "charges_csv": "cluster-run/calculations/c54_single_followup_20261103_attempt_001/fits/attempt_001/charges.csv",
-  "charges_json": "cluster-run/calculations/c54_single_followup_20261103_attempt_001/fits/attempt_001/charges.json",
+  "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/c54_single_followup_20261103_attempt_001/fits/attempt_001",
+  "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/c54_single_followup_20261103_attempt_001/fits/attempt_001/charges.csv",
+  "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/c54_single_followup_20261103_attempt_001/fits/attempt_001/charges.json",
   "charge_sum_e": 2.9999999997532e-06,
   "formal_charge": 0,
   "stage2": {
@@ -98,12 +98,12 @@
   },
   "provenance": {
     "qm_method": "wB97XD/6-311++G(d,p)",
-    "model_source_path": "cluster-run/calculations/isolated_controls_dft_resp_attempt_001/outputs/C54_single_basal_EPX_control/attempt_001/orientations/model.json",
+    "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/isolated_controls_dft_resp_attempt_001/outputs/C54_single_basal_EPX_control/attempt_001/orientations/model.json",
     "model_sha256": "b1a8c95d3940ef3985a8cd36c2edec7853b8d43d344e6546ea8617f1f3486f0c",
     "gaussian_logs": [
       {
         "qm_method": "wB97XD/6-311++G(d,p)",
-        "source_path": "cluster-run/calculations/isolated_controls_dft_resp_attempt_001/outputs/C54_single_basal_EPX_control/attempt_001/orientations/orientation_01/gaussian.log",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/isolated_controls_dft_resp_attempt_001/outputs/C54_single_basal_EPX_control/attempt_001/orientations/orientation_01/gaussian.log",
         "snapshot": "gaussian_logs/orientation_001.log",
         "sha256": "41412c0d6b10fc48207b60d748ba2d5adbc5dba47e136cf0c5fd28a10aafdbf3",
         "esp_sha256": "da92c116ca6b57a8b3c1bee7dd0d817e0e32edb05b05ac5bd2abf4a6ead0fa73",
@@ -111,7 +111,7 @@
       },
       {
         "qm_method": "wB97XD/6-311++G(d,p)",
-        "source_path": "cluster-run/calculations/isolated_controls_dft_resp_attempt_001/outputs/C54_single_basal_EPX_control/attempt_001/orientations/orientation_02/gaussian.log",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/isolated_controls_dft_resp_attempt_001/outputs/C54_single_basal_EPX_control/attempt_001/orientations/orientation_02/gaussian.log",
         "snapshot": "gaussian_logs/orientation_002.log",
         "sha256": "58b0f6a17ecf9a33c8c3dbbd0f29daafdeb7ee616afd8115f6d554c6bfef284e",
         "esp_sha256": "73527c4cd722903e2d17e552c667e9ccbedcf1b5c0e64382ea84cfcc5400a225",
@@ -119,7 +119,7 @@
       },
       {
         "qm_method": "wB97XD/6-311++G(d,p)",
-        "source_path": "cluster-run/calculations/isolated_controls_dft_resp_attempt_001/outputs/C54_single_basal_EPX_control/attempt_001/orientations/orientation_03/gaussian.log",
+        "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/isolated_controls_dft_resp_attempt_001/outputs/C54_single_basal_EPX_control/attempt_001/orientations/orientation_03/gaussian.log",
         "snapshot": "gaussian_logs/orientation_003.log",
         "sha256": "d6686de6cf423f5ff2eb3f4ac70857be05a064eeb06d0ce48f78c45406f0ad3b",
         "esp_sha256": "02366020526095e43dabd1801fcec7f250ababa16390459e420d6f205352f543",
@@ -132,7 +132,7 @@
         "sha256": "84ef419a4adbcefb2c9131a7761527b841a1a789783f36c0fc0eb6f4064fb8f1"
       },
       "resp": {
-        "path": "cluster-run/calculations/c54_esp_recovery_20261103_attempt_001/resp_header_io/resp",
+        "path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/c54_esp_recovery_20261103_attempt_001/resp_header_io/resp",
         "sha256": "94726cbb4171afd2ef31e3b85dcb3bc7ec82100467b0fcfcdfce65b1b8ac0f9a"
       }
     },

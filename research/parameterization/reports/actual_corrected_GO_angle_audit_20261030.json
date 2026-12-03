@@ -1,6 +1,6 @@
 {
   "scope": "Read-only actual-topology parameter-context audit; no trajectory coordinates or measured angle distributions inspected.",
-  "source_remote": "cluster-scratch/HPC_POLL/PRIORITY_GOX935_4nm_corrected/ACETAMINOPHEN/GAFF2/N/1/U/complex_bottom_10/compl.parm7",
+  "source_remote": "/export/scratch/USER/HPC_POLL/PRIORITY_GOX935_4nm_corrected/ACETAMINOPHEN/GAFF2/N/1/U/complex_bottom_10/compl.parm7",
   "source_sha256": "8431f7e939ea03a6ed31fa6dbfa53036f47068d2d9356604dfd9b1b81bac82b1",
   "GO_residue_mask": ":1-494",
   "GO_atom_count": 1007,
@@ -1885,7 +1885,7 @@
   ],
   "interpretation": "The 60-degree native small-ring angle is applied to carbon paths not closing a C-C-C triangle; requires chemical-context-specific typing/refit. This audit does not infer actual trajectory angle values or invalidate all prior adsorption conclusions.",
   "REGOX_matched_control": {
-    "source_remote": "cluster-scratch/HPC_POLL/PRIORITY_REGOX980_4nm_corrected/ACETAMINOPHEN/GAFF2/N/1/U/complex_bottom_10/compl.parm7",
+    "source_remote": "/export/scratch/USER/HPC_POLL/PRIORITY_REGOX980_4nm_corrected/ACETAMINOPHEN/GAFF2/N/1/U/complex_bottom_10/compl.parm7",
     "source_sha256": "4a7fcf50f0b7ff7071c6b56e3b606e5a157a2e90e30fcf7af00e9c330076eabe",
     "mask": ":1-628",
     "cx_cx_cx_count": 0

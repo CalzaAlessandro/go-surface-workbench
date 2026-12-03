@@ -153,7 +153,7 @@ SHA-256: 32ea75cec824cd06e740687215ec4d59267461f462ddca88e1509927c1d46552
 
 c54_recovered_results_snapshot_20261103_attempt_001.tar.gz
 SHA-256: 471798f22cd9d6ae5306d9b301c878a466cc11ac03ba32a3b1d04a786cca4759</pre>
-<p class="note">Fonti: Gaussian e RESP reali, manifest e controlli di copertura; nessun nuovo Gaussian/SQM/Antechamber lanciato per questa sintesi. Root remoto: cluster-run/calculations/. Le directory dei tentativi sono separate dagli originali.</p>
+<p class="note">Fonti: Gaussian e RESP reali, manifest e controlli di copertura; nessun nuovo Gaussian/SQM/Antechamber lanciato per questa sintesi. Root remoto: /export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/. Le directory dei tentativi sono separate dagli originali.</p>
 </details>
 </main><script>
 function showGrid(which){document.getElementById('hf').style.display=which==='HF'?'block':'none';document.getElementById('dft').style.display=which==='DFT'?'block':'none';document.getElementById('bh').setAttribute('aria-pressed',which==='HF');document.getElementById('bd').setAttribute('aria-pressed',which==='DFT')}

@@ -1,11 +1,12 @@
 """Read-only remote snapshot; run with SSH stdin, never a queue watcher."""
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 
-ROOT = Path('cluster-run/calculations')
+ROOT = Path('/export/scratch') / os.environ.get('USER', 'USER') / 'GO_PARAMETERIZATION_20261029_fqOFQv/calculations'
 
 
 def command(args):
