@@ -294,3 +294,41 @@ def test_cli_periodic_model_workflows_and_conflicts(tmp_path: Path) -> None:
         check=False,
     )
     assert bad.returncode != 0
+
+
+def test_lattice_correction_applies_to_covalently_periodic_sheets_only(tmp_path):
+    import parmed as pmd
+
+    from go_builder.periodic_topology import (
+        PERIODIC_BOND_R0_SHIFT_A,
+        export_periodic_amber,
+        load_v3_frcmod_parameters,
+    )
+
+    released = load_v3_frcmod_parameters()["bonds"][("ga", "ga")][1]
+    model = build_sheet({"nx": 8, "ny": 8, "seed": 3, "pbc": [True, True, False], "vacuum": 30})
+    result = export_periodic_amber(model, tmp_path / "p")
+    assert result["periodic_lattice_correction"]["applied"] is True
+    parm = pmd.load_file(result["topology"])
+    lengths = {round(b.type.req, 5) for b in parm.bonds if b.atom1.type == b.atom2.type == "ga"}
+    assert lengths == {round(released + PERIODIC_BOND_R0_SHIFT_A[("ga", "ga")], 5)}
+    finite = build_v3_parmed_structure(build_sheet({"nx": 4, "ny": 4, "seed": 1}), allow_finite=True)
+    assert finite[2]["periodic_lattice_correction"]["applied"] is False
+    assert {round(b.type.req, 5) for b in finite[0].bonds if b.atom1.type == b.atom2.type == "ga"} == {round(released, 5)}
+
+
+def test_lattice_correction_ignores_how_a_finite_flake_is_written_in_the_cell():
+    model = build_sheet({"nx": 4, "ny": 4, "seed": 1})
+    model["pbc"] = [True, True, False]
+    model["cell"] = [[60.0, 0, 0], [0, 60.0, 0], [0, 0, 40.0]]
+    moved = deepcopy(model)
+    atom = next(a for a in moved["atoms"] if a["element"] == "C")
+    atom["position"][0] += 60.0
+    for bond in moved["bonds"]:
+        if atom["id"] == bond["a"]:
+            bond["image"] = [1, 0, 0]
+        elif atom["id"] == bond["b"]:
+            bond["image"] = [-1, 0, 0]
+    for candidate in (model, moved):
+        _, _, meta = build_v3_parmed_structure(candidate, allow_finite=True)
+        assert meta["periodic_lattice_correction"]["applied"] is False

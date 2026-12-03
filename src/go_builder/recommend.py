@@ -56,9 +56,10 @@ def dynamics_advice(periodic: bool, net_charge: float = 0.0) -> list[str]:
             "                 the cell must be at least 30 A per side (cut 9), and about 10 nm for < 15% fixed atoms",
             "GROMACS        : periodic-molecules=yes, pcoupl=C-rescale, pcoupltype=semiisotropic, vdw-modifier=None,",
             "                 DispCorr=EnerPres, rcoulomb=rvdw=1.2, constraints=h-bonds, dt=0.002",
-            "In-plane cell  : your choice. compressibility = 0 4.5e-5 keeps the built lattice (C-C 1.42 A; carbon areal",
-            "                 density as built, sheet under tension). compressibility = 4.5e-5 4.5e-5 lets the force",
-            "                 field contract it (pristine minimum C-C 1.403 A; about -1.2% on lightly oxidized test sheets)",
+            "In-plane cell  : your choice. compressibility = 0 4.5e-5 keeps the built cell (graphene spacing,",
+            "                 C-C 1.42 A). compressibility = 4.5e-5 4.5e-5 frees it: with the periodic r0(ga-ga)",
+            "                 correction, test sheets at O/C 0.045 changed by -0.05% and at O/C 0.25-0.33 expanded",
+            "                 by 1.1-1.7% (1 ns, one replica each), so a fixed cell holds oxidized sheets compressed",
             "OpenMM         : periodic bonded forces on; MonteCarloAnisotropicBarostat scaling z only (fixed plane)",
         ]
     else:

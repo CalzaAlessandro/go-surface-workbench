@@ -248,7 +248,7 @@ uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/p
 |---|---|---|
 | `--water` | `opc` | `opc` (Li/Merz ions) or `tip3p` (Joung-Cheatham ions), from the installed AmberTools |
 | `--buffer A` | `10` | water around the solute, measured from atom centres (see the box rule below) |
-| `--box X Y Z` | — | explicit orthorhombic box, used as given (periodic: X and Y must equal the cell) |
+| `--box X Y Z` | — | explicit orthorhombic box (periodic: X and Y must equal the cell); used as given, except that `--pmemd-periodic` may raise z |
 | `--ion-conc M` | `0.15` | NaCl added after neutralization, scaled by the number of waters |
 | `--pmemd-periodic` | — | periodic sheets only: `strip` or `rigid` inputs for `pmemd.cuda` |
 
@@ -312,7 +312,9 @@ boundary and 15% at the centre) and made the first water layer about 10% sharper
 frame run in OpenMM gives the same numbers. The fixed fraction falls with sheet size (about 13% at
 10 x 10 nm, 7% at 20 x 20 nm). Keeping the plane fixed at C-C 1.42 A also puts the sheet under
 tension, which damps ripples more than the frame does (RMS height 0.26 A against 0.73 A with the
-plane free). Do not use either mode to study corrugation, bending or mechanics. The in-plane cell is fixed; the frozen atoms keep the coordinates given at export, so
+plane free; measured before the periodic r0(ga-ga) correction). With the correction, free-plane
+test sheets at O/C 0.25-0.33 still expanded by 1.1-1.7% over the built cell, so a fixed plane holds
+oxidized sheets compressed. Do not use either mode to study corrugation, bending or mechanics. The in-plane cell is fixed; the frozen atoms keep the coordinates given at export, so
 relax the builder geometry first if that matters. Analyze trajectories with `solvated/go_solv.prmtop`.
 
 Receptors for docking and MM/GBSA comprise the GO sheet **plus all covalent functionalizations**.

@@ -9,6 +9,7 @@ waters away from the solute are replaced by ions. The result is unequilibrated.
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -143,8 +144,9 @@ def engine_limits(dims, extent, periodic) -> dict:
     smallest = float(np.min(after))
     return {
         "smallest_edge_after_equilibration_A": round(smallest, 1),
-        "max_cutoff_gromacs_openmm_A": round(smallest / CUTOFF_FACTOR_GROMACS_OPENMM, 1),
-        "max_cut_pmemd_cuda_A": round(smallest / CUTOFF_FACTOR_PMEMD_CUDA, 1),
+        # Rounded down: a cutoff limit must never be reported higher than it is.
+        "max_cutoff_gromacs_openmm_A": math.floor(10 * smallest / CUTOFF_FACTOR_GROMACS_OPENMM + 1e-9) / 10,
+        "max_cut_pmemd_cuda_A": math.floor(10 * smallest / CUTOFF_FACTOR_PMEMD_CUDA + 1e-9) / 10,
     }
 
 

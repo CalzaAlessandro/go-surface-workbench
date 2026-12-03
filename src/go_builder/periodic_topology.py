@@ -364,10 +364,30 @@ def validate_periodic_model(model: dict[str, Any], *, require_periodic: bool = T
                         s_im = s_ij + s_jk + bond_image[(k, m_idx)]
                         _check_shift(i, m_idx, s_im, "1-4 dihedral")
 
+    # Covalently infinite means some bond cycle closes on a non-zero lattice image. A finite
+    # molecule merely written across a cell face has image bonds but no such cycle.
+    offsets: list = [None] * n_atoms
+    covalently_infinite = False
+    for start in range(n_atoms):
+        if offsets[start] is not None:
+            continue
+        offsets[start] = np.zeros(3, dtype=int)
+        queue = deque([start])
+        while queue:
+            u = queue.popleft()
+            for v in adj[u]:
+                shifted = offsets[u] + bond_image[(u, v)]
+                if offsets[v] is None:
+                    offsets[v] = shifted
+                    queue.append(v)
+                elif np.any(offsets[v] != shifted):
+                    covalently_infinite = True
+
     return {
         "is_periodic": is_periodic,
         "pbc": pbc,
         "n_periodic_bonds": n_periodic_bonds,
+        "covalently_infinite": covalently_infinite,
         "box_lengths_A": lengths,
         "box_angles_deg": angles,
         "box_heights_nm": [0.1 * h for h in heights] if heights is not None else None,
@@ -403,6 +423,13 @@ def _match_improper(
             if matches_ba:
                 return (nb, na, c_idx, nd, pk, phase, per)
     return None
+
+
+# Lattice correction for covalently periodic sheets only. With the released r0(ga-ga) = 1.390 A the infinite
+# graphene lattice relaxes to C-C = 1.403 A (finite QM models never contained an infinite lattice); +0.0195 A
+# moves the minimum to 1.420 A. Finite flakes keep the released value. See
+# research_trials/2026-12-02_lattice_r0_tradeoff.
+PERIODIC_BOND_R0_SHIFT_A = {("ga", "ga"): 0.0195}
 
 
 def build_v3_parmed_structure(
@@ -483,6 +510,8 @@ def build_v3_parmed_structure(
         pmd_atoms.append(p_atom)
 
     # Bonds + adjacency
+    covalently_periodic = bool(cell_meta.get("covalently_infinite"))
+    shifted_bonds: dict[str, dict] = {}
     adj: list[list[int]] = [[] for _ in range(n_atoms)]
     bond_type_cache: dict[tuple[str, str], pmd.BondType] = {}
     for b in assigned["bonds"]:
@@ -494,10 +523,15 @@ def build_v3_parmed_structure(
             if bk not in frc["bonds"]:
                 raise ValueError(f"Missing BOND parameters in {frcmod_name} for {bk[0]}-{bk[1]}")
             kb, req = frc["bonds"][bk]
+            if covalently_periodic and bk in PERIODIC_BOND_R0_SHIFT_A:
+                original, req = req, req + PERIODIC_BOND_R0_SHIFT_A[bk]
+                shifted_bonds["-".join(bk)] = {"r0_original_A": original, "r0_applied_A": req, "n_bonds": 0}
             bt = pmd.BondType(kb, req, list=structure.bond_types)
             structure.bond_types.append(bt)
             bond_type_cache[bk] = bt
         structure.bonds.append(pmd.Bond(pmd_atoms[i], pmd_atoms[j], type=bond_type_cache[bk]))
+        if "-".join(bk) in shifted_bonds:
+            shifted_bonds["-".join(bk)]["n_bonds"] += 1
 
     # Angles (i < k around center j)
     angle_type_cache: dict[tuple[str, str, str], pmd.AngleType] = {}
@@ -645,6 +679,16 @@ def build_v3_parmed_structure(
         "proper_dihedral_count": sum(1 for d in amber_parm.dihedrals if not d.improper),
         "improper_dihedral_count": n_impropers,
         "dist3_14_pair_count": len(dist3_pairs),
+        "periodic_lattice_correction": {
+            "applied": covalently_periodic,
+            "bond_r0_shift_A": {"-".join(k): v for k, v in PERIODIC_BOND_R0_SHIFT_A.items()} if covalently_periodic else {},
+            "shifted_bonds": shifted_bonds,
+            "reason": (
+                "calibrated on pristine periodic graphene (C-C 1.420 A instead of 1.403 A); oxidized "
+                "sheets (O/C 0.25-0.33) still expanded 1.1-1.7 % over the built cell with a free plane; "
+                "finite molecules unchanged"
+            ),
+        },
         "topology_index_to_model_id": [int(a["id"]) for a in atoms],
         "model_id_to_topology_index": id_to_idx,
     }
@@ -838,6 +882,7 @@ def export_periodic_gromacs(
                 "itp_bond_precision_upgraded": bonds_upgraded,
                 "preset": ff_meta.get("preset", "gaff2_v3"),
                 "charge_model": ff_meta.get("charge_model"),
+                "periodic_lattice_correction": meta["periodic_lattice_correction"],
                 "atom_count": meta["atom_count"],
                 "bond_count": meta["bond_count"],
                 "angle_count": meta["angle_count"],
@@ -985,6 +1030,7 @@ def export_periodic_openmm(
                 "xml_sha256": hashlib.sha256(xml_bytes).hexdigest(),
                 "preset": ff_meta.get("preset", "gaff2_v3"),
                 "charge_model": ff_meta.get("charge_model"),
+                "periodic_lattice_correction": meta["periodic_lattice_correction"],
                 "atom_count": counts["atoms"],
                 "bond_count": counts["bonds"],
                 "angle_count": counts["angles"],
@@ -1100,6 +1146,7 @@ def export_periodic_amber(
             "direct_periodic": True,
             "preset": ff_meta.get("preset", "gaff2_v3"),
             "charge_model": ff_meta.get("charge_model"),
+            "periodic_lattice_correction": meta["periodic_lattice_correction"],
             "parameterized": True,
             "topology": str(top_path),
             "coordinates": str(crd_path),

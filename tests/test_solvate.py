@@ -120,7 +120,7 @@ def test_engine_limits_follow_the_measured_rules():
     periodic = engine_limits([68.0, 34.0, 24.0], [68.0, 34.0, 4.0], periodic=True)
     assert periodic["smallest_edge_after_equilibration_A"] == pytest.approx(21.4)
     assert periodic["max_cutoff_gromacs_openmm_A"] == pytest.approx(10.7)
-    assert periodic["max_cut_pmemd_cuda_A"] == pytest.approx(6.5)
+    assert periodic["max_cut_pmemd_cuda_A"] == pytest.approx(6.4)  # rounded down
 
 
 def test_tiled_water_has_no_overlap_across_the_cell_seams():
