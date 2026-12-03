@@ -487,6 +487,12 @@ def apply_ph(step: dict, ph: float, junction_pka: float | None = None) -> dict:
         if "protonate_junction" in step:
             report["junction"] = {"set_by": "protonate_junction"}
             junction_charged = bool(step["protonate_junction"])
+        elif step.get("junction_fraction") is not None:
+            # A stated fraction stands at every pH.
+            if junction_pka is not None:
+                raise ValueError("Give junction_fraction or junction_pka, not both")
+            report["junction"] = {"set_by": "junction_fraction", "fraction": step["junction_fraction"]}
+            junction_charged = step["junction_fraction"] > 0.5
         elif junction_pka is None:
             out["junction_fraction"] = 0.0
             report["junction"] = {"basis": _JUNCTION_NEUTRAL, "fraction": 0.0}

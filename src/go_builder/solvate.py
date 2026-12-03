@@ -135,7 +135,7 @@ def plan_box(coordinates, *, periodic_cell=None, buffer=None, box=None, pmemd_cu
 
 def _cutoff_limit(edge: float, factor: float) -> float:
     """Largest cutoff with one decimal such that factor x cutoff does not exceed the edge."""
-    tenths = math.floor(10 * edge / factor)
+    tenths = math.floor(10 * edge / factor) + 1
     while tenths / 10 * factor > edge:
         tenths -= 1
     return tenths / 10

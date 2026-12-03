@@ -389,14 +389,30 @@ electrostatics with dielectric 78.5, no explicit water, a wall on the sheet side
 of the reacting amine), not an equilibrated conformation. They need a large
 periodic sheet and a tall vacuum. Tested on a laptop:
 
-| polymer | sheet side, vacuum | build time |
-|---|---|---|
-| POLY-BCD3 | 8 nm, 100 A | under 20 s |
-| POLY-BCD15 | 13 nm, 160 A | about 1 min |
-| POLY-BCD20 | 15 nm, 200 A | about 2 min |
-| PEI35 | 6 nm, 80 A | seconds |
-| PEI232 | 12 nm, 150 A | about 20 s |
-| PEI580 | 18 nm, 250 A | about 4 min |
+| polymer | mass | tested sheet side, vacuum | generate and graft |
+|---|---|---|---|
+| POLY-BCD2 | 3.2 kDa | 7 nm, 100 A | 5 s |
+| POLY-BCD4 | 6.5 kDa | 9 nm, 100 A | 8 s |
+| POLY-BCD6 | 9.8 kDa | 10 nm, 120 A | 13 s |
+| POLY-BCD8 | 12.9 kDa | 11 nm, 120 A | 19 s |
+| POLY-BCD10 | 16.2 kDa | 12 nm, 140 A | 27 s |
+| POLY-BCD12 | 19.4 kDa | 12 nm, 140 A | 36 s |
+| POLY-BCD14 | 22.7 kDa | 13 nm, 160 A | 47 s |
+| POLY-BCD15 | 24.3 kDa | 13 nm, 160 A | 59 s |
+| POLY-BCD16 | 25.9 kDa | 14 nm, 180 A | 62 s |
+| POLY-BCD18 | 29.1 kDa | 15 nm, 200 A | 84 s |
+| POLY-BCD20 | 32.4 kDa | 15 nm, 200 A | about 2 min |
+| PEI35 | 1.5 kDa | 6 nm, 80 A | 2 s |
+| PEI116 | 5.0 kDa | 10 nm, 120 A | 6 s |
+| PEI232 | 10.0 kDa | 12 nm, 150 A | 20 s |
+| PEI350 | 15.1 kDa | 15 nm, 200 A | 46 s |
+| PEI464 | 20.0 kDa | 16 nm, 220 A | 72 s |
+| PEI580 | 25.0 kDa | 18 nm, 250 A | about 2 min |
+
+Each sheet size held one graft without clashes with seed 0; it is not a minimum.
+Times vary with the machine and with how many random assemblies are needed. On a
+sheet that is too small, the search for a fragment above 1000 atoms is bounded and
+ends with a "search budget exhausted" error instead of running for hours.
 
 `--list-reagents` also prints the literature source of the grafts for which a
 paper was read.

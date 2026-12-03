@@ -250,3 +250,42 @@ def test_the_bounded_search_takes_the_shapes_in_turn():
     trials = [(0, 0.0, shapes[0], 0.0, 1)] * 10 + [(0, 0.0, s, 0.0, 1) for s in shapes[1:]]
     first = _spread_over_shapes(trials)[:4]
     assert len({id(t[2]) for t in first}) == 4 and len(_spread_over_shapes(trials)) == len(trials)
+
+
+@pytest.mark.parametrize(
+    "value", ["peg+amine.json:1", "peg+amine.json", "peg+amine.json@2:0.5", "a.smi=1+peg+amine.json=2:3"]
+)
+def test_pipeline_sees_a_file_whose_name_holds_a_separator(tmp_path, value):
+    from go_builder.pipeline import _signature
+
+    (tmp_path / "a.smi").write_text("NCC")
+    target = tmp_path / "peg+amine.json"
+    target.write_text("{}")
+    stage = {"command": "build", "args": ["--graft", value]}
+    before = _signature(stage, {"here": str(tmp_path)}, tmp_path)
+    target.write_text('{"protonate_junction": true}')
+    assert _signature(stage, {"here": str(tmp_path)}, tmp_path) != before
+
+
+@pytest.mark.parametrize("fraction", [0.0, 0.5, 1.0])
+def test_a_stated_junction_fraction_stands_at_any_ph(fraction):
+    step = {"reagent": "BA", "count": 2, "junction_fraction": fraction}
+    for ph in (2.0, 7.0, 12.0):
+        out = build_sheet({**SHEET, "ph": ph, "functionalize": [step]})
+        history = out["metadata"]["functionalization_history"][-1]
+        assert history["junction_protonated"] == round(2 * fraction)
+    mixed = {"mix": [{"reagent": "BA", "junction_fraction": fraction}, {"reagent": "ALKYL6"}], "count": 4}
+    out = build_sheet({**SHEET, "ph": 7.0, "functionalize": [mixed]})
+    assert out["metadata"]["functionalization_history"][-1]["junction_protonated"] == round(2 * fraction)
+    with pytest.raises(ValueError, match="not both"):
+        build_sheet({**SHEET, "functionalize": [{**step, "junction_pka": 9.0}]})
+
+
+def test_cutoff_limits_use_the_whole_allowed_edge():
+    from go_builder.solvate import _cutoff_limit
+
+    for factor in (CUTOFF_FACTOR_GROMACS_OPENMM, CUTOFF_FACTOR_PMEMD_CUDA):
+        for tenth in range(40, 200):
+            edge = tenth / 10 * factor
+            assert _cutoff_limit(edge, factor) == tenth / 10
+            assert _cutoff_limit(edge * (1 - 1e-12), factor) == (tenth - 1) / 10

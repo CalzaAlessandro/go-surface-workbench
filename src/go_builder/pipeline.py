@@ -87,23 +87,27 @@ def _existing(candidate: str, here: Path) -> Path | None:
 
 
 def _input_files(text: str, here: Path) -> list[Path]:
-    """Existing files named by an argument or a config value.
+    """Existing files that an argument or a config value may name.
 
-    The text is tried as a file name first. Otherwise it may be a --graft mixture
-    (sources joined with "+", each with an optional =ratio) or carry a suffix such
-    as FILE@7:2.
+    A --graft value can be a file name as written, carry a loading or attachment
+    suffix (FILE:1, FILE@7:2, FILE=2) or join sources with "+", and file names may
+    contain any of those characters. Every reading that names a file counts: an
+    extra file only makes a stage run again when it changes.
     """
-    found = _existing(text, here)
-    if found:
-        return [found]
-    files = []
-    for part in text.split("+"):
-        for candidate in (part, part.rsplit("=", 1)[0]):
-            found = _existing(candidate, here) or _existing(re.split(r"[@:](?=[^/\\]*$)", candidate)[0], here)
+    files: dict[Path, None] = {}
+    parts = text.split("+")
+    # Every run of "+"-separated pieces, so that a name containing "+" is found too.
+    runs = ["+".join(parts[i:j]) for i in range(len(parts)) for j in range(i + 1, len(parts) + 1)]
+    for reading in runs if len(parts) <= 40 else (text, *parts):
+        while True:
+            found = _existing(reading, here)
             if found:
-                files.append(found)
+                files[found] = None
+            shorter = re.sub(r"[@:=][^/\\@:=]*$", "", reading)
+            if shorter == reading:
                 break
-    return files
+            reading = shorter
+    return list(files)
 
 
 def _named_inside(path: Path) -> list[Path]:
