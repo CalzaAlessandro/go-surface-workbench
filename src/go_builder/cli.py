@@ -1753,6 +1753,9 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
         print("Reagents (--graft lib:NAME):")
         for name, text in result["reagents"].items():
             print(f"  {name:<16s} {text}")
+        print("Polymer sizes (one laptop core; each sheet size was tested, it is not a minimum):")
+        for line in result["polymer_sizes"]:
+            print(line)
         print("Literature sources read for these grafts (other entries: none checked yet):")
         for name, sources in result.get("references", {}).items():
             print(f"  {name:<18s} {'; '.join(sources)}")
@@ -2449,13 +2452,14 @@ def main(stage: str | None = None, argv: list[str] | None = None) -> int:
         if stage == "build":
             if args.list_reagents:
                 from .aminoacids import amino_acid_names
-                from .reagents import GRAFT_REFERENCES, reagent_names
+                from .reagents import GRAFT_REFERENCES, polymer_size_table, reagent_names
 
                 result = {
                     "status": "AVAILABLE_REAGENTS",
                     "amino_acids": amino_acid_names(),
                     "reagents": reagent_names(),
                     "references": {k: list(v) for k, v in GRAFT_REFERENCES.items()},
+                    "polymer_sizes": polymer_size_table(),
                 }
             elif args.list_presets:
                 from .presets import list_presets

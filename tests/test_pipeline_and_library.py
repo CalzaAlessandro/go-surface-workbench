@@ -136,6 +136,26 @@ def test_branched_pei_composition_and_titration():
     assert charges == {3.0: 16, 7.0: 6, 12.0: 0}
 
 
+def test_pei_protons_go_to_primary_then_secondary_amines():
+    fragment = reagent_fragment("PEI64")
+    meta = fragment["metadata"]["polymer"]
+    heavy = Counter()
+    element = {a["id"]: a["element"] for a in fragment["atoms"]}
+    for bond in fragment["bonds"]:
+        for here, there in ((bond["a"], bond["b"]), (bond["b"], bond["a"])):
+            heavy[here] += element[there] == "C"
+    classes = [heavy[i] for i in meta["protonation_order"]]
+    primaries = meta["amines"]["primary"] - 1  # one reacts with the sheet
+    assert classes[:primaries] == [1] * primaries
+    half = classes[primaries : primaries + meta["amines"]["secondary"] // 2]
+    assert set(half) == {2}
+
+
+def test_the_reagent_listing_gives_polymer_sizes():
+    text = go("build", "--list-reagents")
+    assert "Polymer sizes" in text and "580" in text and "18 nm" in " ".join(text.split())
+
+
 def test_pei_titration_curve_matches_the_digitised_points():
     from go_builder.protonation import pei_protonated_fraction as alpha
 

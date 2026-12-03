@@ -261,6 +261,14 @@ uv run python 01_build_GO.py --size 6 6 --oc 0.15 --seed 4 \
 takes a count (`3`) or a fraction (`0.2`, `20%`, `1.0` = all) and runs after the
 grafts, on the remaining epoxides.
 
+An amino acid is grafted by default through its **alpha amine**, opening a basal
+epoxide anti (the hydroxyl stays on the neighbouring carbon, trans). A lysine
+synthesis at pH 9 is expected to react exclusively there (Mantovani et al.,
+Chem. Commun. 2022, doi 10.1039/D2CC03256B), and a DFT study at higher pH finds the
+alpha amine only slightly favoured over the lysine side chain (Amato et al., ACS
+Omega 2026, doi 10.1021/acsomega.6c07448). Use `@side` for the other site. No
+source for the site of cysteine on GO was checked; `aa:CYS@side` gives the C-S bond.
+
 | SPEC | Nucleophile |
 |---|---|
 | `aa:LYS`, `aa:K`, `aa:D-LYS` | Amino acid through its alpha amine; the 20 standard residues plus `MET-OME` |
@@ -361,9 +369,17 @@ and twice as many secondary ones. One primary amine reacts. The others are not
 given individual pKa values: the polymer as a whole follows a titration curve of
 branched PEI (Chen & Hankins, J. Water Process Eng. 2020, 34, 101170; 10 mM in
 repeat units, a 750 kDa polymer, read from their figure), about 26% protonated at
-pH 7, 60% at pH 4 and 10% at pH 8.2. Primary amines take protons first, avoiding
-charged neighbours where possible. Other reports give 17-33% near pH 7, and
+pH 7, 60% at pH 4 and 10% at pH 8.2. Other reports give 17-33% near pH 7, and
 nothing was measured on grafted PEI.
+
+Which nitrogens take the protons: primary amines first, then secondary, tertiary
+last, avoiding charged neighbours where possible. This is the order in water for
+ethylene-spaced amines (tris(2-aminoethyl)amine: log K 10.08, 9.55 and 8.41 on the
+primary and 2.16 on the central tertiary nitrogen; Nurchi et al., J. Inorg.
+Biochem. 2019, 194, 26), and a titration-based model of hyperbranched PEI has all
+primary amines charged at pH 7.8 and also half of the secondary ones at pH 5.9
+(Kim et al., Macromolecules 2018, 51, 2187). The gas-phase order (tertiary most
+basic) does not carry over to water.
 
 Both polymers are a single relaxation of the isolated molecule (MMFF, screened
 electrostatics with dielectric 78.5, no explicit water, a wall on the sheet side

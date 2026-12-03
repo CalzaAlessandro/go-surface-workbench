@@ -13,6 +13,7 @@ set.
 from __future__ import annotations
 
 import re
+import sys
 
 from rdkit import Chem
 
@@ -92,6 +93,47 @@ GRAFT_REFERENCES = {
 }
 
 
+# Measured on one laptop core (Apple silicon) with seed 0: (n, kDa, sheet side nm,
+# vacuum A, seconds to generate and graft). A sheet that size held one graft without
+# clashes; it is a tested size, not the smallest possible one.
+POLYMER_SIZES = {
+    "POLY-BCD": (
+        (2, 3.2, 7, 100, 5), (4, 6.5, 9, 100, 8), (6, 9.8, 10, 120, 12), (8, 12.9, 11, 120, 20),
+        (10, 16.2, 12, 140, 28), (12, 19.4, 12, 140, 36), (14, 22.7, 13, 160, 48),
+        (15, 24.3, 13, 160, 53), (18, 29.1, 15, 200, 88), (20, 32.4, 15, 200, 120),
+    ),
+    "PEI": (
+        (35, 1.5, 6, 80, 2), (116, 5.0, 10, 120, 7), (232, 10.0, 12, 150, 21),
+        (350, 15.1, 15, 200, 47), (464, 20.0, 16, 220, 81), (580, 25.0, 18, 250, 228),
+    ),
+}
+
+
+def polymer_size_table() -> list[str]:
+    lines = []
+    for family, rows in POLYMER_SIZES.items():
+        unit = "rings" if family == "POLY-BCD" else "nitrogens"
+        lines.append(f"  {family}{{n}}: {unit}, mass, tested sheet side and vacuum, time to generate and graft")
+        for n, kda, side, vacuum, seconds in rows:
+            time = f"{seconds} s" if seconds < 90 else f"{seconds / 60:.0f} min"
+            lines.append(f"    {n:>4}  {kda:>5.1f} kDa  {side:>3} nm  {vacuum:>4} A  {time}")
+    return lines
+
+
+def _announce(family: str, units: int) -> None:
+    """Warn before a polymer that takes a while, with a tested sheet size."""
+    row = next((r for r in POLYMER_SIZES[family] if r[0] >= units), None)
+    if row and row[4] >= 60:
+        _, _, side, vacuum, seconds = row
+        print(
+            f"Building {family}{units}: about {max(1, round(seconds / 60))} min on one laptop core; "
+            f"tested on a {side} x {side} nm sheet with {vacuum} A of vacuum. On a smaller "
+            "sheet the site search can run for a very long time before it gives up.",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
 def reagent_names() -> dict[str, str]:
     names = {name: text for name, (_, text) in _REAGENTS.items()}
     names["BCD-NH2"] = "mono-6-amino-6-deoxy-beta-cyclodextrin"
@@ -158,14 +200,18 @@ def reagent_fragment(name: str, *, seed: int = 0, conformers: int | None = None)
     if pei:
         from .polymers import PEI_DEFAULT_UNITS, branched_pei
 
-        fragment = branched_pei(int(pei.group(1) or PEI_DEFAULT_UNITS), seed=seed)
+        units = int(pei.group(1) or PEI_DEFAULT_UNITS)
+        _announce("PEI", units)
+        fragment = branched_pei(units, seed=seed)
         fragment["metadata"]["reagent"] = {"name": key, "description": reagent_names()["PEI{n}"]}
         return fragment
     polymer = re.fullmatch(r"POLY-BCD(\d*)", key) if isinstance(key, str) else None
     if polymer:
         from .polymers import DEFAULT_UNITS, poly_cyclodextrin
 
-        fragment = poly_cyclodextrin(int(polymer.group(1) or DEFAULT_UNITS), seed=seed)
+        units = int(polymer.group(1) or DEFAULT_UNITS)
+        _announce("POLY-BCD", units)
+        fragment = poly_cyclodextrin(units, seed=seed)
         fragment["metadata"]["reagent"] = {
             "name": key,
             "description": reagent_names()["POLY-BCD{n}"],

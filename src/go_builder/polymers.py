@@ -21,9 +21,15 @@ et al., Chem. Commun. 2021, 57, 3765, doi 10.1039/D1CC00704A). Here: a random tr
 -CH2CH2- links between nitrogens with as many primary as tertiary amines and about
 twice as many secondary ones (nominal 25:50:25). The branching pattern is assumed.
 One primary amine reacts with the sheet and stays neutral; the others follow an
-experimental titration curve of branched PEI (protonation.py), primary amines
-first and without neighbouring charges where possible. The shape is built like the
-cyclodextrin polymer.
+experimental titration curve of branched PEI (protonation.py). Which ones take the
+protons: primary first, then secondary, tertiary last, avoiding charged neighbours
+where possible. In water ethylene-spaced polyamines protonate that way (tris(2-
+aminoethyl)amine: log K 10.08, 9.55, 8.41 on the primary and 2.16 on the central
+tertiary N; Nurchi et al., J. Inorg. Biochem. 2019, 194, 26, doi 10.1016/
+j.jinorgbio.2019.02.006), and a titration-based model of hyperbranched PEI puts
+all primary amines protonated at pH 7.8 and also half of the secondary ones at pH
+5.9 (Kim et al., Macromolecules 2018, 51, 2187, doi 10.1021/acs.macromol.7b02573).
+The shape is built like the cyclodextrin polymer.
 """
 
 from __future__ import annotations
@@ -52,6 +58,8 @@ _RELAX_ROUNDS = 3  # the pair list is rebuilt between rounds
 _RELAX_STEPS = 700
 _WALL_OFFSET = 0.3  # A beyond the donor N, along its transferred N-H
 _WALL_FORCE = 5.0  # kcal/mol/A^2
+_ATTEMPTS = 8  # new random assemblies tried before giving up
+_BOND_LIMITS = {("C", "C"): (1.30, 1.65), ("C", "O"): (1.32, 1.56), ("C", "N"): (1.30, 1.60)}  # A
 _AIM_FORCE = 20.0  # kcal/mol/A^2, spring on the donor N-H direction
 
 
@@ -205,7 +213,7 @@ def poly_cyclodextrin(units: int = DEFAULT_UNITS, seed: int = 0) -> dict:
         raise ValueError(f"POLY-BCD needs between 2 and {MAX_UNITS} cyclodextrin units")
     smiles = _cyclodextrin_smiles(0)
     epichlorohydrin_mass = units * _UNIT_MASS * (1 - CD_WEIGHT_FRACTION) / CD_WEIGHT_FRACTION
-    for attempt in range(6):
+    for attempt in range(_ATTEMPTS):
         rng = random.Random(seed + 7919 * attempt)
         donor_unit, ammonium_unit = _unit_templates(smiles, seed + attempt)
         assembly = _Assembly()
@@ -322,7 +330,7 @@ def poly_cyclodextrin(units: int = DEFAULT_UNITS, seed: int = 0) -> dict:
             for h in donor_h
         }
         proton = min(clearance, key=clearance.get)
-        if clearance[proton] > 1.6 and attempt < 5:
+        if _strained(mol) or (clearance[proton] > 1.6 and attempt < _ATTEMPTS - 1):
             continue
         break
     else:
@@ -347,6 +355,18 @@ def poly_cyclodextrin(units: int = DEFAULT_UNITS, seed: int = 0) -> dict:
     }
     metadata["source"]["path"] = "generated"
     return fragment
+
+
+def _strained(mol):
+    """Bonds left at an implausible length, e.g. by a chain threaded through a ring."""
+    xyz = mol.GetConformer().GetPositions()
+    bad = 0
+    for bond in mol.GetBonds():
+        i, j = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+        pair = tuple(sorted((bond.GetBeginAtom().GetSymbol(), bond.GetEndAtom().GetSymbol())))
+        low, high = _BOND_LIMITS.get(pair, (0.85, 1.2))  # others: bonds to hydrogen
+        bad += not low <= float(np.linalg.norm(xyz[i] - xyz[j])) <= high
+    return bad
 
 
 def _clearance(mol, nitrogen):
@@ -403,13 +423,23 @@ def _random_tree(units, rng):
 
 
 def _protonation_order(neighbors, donor, rng):
-    """Pendant nitrogens in the order they take a proton."""
+    """Pendant nitrogens in the order they take a proton: primary, secondary, tertiary.
+
+    Each charged neighbour pushes a nitrogen back, and a tertiary amine counts as
+    having one more, so that primary amines fill first, then secondary ones, with
+    tertiary ones last (see the sources in the module docstring).
+    """
     tie = [rng.random() for _ in neighbors]
     left = [node for node in range(len(neighbors)) if node != donor]
     charged, order = set(), []
     while left:
         node = min(
-            left, key=lambda n: (sum(m in charged for m in neighbors[n]), len(neighbors[n]), tie[n])
+            left,
+            key=lambda n: (
+                sum(m in charged for m in neighbors[n]) + (len(neighbors[n]) == 3),
+                len(neighbors[n]),
+                tie[n],
+            ),
         )
         left.remove(node)
         charged.add(node)
@@ -469,7 +499,7 @@ def branched_pei(units: int = PEI_DEFAULT_UNITS, seed: int = 0) -> dict:
 
     if isinstance(units, bool) or not isinstance(units, int) or not 4 <= units <= PEI_MAX_UNITS:
         raise ValueError(f"PEI needs between 4 and {PEI_MAX_UNITS} nitrogens")
-    for attempt in range(4):
+    for attempt in range(_ATTEMPTS):
         rng = random.Random(seed + 7919 * attempt)
         neighbors = _random_tree(units, rng)
         donor = rng.choice([node for node, found in enumerate(neighbors) if len(found) == 1])
@@ -498,8 +528,11 @@ def branched_pei(units: int = PEI_DEFAULT_UNITS, seed: int = 0) -> dict:
         )
         _relax_assembly(mol, 0, anchor, normal=(0.0, 0.0, 1.0))
         reach, proton = _clearance(mol, 0)
-        if reach <= 1.6 or attempt == 3:
-            break
+        if _strained(mol) or (reach > 1.6 and attempt < _ATTEMPTS - 1):
+            continue
+        break
+    else:
+        raise ValueError(f"Could not assemble a PEI with {units} nitrogens; try another seed")
     fragment = _as_fragment(mol, 0, proton, seed)
     degrees = [len(found) for found in neighbors]
     metadata = fragment["metadata"]
