@@ -25,6 +25,11 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
     else:
         lines.append("Preset         : gaff2_v3 (default)")
     lines.append("Charges        : L0_v2 (default; the bonded torsions were fitted with these charges)")
+    if model.get("metadata", {}).get("requires_parameterization"):
+        lines.append(
+            "  Caution      : grafted junctions are not covered by these presets or charges; "
+            "dedicated parameters are required"
+        )
     placement = model.get("metadata", {}).get("placement")
     mode = placement.get("mode") if isinstance(placement, dict) else placement
     if o_over_c >= HIGH_OXIDATION_O_OVER_C:
@@ -33,6 +38,12 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
         )
     if mode in ("island", "irregular_island"):
         lines.append("  Caution      : grouped oxygen groups carry larger charge errors than dispersed ones")
+    blocked = sorted({g for g in groups if g == "lactol"})
+    if blocked:
+        lines.append(
+            f"  Caution      : {' and '.join(blocked)} groups have no force-field parameters yet; "
+            "export is blocked"
+        )
     if "carbonyl" in groups:
         lines.append("  Caution      : carbonyl-bearing sheets showed poor electrostatic potentials in our QM tests")
     kekule = chemistry.get("qm_diagnostics", {}).get("sp2_sublattice_imbalance")

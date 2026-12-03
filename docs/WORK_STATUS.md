@@ -1,5 +1,7 @@
 > Historical baseline record. The current builder has 287 passing tests and local-only GO creation; current parameterization/preset status is documented in README, LAYERONE_PRESETS and research/parameterization.
 
+> **Historical note (November 2026).** This internal status page predates the current release; for the current state see [README](../README.md) and [VALIDATION](../VALIDATION.md).
+
 > **Snapshot note:** this document preserves the work status recorded on 29 October 2026. The `validation/` folder, output archives, and binaries cited in the reports were excluded from the snapshot; the results summarized here therefore cannot be verified from the included files alone.
 
 <a id="stato-di-lavoro--29-ottobre-2026"></a>

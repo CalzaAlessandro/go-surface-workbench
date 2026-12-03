@@ -83,7 +83,7 @@ Key high-level builder flags (`01_build_GO.py` / `go.py build`):
 |---|---|
 | `--size W H` | Target sheet lateral dimensions in nm |
 | `--oc VAL` / `--co VAL` | Target oxygen-to-carbon or carbon-to-oxygen ratio |
-| `--ph VAL` | Solution pH controlling carboxyl (`COOH`/`COO`) protonation balance |
+| `--ph VAL` | pH of the built system (default 7): carboxyl (`COOH`/`COO`) balance and protonation of grafts |
 | `--place MODE` | Oxidation spatial placement: `dispersed`, `random`, `island`, or `irregular_island` |
 | `--islands N`, `--island-style` | Number of oxidized island nuclei and island compactness style |
 | `--branching F` | Branching tendency `[0, 1]` for branched Lerf–Klinowski `irregular_island` growth |
@@ -106,7 +106,7 @@ JSON recipe fields:
 | `vacuum` | Box z-dimension in Å; does not add solvent |
 | `vacancies` | Count or explicit list of carbon IDs to remove |
 | `holes` | List of `{center: [x, y], radius: r}` in Å or `{size: n, seed_atom: id}` |
-| `groups` | Counts for `OH`, `epoxide`, `carbonyl`, `COOH`, `COO`; supports explicit `count` and `id` |
+| `groups` | Counts for `OH`, `epoxide`, `carbonyl`, `COOH`, `COO`; opt-in `epoxide_eph`, `epoxide_ept`, `phenol`, `ether`, `lactone`, `lactol`; supports explicit `count` and `id` |
 | `faces` | Face assignment for basal groups: `both`, `up`, or `down` |
 | `seed` | Reproducible random seed |
 
@@ -115,6 +115,18 @@ Pruning dangling carbons updates the final atom count. Hydroxyls and epoxides re
 basal aromatic sites; carbonyls and carboxyls require edge or vacancy boundaries.
 The generator reports actual group counts; requests exceeding site capacity or
 unresolvable packing collisions fail gracefully with exit code 1 without truncating counts.
+
+`lactol` places the cyclic hemiacetal of the five-ring edge lactone (the C=O
+carbon becomes CH(OH); `faces` picks the side of the hydroxyl). It is geometry
+only: no packaged force field has validated types, charges or bonded terms for
+it, so Amber preparation rejects such sheets unless dedicated parameter templates
+are supplied. It is never added by composition targets.
+
+**Edges include hole and vacancy rims.** All edge groups are placed on rim
+carbons as well as on the outer perimeter, pointing into the pore. Ring groups
+(`ether`, `lactone`, `lactol`) need two adjacent rim carbons and room: in the
+tests on round holes, one `ether` or `lactol` fits from a radius of about 6 A,
+one `lactone` only from about 12 A.
 
 Experimental XPS data can inform group ratios, but automatic spectral interpretation
 is out of scope. Counts represent chemical groups: an epoxide spans two carbons.
@@ -196,8 +208,227 @@ uv run python 01_build_GO.py --recipe examples/GO_for_random_grafting.json \
 uv run python 02_open_epoxides.py --model work/GO_for_PEG.json \
   --recipe examples/open_epoxide_PEG2_amine.json \
   --count 2 --seed 17 \
-  --output work/GO_PEG.json --pdb work/GO_PEG.pdb
+  --output work/GO_PEG.json
 ```
+
+This stage writes the JSON model without the pre-export contact screen. The
+structure from this example does not pass that screen as built, so adding
+`--pdb` (or another coordinate export) to the command fails.
+
+### Hydrolysis to trans-diols
+
+Water opening needs no fragment. Each selected basal epoxide becomes a
+trans-1,2-diol: the ring oxygen stays on its face as a hydroxyl and the water
+oxygen is added to the other carbon from the opposite face (+1 O and +2 H per
+epoxide). The two products are ordinary `OH` groups, named and recorded like the
+hydroxyls placed by the builder, so `gaff2_v3` types them and `L0_v2` charges
+them with no new parameters. As for any constructed sheet, the geometry is
+unrelaxed and no reaction path or equilibrium is implied.
+
+Recipe for the standalone stage (`02_open_epoxides.py --recipe hydrolysis.json`):
+
+```json
+{"reaction": "hydrolysis", "fraction": 0.2, "seed": 17}
+```
+
+Select sites with exactly one of `count`, `fraction` (of the intact basal
+epoxides, rounded to the nearest integer) or `id`. Edge epoxides
+(`epoxide_eph`, `epoxide_ept`) are not opened. On densely oxidized sheets not
+every epoxide has room for a second hydroxyl: a request that cannot be met
+exactly fails and writes nothing (`fraction: 1.0` can fail for this reason).
+
+### Reactions at build time
+
+`01_build_GO.py` can run both reactions after decoration:
+
+```bash
+# hydrolysis of 20% of the intact basal epoxides
+uv run python 01_build_GO.py --size 3 3 --oc 0.25 --seed 4 \
+  --open-epoxides 0.2 --out work/GO_diol.json --pdb work/GO_diol.pdb
+
+# three lysines, then six grafts of a 1:2 methionine/lysine mixture (nine in all)
+uv run python 01_build_GO.py --size 5 5 --oc 0.2 --seed 4 \
+  --graft aa:LYS:3 --graft aa:MET=1+LYS=2:6 --out work/GO_aa.json
+
+# a peptide, a long PEG and your own molecule
+uv run python 01_build_GO.py --size 6 6 --oc 0.15 --seed 4 \
+  --graft pep:Met-Lys-Ala:2 --graft lib:PEG12-NH2 \
+  --graft examples/open_epoxide_PEG2_amine.json --out work/GO_mix.json \
+  --write-config work/GO_mix.toml
+```
+
+`--graft SPEC[:N|FRACTION]` is repeatable (default one graft); `--open-epoxides`
+takes a count (`3`) or a fraction (`0.2`, `20%`, `1.0` = all) and runs after the
+grafts, on the remaining epoxides.
+
+| SPEC | Nucleophile |
+|---|---|
+| `aa:LYS`, `aa:K`, `aa:D-LYS` | Amino acid through its alpha amine; the 20 standard residues plus `MET-OME` |
+| `aa:LYS@side` | Side-chain attachment (LYS, CYS, SER, THR, TYR) |
+| `pep:MKA`, `pep:Met-Lys-Ala` | Linear peptide through the N-terminus, up to 30 residues; lower case or `DLys` = D residue |
+| `pep:Met-Lys-Ala@K2` | The same, attached through a side chain (K, C, S, T, Y) |
+| `lib:NAME` | Built-in reagent: alkylamines, EDA, DETA, DMEN, QDMEN, ethanolamine, cysteamine, taurine, dopamine, aniline, PEG, beta-cyclodextrin amines and polymer, branched PEI |
+| `lib:PEG{n}-NH2`, `-OH`, `-OME`, `lib:ALKYL{n}`, `lib:DIAMINE{n}`, `lib:BCD-C{n}` | Linker length chosen in the name (PEG up to n = 60) |
+| `lib:POLY-BCD{n}`, `lib:PEI{n}` | Polymer size chosen in the name (below) |
+| `aa:MET=1+LYS=2` | Mixture; the ratio is the ratio **in the product** (join `aa:`, `lib:`, `pep:` with `+`) |
+| `file.xyz`, `file.pdb@7` | Your structure: SDF, MOL, MOL2, PDB, XYZ, GRO, CIF, SMILES file; `@N` = donor atom (1-based) |
+| `recipe.json` | A recipe written by `prepare_fragment.py` |
+
+`--list-reagents` prints the built-in names. In the loading suffix `:1` is one
+graft and `:1.0` is every intact epoxide. A hyphen-free three-letter string that
+is also a one-letter sequence (`pep:SER`) is rejected as ambiguous. The `aa:`,
+`pep:`, `lib:` and structure sources work at build time (`01_build_GO.py` or the
+`functionalize` config key); `02_open_epoxides.py` takes `prepare_fragment.py`
+recipes.
+
+**Your own structures.** XYZ, PDB, GRO and CIF carry no bond orders: they must
+contain all hydrogens, bonds are perceived from the coordinates, and a net charge
+other than zero must be stated (`charge` in the config, or `prepare_fragment.py
+--charge`). CIF symmetry operations are not applied. Without `@N` the donor is
+chosen only if it is unambiguous (primary amine, then secondary amine, thiol,
+alcohol). The donor must be neutral with a transferable H. Elements other than
+H, C, N, O, S and halogens (silanes, for example) are not supported.
+
+**Chemistry modelled.** Only anti opening of basal epoxides by an N, O or S
+donor. Amidation or esterification of carboxyl groups, silanization, diazonium
+coupling and concurrent reduction of the sheet are not modelled. Composition
+targets (`--oc`, `--co`, group counts) apply **before** the reactions; to match a
+measured product, build at the sheet-only O/C of the product.
+
+**Protonation.** The build pH (`--ph`, `composition.ph`, or the top-level config
+key `ph`) sets the protonation of grafts as well as of sheet carboxyls. **The
+default is 7.0**, also in the `template-*` presets. It is the pH of the system
+you simulate, not of the synthesis: which amine reacts stays your choice
+(`@side`, mixture ratios).
+
+- **The grafted nitrogen is a neutral secondary amine at every pH** (an amino
+  acid grafted through its alpha amine therefore carries its carboxylate and
+  side chain only). No measured pKa was found for an amine grafted on GO. To
+  change it: `--junction protonated` or `protonate_junction = true` forces the
+  ammonium, and `junction_pka = X` (config key) lets it follow the pH with your
+  own value.
+- Amino acids, peptides and built-in reagents are titrated at every other
+  ionizable group. A partly protonated site is split over the copies by
+  Henderson-Hasselbalch, so counts are integers. A protonated junction lowers the
+  pKa of an amine two carbons away.
+- Your own structures keep the charges they came with. Supply them in the
+  protonation state of the target pH.
+- Sheet carboxyls: counts written with `--groups`, and `COOH`/`COO` named in a
+  priority or preference without a pH, stay as written. The generic `carboxyl`
+  and random composition mode follow the default pH. The default never adds
+  carboxyls to a composition that did not ask for them. A pH you state does split
+  the carboxyl share between `COOH` and `COO`, even if you named only one of them;
+  with grafts and a composition whose groups exclude carboxyls, it acts on the
+  grafts only.
+- `02_open_epoxides.py --recipe` applies no pH; it grafts the recipe as prepared.
+- `--junction neutral|protonated` sets the state of all grafted nitrogens and
+  replaces any junction keys of the config. `neutral` is the secondary amine
+  drawn in the Melucci/Marforio grafting papers.
+
+pKa values are solution values of reference compounds (sources in
+`src/go_builder/protonation.py`); none was measured on GO, and each site is
+treated independently apart from nitrogens two carbons apart (there, successive
+macroscopic constants are assigned to single nitrogens, a heuristic). The
+alpha-carboxyl of a grafted amino acid takes the free amino acid value, which was
+measured next to an ammonium; the difference matters only at acidic pH. The
+report prints the state of the junction, the pKa and source of each site and the
+number of protonated copies.
+
+**Grafting as its own stage.** `02_open_epoxides.py` (`go.py functionalize`)
+also takes `--graft`, `--open-epoxides`, `--cooperativity`, `--ph` and
+`--junction`, and then runs the same engine as the build, so a graft that fails
+can be repeated on the existing sheet. With `--recipe` it behaves as before.
+
+**Pipelines with resume.** `go.py run pipeline.toml` chains any stages (see
+`examples/pipeline_lysine.toml`). Each attempt writes to a new numbered
+directory, a stage is skipped while its command, input files and the builder's
+sources are unchanged,
+a failure stops the chain and prints the command to resume, `--from STAGE`
+reruns from a stage, `--to STAGE` stops early and `--dry-run` shows the plan.
+
+**Crosslinked cyclodextrin.** `lib:POLY-BCD` (15 rings, about 24 kDa; the
+source reports 25 kDa) or `lib:POLY-BCD{n}` (n = 2-20) is a representative
+epichlorohydrin-crosslinked amino-beta-cyclodextrin polymer with about 70%
+cyclodextrin by weight. About 1.6 kDa per ring: 4, 8, 12, 15 and 20 rings are
+about 6, 13, 19, 24 and 32 kDa. The crosslink pattern is assumed (a random tree
+of glyceryl bridges), one amine reacts and the others follow the pH.
+
+**Branched PEI.** `lib:PEI` (232 nitrogens, about 10 kDa) or `lib:PEI{n}`
+(n = 4-600; 35 is about 1.5 kDa, 580 about 25 kDa). The source of the GO-PEI
+synthesis reports a branched polymer of Mw 25 kDa and Mn 10 kDa. The branching is
+assumed: a random tree of -CH2CH2- links with as many primary as tertiary amines
+and twice as many secondary ones. One primary amine reacts. The others are not
+given individual pKa values: the polymer as a whole follows a titration curve of
+branched PEI (Chen & Hankins, J. Water Process Eng. 2020, 34, 101170; 10 mM in
+repeat units, a 750 kDa polymer, read from their figure), about 26% protonated at
+pH 7, 60% at pH 4 and 10% at pH 8.2. Primary amines take protons first, avoiding
+charged neighbours where possible. Other reports give 17-33% near pH 7, and
+nothing was measured on grafted PEI.
+
+Both polymers are a single relaxation of the isolated molecule (MMFF, screened
+electrostatics with dielectric 78.5, no explicit water, a wall on the sheet side
+of the reacting amine), not an equilibrated conformation. They need a large
+periodic sheet and a tall vacuum. Tested on a laptop:
+
+| polymer | sheet side, vacuum | build time |
+|---|---|---|
+| POLY-BCD3 | 8 nm, 100 A | under 20 s |
+| POLY-BCD15 | 13 nm, 160 A | about 1 min |
+| POLY-BCD20 | 15 nm, 200 A | about 2 min |
+| PEI35 | 6 nm, 80 A | seconds |
+| PEI232 | 12 nm, 150 A | about 20 s |
+| PEI580 | 18 nm, 250 A | about 4 min |
+
+`--list-reagents` also prints the literature source of the grafts for which a
+paper was read.
+
+**Site choice.** Sites are drawn at random among intact basal epoxides and
+rejected on steric grounds; several independent placement cycles are tried to
+reach the requested number. Grafts therefore follow the spatial pattern of the
+epoxides (for example `--place irregular_island`). `--cooperativity C` (config key
+`cooperativity`, radius `cooperativity_radius`, default 5 A) weights each next
+site by exp(C x reacted neighbours): positive values grow patches, negative
+values spread the reactions. No measurement of propagation for amine grafting on
+GO was found; treat C as a sensitivity parameter. Mixture ratios and loadings are
+inputs, not predictions from feed ratios or reactivity.
+
+**Sheet too small.** A request that cannot be met writes nothing and reports a
+rebuild-larger estimate (`SHEET TOO SMALL ... --size X Y`). The build report also
+warns when a composition target is missed.
+
+Config form (`functionalize` is an ordered list; do not combine it with the flags):
+
+```toml
+[[functionalize]]
+reaction = "hydrolysis"
+fraction = 0.1
+
+[[functionalize]]
+reaction = "graft"
+peptide = "Met-Lys-Ala"        # or amino_acid, reagent, structure, recipe, fragment, mix
+count = 2
+cooperativity = 1.0
+
+[[functionalize]]
+structure = "ligand.pdb"       # relative to this file
+attachment_atom = 7
+charge = 0
+conformers = 4
+```
+
+`--write-config` stores fragments read from your files inline, and keeps library
+sources (`amino_acid`, `peptide`, `reagent`) by name, so that they are rebuilt
+and titrated at the pH of each build.
+
+Build-time grafting differs from `02_open_epoxides.py`: both carbons are puckered
+towards their own substituent, several rigid shapes, donor orientations and tilts
+are searched, and the pre-export contact screen is applied, so the built sheet
+passes the integrity gate. The standalone stage keeps the sheet carbons fixed,
+attacks along the backside of the broken C-O bond and rejects hard overlaps only;
+its structures may need minimization before coordinate exports are accepted.
+Both are unrelaxed starting geometries with rigid, vacuum-generated fragment
+shapes: long chains and peptides need equilibration before any conformational
+conclusion.
 
 Grafting options:
 
@@ -220,7 +451,8 @@ the command issues a warning and exits with code 1 without saving a partial mode
 With `--json`, structured diagnostic metadata is returned.
 
 **Newly formed junctions require parameterization.** `03_prepare_amber.py` rejects
-modified models until valid `--parameter-templates` are supplied, including atom types,
+grafted models, listing each junction (sheet carbon, donor atom, retained carbon
+with its new hydroxyl), until valid `--parameter-templates` are supplied, including atom types,
 charges, and dedicated `frcmod` files. Epoxide partial charges are not reused on
 opened products. See [FRAGMENTS.md](../docs/FRAGMENTS.md) and [CHARGES.md](../docs/CHARGES.md).
 

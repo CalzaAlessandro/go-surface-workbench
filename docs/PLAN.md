@@ -1,5 +1,7 @@
 # GO Builder Implementation Plan
 
+> **Historical note (November 2026).** This internal status page predates the current release; for the current state see [README](../README.md) and [VALIDATION](../VALIDATION.md).
+
 > Execute the approved user request continuously in this new folder; independent domains may be delegated. No Git. The separately requested alignment maintenance is recorded with backups in ALIGNMENT.md.
 
 **Goal:** reproducible GO construction and anti epoxide opening, Amber-first preparation, GROMACS export and charge-validation tooling.

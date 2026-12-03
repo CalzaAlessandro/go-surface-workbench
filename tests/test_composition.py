@@ -115,8 +115,11 @@ def test_explicit_deprotonation_fraction_and_validation():
         resolve_composition(base, 5.0, {"carboxyl": 1}, deprotonation_fraction=1.2)
     with pytest.raises(ValueError, match="requires positive COOH, COO, or carboxyl"):
         resolve_composition(base, 5.0, {"OH": 1, "epoxide": 1}, ph=7.0)
-    with pytest.raises(ValueError, match="requires ph or deprotonation_fraction"):
-        resolve_composition(base, 5.0, {"OH": 1, "carboxyl": 1})
+    default, default_report = resolve_composition(base, 5.0, {"OH": 1, "carboxyl": 1})
+    assert default == resolve_composition(base, 5.0, {"OH": 1, "carboxyl": 1}, ph=7.0)[0]
+    assert default_report["protonation"]["ph"] == 7.0
+    with pytest.raises(ValueError, match="mixed with explicit"):
+        resolve_composition(base, 5.0, {"COOH": 1, "carboxyl": 1})
 
 
 def test_priority2_edge_epoxides_in_resolve_composition_and_backward_compat():

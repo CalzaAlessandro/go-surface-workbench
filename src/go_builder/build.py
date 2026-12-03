@@ -37,8 +37,12 @@ LEGACY_GROUPS = ("OH", "epoxide", "carbonyl", "COOH", "COO")
 PRIORITY2_GROUPS = ("epoxide_eph", "epoxide_ept")
 GROUPS = LEGACY_GROUPS + PRIORITY2_GROUPS
 # GROUPS is also the domain of the composition solver. These motifs are opt-in.
-FUSED_EDGE_GROUPS = ("ether", "lactone")
+FUSED_EDGE_GROUPS = ("ether", "lactone", "lactol")
 PRIORITY3_GROUPS = ("phenol", *FUSED_EDGE_GROUPS)
+# Geometry only: no force-field types or charges yet, so Amber preparation rejects it.
+UNPARAMETERIZED_GROUPS = ("lactol",)
+# Groups that exist only when requested explicitly.
+OPT_IN_GROUPS = tuple(dict.fromkeys(PRIORITY3_GROUPS + UNPARAMETERIZED_GROUPS))
 
 
 def _integer(value, label, minimum=0):
@@ -1562,7 +1566,29 @@ def _virtual_edge_hydrogens(
     return np.asarray(positions, dtype=float)
 
 
-def _fused_edge_geometry(group, sites, adj, coords, cell, model):
+def _lactol_substituents(face, rotamer):
+    """Template coordinates of the hemiacetal carbon's OH and H (see the lactone template).
+
+    The two sit above and below the ring plane, bisecting the exterior angle; `face`
+    picks the side of the OH (the anomeric centre) and `rotamer` the O-H torsion.
+    """
+    carbon = np.array([-0.469, 1.379, 0.0])
+    exterior = np.array([-0.938, 0.347, 0.0])
+    up = np.array([0.0, 0.0, float(face)])
+    to_o = 0.577 * exterior + 0.816 * up
+    to_o /= np.linalg.norm(to_o)
+    oxygen = carbon + 1.40 * to_o
+    hydrogen = carbon + 1.09 * (0.577 * exterior - 0.816 * up)
+    first = exterior - (exterior @ to_o) * to_o
+    first /= np.linalg.norm(first)
+    second = np.cross(to_o, first)
+    angle = math.radians(rotamer * 60.0)
+    radial = math.cos(angle) * first + math.sin(angle) * second
+    proton = oxygen + 0.97 * (-math.cos(math.radians(108.0)) * to_o + math.sin(math.radians(108.0)) * radial)
+    return (("O", "OL", *oxygen, ), ("H", "HO", *proton), ("H", "HL", *hydrogen))
+
+
+def _fused_edge_geometry(group, sites, adj, coords, cell, model, face=1, rotamer=0):
     """Graft a five-membered ring onto a shared bond, in its local exterior plane."""
     a, b = sites
     image = next(img for other, img, _ in adj[a] if other == b)
@@ -1580,6 +1606,8 @@ def _fused_edge_geometry(group, sites, adj, coords, cell, model):
         return None
     outward /= norm
     normal = np.cross(tangent, outward)
+    # The local frame can point either way along z; `face` is meant in the sheet frame.
+    face = face if normal[2] >= 0 else -face
 
     # Local coordinates in angstroms for planar benzofuran (MMFF94) and the
     # phthalide starting fragment in EXTENDED_GO_GROUPS_20261105_attempt_002.
@@ -1603,9 +1631,17 @@ def _fused_edge_geometry(group, sites, adj, coords, cell, model):
         )
         links = ((a, "CL", 1), ("CL", "ON", 2), ("CL", "OS", 1), ("OS", "C8", 1),
                  (b, "C8", 1), ("C8", "H9", 1), ("C8", "HA", 1))
+        if group == "lactol":
+            template = (template[0], *template[2:], *_lactol_substituents(face, rotamer))
+            links = (
+                (a, "CL", 1), ("CL", "OS", 1), ("OS", "C8", 1), (b, "C8", 1),
+                ("C8", "H9", 1), ("C8", "HA", 1), ("CL", "OL", 1), ("OL", "HO", 1),
+                ("CL", "HL", 1),
+            )
 
     shift = length - reference_length
-    shift_fractions = {"C6": 0.5, "H7": 0.5, "C5": 1, "H5": 1, "OS": 0.5, "C8": 1, "H9": 1, "HA": 1}
+    shift_fractions = {"C6": 0.5, "H7": 0.5, "C5": 1, "H5": 1, "OS": 0.5, "C8": 1, "H9": 1, "HA": 1,
+                       "OL": 0, "HO": 0, "HL": 0}
     atoms = []
     for el, tag, x, y, z in template:
         x += shift * shift_fractions.get(tag, 0)
@@ -1666,6 +1702,7 @@ def _place_group(
         "phenol": "PHN",
         "ether": "EF1",
         "lactone": "LA5",
+        "lactol": "LL5",
     }[group]
 
     if spatial_grid is not None:
@@ -2120,21 +2157,34 @@ def _place_group(
             return False
 
     elif group in FUSED_EDGE_GROUPS:
-        geometry = _fused_edge_geometry(group, sites, adj, coords_by_id, cell, model)
-        if geometry is None:
-            return False
-        new_atoms_spec, bond_spec, candidates = geometry
         virtual_h = _virtual_edge_hydrogens(
             atoms, adj, coords_by_id, cell, occupied_edges, sites, origin, model,
             spatial_grid=spatial_grid, by_id=by_id,
         )
-        ok, _, _ = _score_candidate_atoms(
-            candidates, local_coords, local_ids, local_elements, pbc=pbc, cell=cell,
-            inv_cell=inv_cell, virtual_h_coords=virtual_h,
-        )
-        if not ok:
+        if group == "lactol":
+            # Edge sites carry no face of their own: `faces` picks the anomeric side.
+            sides = {"up": [1], "down": [-1]}.get(faces) or ([1, -1] if group_id % 2 else [-1, 1])
+            variants = [(side or 1, rotamer) for side in sides for rotamer in (0, 3, 2, 4, 1, 5)]
+        else:
+            variants = [(1, 0)]
+        for side, rotamer in variants:
+            geometry = _fused_edge_geometry(
+                group, sites, adj, coords_by_id, cell, model, side, rotamer
+            )
+            if geometry is None:
+                return False
+            new_atoms_spec, bond_spec, candidates = geometry
+            ok, _, _ = _score_candidate_atoms(
+                candidates, local_coords, local_ids, local_elements, pbc=pbc, cell=cell,
+                inv_cell=inv_cell, virtual_h_coords=virtual_h,
+            )
+            if ok:
+                if group == "lactol":
+                    chosen_face = side
+                break
+        else:
             return False
-        oxygen_tag = "OF" if group == "ether" else "ON"
+        oxygen_tag = {"ether": "OF", "lactone": "ON", "lactol": "OL"}[group]
     else:
         site_id = sites[0]
         raw_direction = _outward(model, site_id, neighbors=adj, coordinates=coords_by_id, cell=cell)
@@ -2346,7 +2396,7 @@ def _place_group(
             by_id=by_id, bond_by_atom=bond_by_atom,
         )
     elif group in PRIORITY3_GROUPS:
-        site_name = {"phenol": "C2", "ether": "CI", "lactone": "CI"}[group]
+        site_name = {"phenol": "C2", "ether": "CI", "lactone": "CI", "lactol": "CI"}[group]
         _set_site(model, sites[0], site_name, resname, resid, group_id, group,
                   by_id=by_id, bond_by_atom=bond_by_atom)
         if group in FUSED_EDGE_GROUPS:
@@ -2429,7 +2479,7 @@ def _place_group(
 def _parse_group_requests(requested):
     raw_specs, fixed = {}, {}
     has_relative = False
-    for group in GROUPS + tuple(g for g in PRIORITY3_GROUPS if g in requested):
+    for group in GROUPS + tuple(g for g in OPT_IN_GROUPS if g in requested):
         value = requested.get(group, 0)
         label = f"groups.{group}"
         if not isinstance(value, dict):
@@ -3255,7 +3305,7 @@ def _decorate(
     )
     basal_count = random_counts["OH"] + 2 * random_counts["epoxide"] + random_counts["epoxide_eph"]
 
-    report_keys = (GROUPS if has_p2 else LEGACY_GROUPS) + tuple(g for g in PRIORITY3_GROUPS if g in counts)
+    report_keys = (GROUPS if has_p2 else LEGACY_GROUPS) + tuple(g for g in OPT_IN_GROUPS if g in counts)
     requested_report = {k: counts[k] for k in report_keys}
     capacity = {"eligible_edge_carbons": len(edge), "eligible_basal_carbons": len(basal)}
     suggestions = ["Enlarge the sheet", "Reduce requested group counts", "Change the seed"]
@@ -3596,7 +3646,7 @@ def _decorate(
                         placed_basal_pts.append(base_coords[sites[0]][:2])
                     else:
                         placed_basal_pts.append(_pair_midpoint(base_coords, sites[0], sites[1], base)[:2])
-            for gname in ("COOH", "COO", "carbonyl", "epoxide_eph", "epoxide_ept", *PRIORITY3_GROUPS):
+            for gname in ("COOH", "COO", "carbonyl", "epoxide_eph", "epoxide_ept", *OPT_IN_GROUPS):
                 for sites in fixed.get(gname, ()):
                     if len(sites) == 1:
                         placed_edge_pts.append(base_coords[sites[0]][:2])
@@ -4595,6 +4645,7 @@ def _parse_composition_spec(recipe):
     comp = recipe["composition"]
     if not isinstance(comp, dict):
         raise ValueError("composition must be a dictionary")
+    from .composition import DEFAULT_PH, uses_default_ph
     allowed_comp = {
         "C_over_O",
         "c_over_o",
@@ -4633,7 +4684,11 @@ def _parse_composition_spec(recipe):
         "priority": comp.get("priority"),
         "mode": comp.get("mode", "balanced"),
         "enabled_groups": comp.get("enabled_groups"),
-        "ph": comp.get("ph"),
+        "ph": DEFAULT_PH
+        if comp.get("ph") is None
+        and comp.get("deprotonation_fraction") is None
+        and uses_default_ph(prefs, comp.get("priority"), comp.get("enabled_groups"), comp.get("mode", "balanced"))
+        else comp.get("ph"),
         "pka": comp.get("pka", 4.5),
         "deprotonation_fraction": comp.get("deprotonation_fraction"),
         "seed": comp.get("seed"),
@@ -4757,7 +4812,111 @@ def _model_dimensions_nm(model) -> tuple[list[float], list[float]]:
     return cell_nm, extent_nm
 
 
+def _enlarge_for_groups(error: PlacementError, recipe: dict) -> None:
+    """Prepend an explicit rebuild-larger estimate to a failed decoration."""
+    if any(text.startswith("SHEET TOO SMALL") for text in error.suggestions):
+        return
+    requested = error.requested or {}
+    capacity = error.capacity or {}
+    edge = sum(requested.get(g, 0) for g in ("carbonyl", "COOH", "COO", "epoxide_eph", "phenol"))
+    edge += 2 * sum(requested.get(g, 0) for g in ("epoxide_ept", *FUSED_EDGE_GROUPS))
+    basal = requested.get("OH", 0) + 2 * requested.get("epoxide", 0) + requested.get("epoxide_eph", 0)
+    scales = []
+    # Edge sites grow with the sheet length, basal sites with its area.
+    if capacity.get("eligible_edge_carbons") and edge > capacity["eligible_edge_carbons"]:
+        scales.append(edge / capacity["eligible_edge_carbons"])
+    if capacity.get("eligible_basal_carbons") and basal > capacity["eligible_basal_carbons"]:
+        scales.append(math.sqrt(basal / capacity["eligible_basal_carbons"]))
+    wanted = sum(v for v in requested.values() if isinstance(v, int))
+    got = sum(v for v in (error.achieved or {}).values() if isinstance(v, int))
+    if not scales and error.achieved is not None and wanted > got > 0:
+        scales.append(math.sqrt(wanted / got))
+    factor = 1.1 * max(scales) if scales else 1.25
+    if "lx_nm" in recipe and "ly_nm" in recipe:
+        size = f"--size {recipe['lx_nm'] * factor:.1f} {recipe['ly_nm'] * factor:.1f}"
+    elif "diameter_nm" in recipe:
+        size = f"--diam {recipe['diameter_nm'] * factor:.1f}"
+    else:
+        size = f"--nx {math.ceil(recipe.get('nx', 6) * factor)} --ny {math.ceil(recipe.get('ny', 6) * factor)}"
+    error.suggestions.insert(
+        0,
+        f"SHEET TOO SMALL OR TOO CROWDED for this request: rebuild it larger, about {size} "
+        "(estimate), or ask for fewer groups.",
+    )
+
+
+def _composition_solves(recipe: dict) -> bool:
+    """Run only the integer composition solver on the bare scaffold of a recipe."""
+    from .composition import resolve_composition
+
+    spec = _parse_composition_spec(recipe)
+    composition_keys = ("composition", "c_over_o", "o_over_c", "functionalize", "groups", "ph")
+    bare = {k: v for k, v in recipe.items() if k not in composition_keys}
+    scaffold = _build_sheet(bare)
+    keys = (
+        "c_over_o", "preferences", "o_over_c", "priority", "mode", "enabled_groups", "seed",
+        "ph", "pka", "deprotonation_fraction",
+    )
+    try:
+        resolve_composition(
+            {**bare, "groups": {}}, **{k: spec[k] for k in keys}, _scaffold=scaffold
+        )
+    except ValueError:
+        return False
+    return True
+
+
+def _composition_size_hint(recipe: dict) -> str:
+    """Tell a too-small sheet apart from a target these groups cannot reach."""
+    general = (
+        "Either the sheet is too small (try a larger one) or the O/C target exceeds what the "
+        "enabled groups can reach."
+    )
+    if "diameter_nm" in recipe or "radius_nm" in recipe:
+        return general
+    if "lx_nm" in recipe and "ly_nm" in recipe:
+        base = (float(recipe["lx_nm"]), float(recipe["ly_nm"]))
+    else:
+        base = (0.426 * recipe.get("nx", 6), 0.246 * recipe.get("ny", 6))
+    tried = []
+    for factor in (1.5, 2.0, 3.0):
+        lx, ly = round(base[0] * factor, 1), round(base[1] * factor, 1)
+        if max(lx, ly) > 15.0:
+            break
+        larger = {k: v for k, v in recipe.items() if k not in ("nx", "ny")}
+        larger.update(lx_nm=lx, ly_nm=ly)
+        tried.append(f"{lx} x {ly}")
+        try:
+            solved = _composition_solves(larger)
+        except ValueError:
+            return general
+        if solved:
+            return (
+                f"SHEET TOO SMALL for this composition: integer group counts first become possible "
+                f"at about --size {lx} {ly} (nm); placement at that size is not guaranteed."
+            )
+    if not tried:
+        return general
+    return (
+        f"Larger sheets ({', '.join(tried)} nm) fail too: this O/C target is probably out of "
+        "reach for the enabled groups at any size; lower it or enable more group types."
+    )
+
+
 def build_sheet(recipe: dict) -> dict:
+    """Build one decorated sheet from a recipe; see docs/REFERENCE.md."""
+    try:
+        return _build_sheet(recipe)
+    except PlacementError as error:
+        _enlarge_for_groups(error, recipe)
+        raise
+    except ValueError as error:
+        if not str(error).startswith("No integer composition"):
+            raise
+        raise ValueError(f"{error}. {_composition_size_hint(recipe)}") from error
+
+
+def _build_sheet(recipe: dict) -> dict:
     """Build exact-count GO from honeycomb cells (rectangular, hexagonal, or circular).
 
     Recipe: nx/ny >=2 (or lx_nm/ly_nm or diameter_nm/radius_nm), shape="rectangular"|"hexagonal"|"circular",
@@ -4793,9 +4952,13 @@ def build_sheet(recipe: dict) -> dict:
         "composition",
         "c_over_o",
         "o_over_c",
+        "functionalize",
+        "ph",
     }
     if set(recipe) - allowed:
         raise ValueError(f"Unknown recipe keys: {sorted(set(recipe) - allowed)}")
+    functionalize_steps = _validated_functionalize_steps(recipe.get("functionalize"))
+    graft_ph = _graft_ph(recipe)
 
     shape = recipe.get("shape", "rectangular")
     if shape not in ("rectangular", "hexagonal", "circular"):
@@ -4911,9 +5074,11 @@ def build_sheet(recipe: dict) -> dict:
             dim_meta = {"rounding_policy": "inscribed_in_nx_ny", "nx": nx, "ny": ny}
 
     requested = recipe.get("groups", {})
-    if not isinstance(requested, dict) or set(requested) - set(GROUPS + PRIORITY3_GROUPS):
+    if not isinstance(requested, dict) or set(requested) - set(GROUPS + OPT_IN_GROUPS):
         raise ValueError("Unknown functional group")
     comp_spec = _parse_composition_spec(recipe)
+    if comp_spec is not None and any(s.get("reaction", "graft") == "graft" for s in functionalize_steps):
+        _ph_only_for_grafts(comp_spec)
     raw_specs, fixed, has_relative = _parse_group_requests(requested)
     faces = recipe.get("faces", "both")
     if faces not in ("both", "up", "down"):
@@ -5178,7 +5343,7 @@ def build_sheet(recipe: dict) -> dict:
             atom["resid"] = next_resid
             next_resid += 1
     model["metadata"]["recipe"] = copy.deepcopy(recipe)
-    report_groups = (GROUPS if has_p2 else LEGACY_GROUPS) + tuple(g for g in PRIORITY3_GROUPS if g in counts)
+    report_groups = (GROUPS if has_p2 else LEGACY_GROUPS) + tuple(g for g in OPT_IN_GROUPS if g in counts)
     event_counts = {g: counts[g] for g in report_groups}
     if has_relative:
         model["metadata"]["resolved_group_counts"] = dict(event_counts)
@@ -5219,5 +5384,61 @@ def build_sheet(recipe: dict) -> dict:
         }
     )
     model["metadata"].update(electronic_summary(model))
+    if functionalize_steps:
+        model = _apply_functionalization(model, functionalize_steps, seed, graft_ph)
     assert_export_ready(model)
+    return model
+
+
+def _validated_functionalize_steps(raw) -> list[dict]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or not all(isinstance(step, dict) for step in raw):
+        raise ValueError("functionalize must be an ordered list of reaction steps")
+    return raw
+
+
+def _ph_only_for_grafts(spec: dict) -> None:
+    """A stated pH must not force carboxyls on a composition whose groups exclude them."""
+    if spec["ph"] is None or spec["deprotonation_fraction"] is not None:
+        return
+    limits = [spec[key] for key in ("priority", "preferences", "enabled_groups") if spec[key]]
+    carboxyl = {"COOH", "COO", "carboxyl"}
+    if limits and any(not carboxyl & set(names) for names in limits):
+        spec["ph"] = None
+
+
+def _graft_ph(recipe: dict) -> float:
+    """The build pH that graft protonation follows: composition.ph, top-level ph, or 7."""
+    from .composition import DEFAULT_PH
+
+    composition = recipe.get("composition")
+    inner = composition.get("ph") if isinstance(composition, dict) else None
+    outer = recipe.get("ph")
+    if outer is not None:
+        outer = _finite_real(outer, "ph")
+        if inner is not None and _finite_real(inner, "ph") != outer:
+            raise ValueError("ph and composition.ph differ; set the build pH once")
+        if all(s.get("reaction", "graft") != "graft" for s in recipe.get("functionalize") or []):
+            raise ValueError("Top-level ph sets graft protonation; use composition.ph for the sheet")
+    value = outer if outer is not None else inner
+    return DEFAULT_PH if value is None else _finite_real(value, "ph")
+
+
+def _apply_functionalization(model: dict, steps: list[dict], seed: int, ph: float) -> dict:
+    """Run post-decoration epoxide openings in the listed order."""
+    from .functionalize import open_epoxides
+
+    for step in steps:
+        if step.get("reaction", "graft") == "graft":
+            from .fragments import resolve_graft_step
+
+            step = resolve_graft_step(step, ph=ph)
+        model = open_epoxides(model, {"seed": seed, **step}, product_geometry=True)
+    if "composition" in model["metadata"]:
+        model["metadata"]["composition"]["measured_before_functionalization"] = True
+    for key in ("dimensions", "morphology"):
+        if key in model["metadata"]:
+            cell_nm, extent_nm = _model_dimensions_nm(model)
+            model["metadata"][key]["extent_nm"] = extent_nm
     return model

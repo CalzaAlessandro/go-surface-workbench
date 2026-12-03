@@ -13,6 +13,8 @@ import shlex
 from copy import deepcopy
 from pathlib import Path
 
+from .model import junction_error_message, reject_unparameterized_groups
+
 FRAGMENTS = ("GGG", "GRT", "HYD", "EPX", "EPH", "EPT", "CBX", "CBD", "CAB")
 
 
@@ -185,9 +187,8 @@ def assign_current_fragments(model, reference_dir=None, *, parameter_templates=N
     if metadata.get("requires_parameterization") or any(
         a.get("metadata", {}).get("junction") for a in model["atoms"]
     ):
-        raise ValueError(
-            "New covalent junction requires dedicated charge/parameterization template and frcmod"
-        )
+        raise ValueError(junction_error_message(model))
+    reject_unparameterized_groups(model)
     reference_dir = Path(reference_dir or DEFAULT_REFERENCE)
     grouped = {}
     for atom in model["atoms"]:

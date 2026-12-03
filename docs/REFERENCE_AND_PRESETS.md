@@ -14,8 +14,9 @@ For sheets with phenolic, ether or lactone edge groups, choose the optional
 `gaff2_v3.1` preset (`gaff2-go-1.1`). It pairs the local GO-RBI extension
 with the additive M2 parameters. Assigned charges sum to the formal charge at
 six decimal places. The EF2 and LC5 templates extrapolate beyond the fitted
-motifs. Mixed functionalized sheets have passed topology checks; their ESP
-transfer accuracy still requires independent evaluation. The scope of each
+motifs. Mixed functionalized sheets have passed topology checks; on eight new mixed sheets the
+ESP RRMS is 18.5–23.2% (neutral) and 10.7–11.7% (anionic), against HF references that all
+carry an external RHF→UHF instability (see VALIDATION.md). The scope of each
 template is documented in [the preset provenance](../resources/reference/gaff2_v3.1/PROVENANCE.json).
 
 ## Candidates and verified campaign status (2026-11-21)

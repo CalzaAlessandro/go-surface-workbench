@@ -34,6 +34,7 @@ STAGES = (
     "snapshot",
     "dock",
     "alignment",
+    "run",
 )
 
 
@@ -193,6 +194,10 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--transfer-hydrogen", type=int)
         parser.add_argument("--count", type=int, default=1)
         parser.add_argument("--seed", type=int, default=0)
+        parser.add_argument(
+            "--charge", type=int, default=0, help="Total charge of a coordinate-only structure"
+        )
+        parser.add_argument("--conformers", type=int, default=1, help="Rigid shapes to store")
         parser.add_argument("--generate-3d", action="store_true")
         parser.add_argument("--allow-undefined-stereo", action="store_true")
         parser.add_argument("--no-optimize", action="store_true")
@@ -321,7 +326,8 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         comp_group.add_argument(
             "--ph",
             type=float,
-            help="Target pH for carboxyl protonation via Henderson-Hasselbalch (pKa=4.5)",
+            help="pH of the built system (default 7): sheet carboxyls (composition, pKa=4.5) "
+            "and the protonation of grafted molecules follow it",
         )
         comp_group.add_argument(
             "--priority",
@@ -352,7 +358,44 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             "--groups",
             type=str,
             metavar="SPEC",
-            help="Explicit group counts or percentages (e.g. OH=10,epoxide=8 or OH=15%%). Optional edge motifs: phenol, ether, lactone.",
+            help="Explicit group counts or percentages (e.g. OH=10,epoxide=8 or OH=15%%). Optional edge motifs (outer edges and hole rims): phenol, ether, lactone, lactol (lactol: geometry only, no force-field parameters yet).",
+        )
+
+        react_group = parser.add_argument_group("Epoxide Reactions (after decoration)")
+        react_group.add_argument(
+            "--graft",
+            action="append",
+            metavar="SPEC",
+            help="Open basal epoxides with a nucleophile, SPEC[:N|FRACTION]: aa:LYS[@side] (D- "
+            "prefix allowed), pep:MKA or pep:Met-Lys-Ala[@K2] (lower case = D), lib:NAME "
+            "(--list-reagents), mixtures such as aa:MET=1+LYS=2 (product ratio), or your own "
+            "structure FILE[@ATOM] (sdf mol mol2 pdb xyz gro cif smi, or a prepare_fragment "
+            "recipe). Repeatable. Default loading 1. New junctions need dedicated parameters",
+        )
+        react_group.add_argument(
+            "--list-reagents",
+            action="store_true",
+            help="List built-in amino acids and reagents for --graft and exit",
+        )
+        react_group.add_argument(
+            "--open-epoxides",
+            metavar="N|FRACTION",
+            help="Hydrolyse basal epoxides to trans-diols: an integer count (3) or a fraction "
+            "of the intact ones (0.2, 20%%, 1.0 = all). Applied after --graft",
+        )
+        react_group.add_argument(
+            "--junction",
+            choices=("neutral", "protonated"),
+            help="State of grafted nitrogens: neutral secondary amine (default, as drawn in the "
+            "Melucci/Marforio papers) or protonated. For a pH-dependent junction set junction_pka "
+            "in a config",
+        )
+        react_group.add_argument(
+            "--cooperativity",
+            type=float,
+            metavar="C",
+            help="Site choice of the reactions: 0 random (default), >0 grows patches next to "
+            "reacted sites, <0 spreads them out. A sensitivity knob, not a measured quantity",
         )
 
         place_group = parser.add_argument_group("Placement & Electronic Filter")
@@ -452,7 +495,19 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         return parser
     elif stage == "functionalize":
         parser.add_argument("--model", required=True, type=Path)
-        parser.add_argument("--recipe", required=True, type=Path)
+        parser.add_argument(
+            "--recipe", type=Path, help="prepare_fragment recipe (rigid opening, no pH)"
+        )
+        parser.add_argument(
+            "--graft",
+            action="append",
+            metavar="SPEC",
+            help="Graft an existing model with the build-time engine; same SPEC as `build --graft`",
+        )
+        parser.add_argument("--open-epoxides", metavar="N|FRACTION", help="Hydrolyse to trans-diols")
+        parser.add_argument("--cooperativity", type=float, metavar="C")
+        parser.add_argument("--ph", type=float, help="pH for --graft (default: the model's, else 7)")
+        parser.add_argument("--junction", choices=("neutral", "protonated"))
         parser.add_argument("--output", required=True, type=Path)
         parser.add_argument("--pdb", type=Path)
         parser.add_argument(
@@ -752,6 +807,7 @@ def _parse_groups_spec(spec: str) -> dict:
         "phenol",
         "ether",
         "lactone",
+        "lactol",
     }
     items = [item.strip() for item in spec.split(",") if item.strip()]
     if not items:
@@ -819,6 +875,178 @@ def _check_build_cli_conflicts(args: argparse.Namespace) -> None:
             raise ValueError("--min-huckel-gap cannot be combined with --no-clar")
         if not math.isfinite(args.min_huckel_gap) or args.min_huckel_gap < 0.0:
             raise ValueError("--min-huckel-gap must be >= 0")
+
+
+def _parse_loading(text: str) -> dict | None:
+    """'3' is a count; '0.2', '20%' and '1.0' are fractions of intact basal epoxides."""
+    text = text.strip()
+    try:
+        if text.endswith("%"):
+            return {"fraction": float(text[:-1]) / 100.0}
+        if text.isdigit():
+            return {"count": int(text)}
+        if "." in text:
+            return {"fraction": float(text)}
+    except ValueError:
+        pass
+    return None
+
+
+def _parse_open_epoxides(spec: str) -> dict:
+    loading = _parse_loading(spec)
+    if loading is None:
+        raise ValueError(f"--open-epoxides expects a count (3) or a fraction (0.2, 20%), got {spec!r}")
+    return {"reaction": "hydrolysis", **loading}
+
+
+_NAMED_SOURCES = {"aa": "amino_acid", "lib": "reagent", "pep": "peptide"}
+
+
+def _parse_named_component(text: str, prefix: str | None, usage: str):
+    head, sep, rest = text.partition(":")
+    if sep and head.lower() in _NAMED_SOURCES:
+        prefix, text = head.lower(), rest
+    ratio = None
+    if "=" in text:
+        text, value = text.rsplit("=", 1)
+        try:
+            ratio = float(value)
+        except ValueError:
+            raise ValueError(usage) from None
+    site = None
+    if "@" in text:
+        text, site = text.rsplit("@", 1)
+    if prefix is None or not text or ":" in text:
+        raise ValueError(usage)
+    component = {_NAMED_SOURCES[prefix]: text if prefix == "pep" else text.upper()}
+    if site is not None:
+        if prefix == "aa" and site in ("alpha", "side", "side_chain"):
+            if site != "alpha":
+                component["attach"] = "side_chain"
+        elif prefix == "pep":
+            component["attach"] = site
+        else:
+            raise ValueError(usage)
+    if ratio is not None:
+        component["ratio"] = ratio
+    return prefix, component
+
+
+def _parse_graft_spec(spec: str) -> dict:
+    """Named sources (aa:, lib:, pep:, mixable with +) or a structure / recipe file."""
+    usage = (
+        "--graft expects aa:NAME[@side], lib:NAME or pep:SEQUENCE[@RESIDUE] (join several "
+        "with + and optional =RATIO) or FILE[@ATOM], each optionally followed by "
+        f":N|FRACTION; got {spec!r}"
+    )
+    head = spec.partition(":")[0].lower()
+    named = head in _NAMED_SOURCES
+    text = spec
+    loading = {}
+    if (named or not Path(text).exists()) and ":" in text:
+        front, tail = text.rsplit(":", 1)
+        parsed = _parse_loading(tail)
+        if parsed is not None:
+            text, loading = front, parsed
+        elif not named:
+            raise ValueError(usage)
+    step = {"reaction": "graft", **loading}
+    if named:
+        components, prefix = [], None
+        for part in text.split("+"):
+            prefix, component = _parse_named_component(part, prefix, usage)
+            components.append(component)
+        if len(components) > 1:
+            return {**step, "mix": components}
+        if "ratio" in components[0]:
+            raise ValueError("A ratio needs a mixture, e.g. aa:MET=2+LYS=1:6")
+        return {**step, **components[0]}
+    site = None
+    if not Path(text).exists() and "@" in text:
+        text, site = text.rsplit("@", 1)
+    if not text:
+        raise ValueError(usage)
+    if Path(text).suffix.lower() == ".json":
+        if site is not None:
+            raise ValueError("A recipe file already names its attachment atom")
+        step["recipe"] = text
+        return step
+    step["structure"] = text
+    if site is not None:
+        if not site.isdigit():
+            raise ValueError(usage)
+        step["attachment_atom"] = int(site)
+    return step
+
+
+def _inline_graft_files(step: dict, base: Path) -> dict:
+    """Inline file sources, so that a saved recipe is self-contained.
+
+    Library sources (amino acids, peptides, reagents) stay named: their
+    protonation is decided at build time from the pH in force then.
+    """
+    parts = step["mix"] if isinstance(step.get("mix"), list) else [step]
+    if not any(isinstance(p, dict) and ("structure" in p or "recipe" in p) for p in parts):
+        return step
+    # Imported only for files: it needs NumPy and RDKit, config tools do not.
+    from .fragments import resolve_graft_step
+
+    if parts[0] is step:
+        return resolve_graft_step(step, base)
+    inlined = []
+    for part in parts:
+        if isinstance(part, dict) and "structure" in part:
+            body = {k: v for k, v in part.items() if k != "ratio"}
+            entry = resolve_graft_step(body, base)
+            entry.pop("reaction", None)
+            if "ratio" in part:
+                entry["ratio"] = part["ratio"]
+            part = entry
+        inlined.append(part)
+    return {**step, "mix": inlined}
+
+
+def _resolve_functionalize_steps(args: argparse.Namespace, recipe: dict) -> list | None:
+    """Merge CLI reaction flags with the config and inline every graft source."""
+    cli_steps = [_parse_graft_spec(spec) for spec in args.graft or []]
+    if args.open_epoxides is not None:
+        cli_steps.append(_parse_open_epoxides(args.open_epoxides))
+    steps = recipe.get("functionalize")
+    if cli_steps and steps:
+        raise ValueError(
+            "The config already sets functionalize; drop --graft/--open-epoxides or edit the config"
+        )
+    base = Path(".")
+    if cli_steps:
+        steps = cli_steps
+    elif args.recipe:
+        base = Path(args.recipe).parent
+    if getattr(args, "junction", None) and not steps:
+        raise ValueError("--junction needs --graft or a functionalize config")
+    if args.cooperativity is not None and not steps:
+        raise ValueError("--cooperativity needs --graft, --open-epoxides or a functionalize config")
+    if not isinstance(steps, list):
+        return steps
+    junction = getattr(args, "junction", None)
+    if junction and not any(isinstance(s, dict) and s.get("reaction", "graft") == "graft" for s in steps):
+        raise ValueError("--junction needs a graft step")
+    resolved = []
+    for step in steps:
+        if isinstance(step, dict):
+            if step.get("reaction", "graft") == "graft":
+                step = _inline_graft_files(step, base)
+                if junction:
+                    drop = ("protonate_junction", "junction", "junction_pka")
+                    step = {k: v for k, v in step.items() if k not in drop}
+                    step["junction"] = junction
+            elif any(
+                key in step for key in ("recipe", "structure", "amino_acid", "reagent", "peptide", "mix")
+            ):
+                raise ValueError("Only graft steps take a nucleophile source")
+            if args.cooperativity is not None:
+                step = {**step, "cooperativity": args.cooperativity}
+        resolved.append(step)
+    return resolved
 
 
 def _resolve_build_recipe(args: argparse.Namespace) -> tuple[dict, dict | None]:
@@ -972,16 +1200,21 @@ def _resolve_build_recipe(args: argparse.Namespace) -> tuple[dict, dict | None]:
         if args.preset not in LAYERONE_PRESET_NAMES:
             recipe["clar"] = {"enabled": True}
 
-    has_comp_cli = any(
-        val is not None
-        for val in (
-            args.c_over_o,
-            args.o_over_c,
-            args.ph,
-            args.composition_mode,
-            args.group_priority,
-        )
+    other_comp = (args.c_over_o, args.o_over_c, args.composition_mode, args.group_priority)
+    grafting = bool(args.graft) or any(
+        isinstance(step, dict) and step.get("reaction", "graft") == "graft"
+        for step in (recipe.get("functionalize") or [])
     )
+    # With grafts and no composition anywhere, --ph only sets graft protonation.
+    graft_ph = (
+        args.ph is not None
+        and grafting
+        and all(value is None for value in other_comp)
+        and all(recipe.get(key) is None for key in ("composition", "c_over_o", "o_over_c"))
+    )
+    if graft_ph:
+        recipe["ph"] = args.ph
+    has_comp_cli = not graft_ph and any(value is not None for value in (*other_comp, args.ph))
     if args.groups is not None:
         if has_comp_cli:
             raise ValueError(
@@ -1035,6 +1268,7 @@ def _resolve_build_recipe(args: argparse.Namespace) -> tuple[dict, dict | None]:
                 raise ValueError(
                     "Cannot specify --ph when recipe composition already sets deprotonation_fraction"
                 )
+            recipe.pop("ph", None)
             comp_cfg["ph"] = args.ph
             comp_ovr["ph"] = args.ph
         if args.composition_mode is not None:
@@ -1060,6 +1294,15 @@ def _resolve_build_recipe(args: argparse.Namespace) -> tuple[dict, dict | None]:
         recipe["composition"] = comp_cfg
         if comp_ovr:
             cli_overrides["composition"] = comp_ovr
+
+    if graft_ph:
+        cli_overrides["ph"] = args.ph
+
+    steps = _resolve_functionalize_steps(args, recipe)
+    if steps is not None:
+        recipe["functionalize"] = steps
+        if args.graft or args.open_epoxides is not None or args.cooperativity is not None or args.junction:
+            cli_overrides["functionalize"] = steps
 
     if provenance is not None and cli_overrides:
         provenance["cli_overrides"] = cli_overrides
@@ -1115,6 +1358,83 @@ def _edge_motifs_summary(model: dict) -> dict:
     }
 
 
+def _composition_warning(model: dict) -> str | None:
+    report = model.get("metadata", {}).get("composition") or {}
+    wanted, got = report.get("requested_O_over_C"), report.get("actual_O_over_C")
+    if not isinstance(wanted, (int, float)) or not isinstance(got, (int, float)):
+        return None
+    if abs(got - wanted) <= max(0.02, 0.05 * wanted):
+        return None
+    return (
+        f"Requested O/C {wanted:.3f}, built {got:.3f}: the sheet is too small or too crowded to "
+        "reach the target accurately; rebuild it larger or relax the group preferences."
+    )
+
+
+def _protonation_lines(entry: dict) -> list[str]:
+    lines = []
+    for record in entry.get("protonation", []):
+        parts = []
+        junction = record.get("junction")
+        if junction:
+            if "set_by" in junction:
+                how = f"set by {junction['set_by']}"
+            elif "pka" in junction:
+                how = f"pKa {junction['pka']:.2f}, {junction['basis']}"
+            else:
+                how = junction["basis"]
+            parts.append(
+                f"junction N+ {record['junction_protonated']}/{record['placed']} ({how})"
+            )
+        for site in record["sites"]:
+            how = f"pKa {site['pka']:.2f}" if "pka" in site else f"({site['source']})"
+            parts.append(f"{site['group']} {how} {site['protonated_fraction']:.0%} protonated")
+        if record.get("note"):
+            parts.append(record["note"])
+        lines.append(
+            f"Protonation    : pH {record['ph']:g} | {record['label']} x {record['placed']}: "
+            + "; ".join(parts or ["no ionizable site"])
+        )
+    return lines
+
+
+def _functionalization_lines(model: dict) -> list[str]:
+    from .model import describe_new_junctions
+
+    lines = []
+    for entry in model.get("metadata", {}).get("functionalization_history", []):
+        hydrolysis = entry["reaction"] == "anti_epoxide_hydrolysis"
+        label = "Hydrolysis" if hydrolysis else "Grafting"
+        what = entry.get("fragment_label") or "fragment"
+        product = (
+            f"{2 * entry['placed_count']} standard OH groups (trans-diols)"
+            if hydrolysis
+            else f"{entry['placed_count']} x {what}"
+            + (
+                f", junction N+ on {entry.get('junction_protonated', 0)} of {entry['placed_count']}"
+                if entry.get("protonate_junction")
+                else ""
+            )
+        )
+        lines.append(
+            f"{label:<14s} : {entry['placed_count']} of {entry['available_epoxides']} intact basal "
+            f"epoxides opened -> {product}   |   seed {entry['seed']}"
+            + (f"   |   cooperativity {entry['cooperativity']:g}" if entry.get("cooperativity") else "")
+        )
+        if not hydrolysis:
+            lines.extend(_protonation_lines(entry))
+    junctions = describe_new_junctions(model)
+    if junctions:
+        lines.append(
+            f"Parameters     : {len(junctions)} new junction(s) need dedicated types/charges/frcmod "
+            "before Amber/GROMACS export:"
+        )
+        lines.extend(f"                 {line}" for line in junctions[:10])
+        if len(junctions) > 10:
+            lines.append(f"                 ... {len(junctions) - 10} more (metadata events)")
+    return lines
+
+
 def _build_display_context(model: dict, recipe: dict, written_files: dict[str, str]) -> dict:
     from .model import check_geometry_integrity, compute_chemistry_summary
     from .recommend import recommended_settings
@@ -1149,6 +1469,8 @@ def _build_display_context(model: dict, recipe: dict, written_files: dict[str, s
         "geometry": check_geometry_integrity(model),
         "written_files": dict(written_files),
         "effective_recipe": recipe,
+        "functionalization": _functionalization_lines(model),
+        "composition_warning": _composition_warning(model),
     }
 
 
@@ -1341,6 +1663,14 @@ def format_build_report(ctx: dict) -> str:
         ]
     )
 
+    if ctx.get("composition_warning"):
+        lines.extend(["Composition Warning", f"  {ctx['composition_warning']}", ""])
+
+    if ctx.get("functionalization"):
+        lines.append("Epoxide Reactions")
+        lines.extend(f"  {line}" for line in ctx["functionalization"])
+        lines.append("")
+
     if ctx.get("recommended"):
         lines.append("Recommended Settings (advice only)")
         lines.extend(f"  {line}" for line in ctx["recommended"])
@@ -1415,6 +1745,17 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
         return
     if not error and stage == "check" and "chemistry" in result:
         print(format_check_report(result))
+        return
+    if not error and stage == "build" and result.get("status") == "AVAILABLE_REAGENTS":
+        print("Amino acids (--graft aa:NAME; D- prefix; @side for LYS CYS SER THR TYR):")
+        print("  " + " ".join(result["amino_acids"]))
+        print("Peptides: --graft pep:MKA or pep:Met-Lys-Ala[@K2] (lower case = D residue)")
+        print("Reagents (--graft lib:NAME):")
+        for name, text in result["reagents"].items():
+            print(f"  {name:<16s} {text}")
+        print("Literature sources read for these grafts (other entries: none checked yet):")
+        for name, sources in result.get("references", {}).items():
+            print(f"  {name:<18s} {'; '.join(sources)}")
         return
     if not error and stage == "build" and result.get("status") == "AVAILABLE_PRESETS":
         print("Available presets and illustrative templates:")
@@ -1632,7 +1973,10 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             raise FileExistsError(args.output)
         if args.inspect:
             result = inspect_fragment(
-                args.input, smiles=args.smiles, allow_undefined_stereo=args.allow_undefined_stereo
+                args.input,
+                smiles=args.smiles,
+                allow_undefined_stereo=args.allow_undefined_stereo,
+                charge=args.charge,
             )
         else:
             if args.attachment_atom is None or args.output is None:
@@ -1649,6 +1993,8 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                 generate_3d=args.generate_3d,
                 allow_undefined_stereo=args.allow_undefined_stereo,
                 optimize=not args.no_optimize,
+                charge=args.charge,
+                conformers=args.conformers,
             )
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -1717,10 +2063,29 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                 model.setdefault("metadata", {})["preset"] = _update_preset_provenance(
                     provenance, recipe, model
                 )
+        elif stage == "functionalize" and (args.graft or args.open_epoxides is not None):
+            from .build import _apply_functionalization
+            from .composition import DEFAULT_PH
+
+            if args.recipe or args.id is not None or args.count is not None:
+                raise ValueError("--graft/--open-epoxides replace --recipe, --id and --count")
+            model = _read(args.model)
+            metadata = model.get("metadata", {})
+            steps = _resolve_functionalize_steps(args, {})
+            stated = metadata.get("composition", {}).get("protonation", {}).get("ph")
+            ph = args.ph if args.ph is not None else DEFAULT_PH if stated is None else stated
+            seed = args.seed if args.seed is not None else metadata.get("seed", 0)
+            model = _apply_functionalization(model, steps, seed, ph)
         elif stage == "functionalize":
             from .functionalize import open_epoxides
 
+            if args.recipe is None:
+                raise ValueError("functionalize needs --recipe, --graft or --open-epoxides")
+            if args.ph is not None or args.cooperativity is not None or args.junction is not None:
+                raise ValueError("--ph, --cooperativity and --junction need --graft or --open-epoxides")
             recipe = _read(args.recipe)
+            if args.id is not None or args.count is not None:
+                recipe.pop("fraction", None)
             if args.id is not None:
                 recipe["id"] = args.id
                 # Explicit CLI sites define loading if --count is omitted,
@@ -2024,6 +2389,10 @@ def main(stage: str | None = None, argv: list[str] | None = None) -> int:
         first = top.parse_args(argv[:1])
         stage = first.stage
         argv = argv[1:]
+    if stage == "run":
+        from .pipeline import main as run_pipeline_main
+
+        return run_pipeline_main(argv, STAGES)
     parser = parser_for(stage)
     args = parser.parse_args(argv)
 
@@ -2033,9 +2402,9 @@ def main(stage: str | None = None, argv: list[str] | None = None) -> int:
             getattr(args, attr, None) is not None
             for attr in ("output", "pdb", "xyz", "extxyz", "mol2", "sdf", "cif", "log")
         )
-        if args.list_presets:
+        if args.list_presets or args.list_reagents:
             if args.write_config is not None:
-                parser.error("--list-presets cannot be combined with --write-config")
+                parser.error("--list-presets/--list-reagents cannot be combined with --write-config")
         elif args.init_config is not None:
             if args.write_config is not None or has_export_outputs:
                 parser.error("--init-config cannot be combined with build output or --write-config")
@@ -2078,7 +2447,17 @@ def main(stage: str | None = None, argv: list[str] | None = None) -> int:
         command = [worker_py, "-m", "go_builder", stage, *_worker_argv(argv)]
     try:
         if stage == "build":
-            if args.list_presets:
+            if args.list_reagents:
+                from .aminoacids import amino_acid_names
+                from .reagents import GRAFT_REFERENCES, reagent_names
+
+                result = {
+                    "status": "AVAILABLE_REAGENTS",
+                    "amino_acids": amino_acid_names(),
+                    "reagents": reagent_names(),
+                    "references": {k: list(v) for k, v in GRAFT_REFERENCES.items()},
+                }
+            elif args.list_presets:
                 from .presets import list_presets
 
                 result = {"status": "AVAILABLE_PRESETS", "presets": list_presets()}

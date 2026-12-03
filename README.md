@@ -39,7 +39,7 @@
 - **Formal closed-shell Clar filter & edge-acid spacing:** By default, CLI builds (`01_build_GO.py` / `go.py build`) enforce bipartite $sp^2$ sublattice parity (`(N_A - N_B + OH + carbonyl)` even) and a perfect Kekulé matching across all four placement modes, so that every conjugated domain has a formal closed-shell Kekulé structure (this does not guarantee a stable restricted quantum-chemical wavefunction) (use `--no-clar` or `clar = false` only for intentional radical benchmarks). Edge carboxyls (`COOH`/`COO`) also prefer graph spacing $\ge 3$ C–C bonds along perimeters to avoid ortho/bay intra-edge cyclization unless site capacity requires fallback.
 - **Built-in structural verification:** Every model retains its authoritative bond graph and passes automated pre-export checks for steric clashes, bond lengths, coordination/valences and net formal charge in linear $O(N)$ runtime up to tens of thousands of atoms.
 - **Amber parameterization:** Assigns `gaff2_v3` bonded/Lennard-Jones parameters and `L0_v2` partial charges using dedicated graphene-oxide atom types designed not to collide with standard biomolecular, solvent or ion libraries (`ff19SB`, `GAFF2`, water, ions), or accepts custom per-atom charges (`--charge-model custom`).
-- **Multi-engine & multi-format workflows:** Exports native inputs for **Amber**, **OpenMM** and **GROMACS**, alongside `JSON`, `PDB` (with `CONECT`), `MOL2`, `SDF`, `XYZ`, `EXTXYZ` and `CIF`, plus covalent epoxide functionalization and docking receptor/box preparation.
+- **Multi-engine & multi-format workflows:** Exports native inputs for **Amber**, **OpenMM** and **GROMACS**, alongside `JSON`, `PDB` (with `CONECT`), `MOL2`, `SDF`, `XYZ`, `EXTXYZ` and `CIF`, plus covalent epoxide functionalization (hydrolysis to trans-diols, or grafting of N/O/S donor fragments whose new junctions still need dedicated parameters) and docking receptor/box preparation.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/placement_modes_dark.svg">
@@ -87,7 +87,7 @@ uv run python check_model.py --model work/go.json --strict
 
 ### Parameterize and export for MD
 
-Assign force-field parameters with [03_prepare_amber.py](03_prepare_amber.py) and convert to GROMACS ([07_export_gromacs.py](07_export_gromacs.py)) or OpenMM ([08_export_openmm.py](08_export_openmm.py)), with optional covalent epoxide ring opening via [02_open_epoxides.py](02_open_epoxides.py):
+Assign force-field parameters with [03_prepare_amber.py](03_prepare_amber.py) and convert to GROMACS ([07_export_gromacs.py](07_export_gromacs.py)) or OpenMM ([08_export_openmm.py](08_export_openmm.py)), with optional covalent epoxide ring opening via [02_open_epoxides.py](02_open_epoxides.py), or directly at build time with `--open-epoxides` (hydrolysis) and `--graft` (amino acids, peptides, mixtures, PEG and other linkers of chosen length, beta-cyclodextrin amines or your own structure file; see [Covalent Functionalization](docs/REFERENCE.md); grafted junctions still need dedicated parameters):
 
 ```bash
 # Build from recipe, assign gaff2_v3 parameters + L0_v2 charges, and assemble with tleap

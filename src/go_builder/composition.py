@@ -17,6 +17,27 @@ import numpy as np
 from .build import GROUPS, _bipartite_matching, _max_matching, build_sheet
 from .model import adjacency
 
+# pH of the built system when neither a pH nor a deprotonation fraction is given.
+DEFAULT_PH = 7.0
+
+
+def uses_default_ph(preferences, priority, enabled_groups, mode) -> bool:
+    """True when carboxyls are requested without saying which protonation state.
+
+    Naming COOH or COO keeps that choice as written; the generic 'carboxyl' and
+    the unrestricted random mode follow DEFAULT_PH.
+    """
+    names: list = []
+    for value in (preferences, priority, enabled_groups):
+        if isinstance(value, (dict, list, tuple)):
+            names += [n for n in value if isinstance(n, str)]
+    if {"COOH", "COO"} & set(names):
+        return False
+    if "carboxyl" in names:
+        return True
+    return mode == "random" and preferences is None and priority is None and enabled_groups is None
+
+
 DEFAULT_WEIGHTS = {
     "OH": 1.0,
     "epoxide": 1.0,
@@ -91,6 +112,11 @@ def resolve_composition(
         raise ValueError("Specify either preferences or priority, not both")
     if ph is not None and deprotonation_fraction is not None:
         raise ValueError("Specify either ph or deprotonation_fraction, not both")
+
+    if ph is None and deprotonation_fraction is None and uses_default_ph(
+        preferences, priority, enabled_groups, mode
+    ):
+        ph = DEFAULT_PH
 
     effective_seed = recipe.get("seed", 0) if seed is None else seed
     if type(effective_seed) is not int or effective_seed < 0:
@@ -191,8 +217,6 @@ def resolve_composition(
                 carboxyl_pref = w
             else:
                 weights[group] = w
-        if "carboxyl" in priority and target_deprot is None:
-            raise ValueError("priority 'carboxyl' requires ph or deprotonation_fraction")
     elif preferences is not None:
         weights = dict(DEFAULT_WEIGHTS)
         for group, value in preferences.items():
@@ -201,8 +225,6 @@ def resolve_composition(
                 carboxyl_pref = val
             else:
                 weights[group] = val
-        if "carboxyl" in preferences and target_deprot is None:
-            raise ValueError("preference.carboxyl requires ph or deprotonation_fraction")
     elif enabled_set is not None:
         weights = dict.fromkeys(GROUPS, 0.0)
         for group in enabled_set:
@@ -210,8 +232,6 @@ def resolve_composition(
                 carboxyl_pref = 1.0
             else:
                 weights[group] = 1.0
-        if "carboxyl" in enabled_set and target_deprot is None:
-            raise ValueError("enabled_groups 'carboxyl' requires ph or deprotonation_fraction")
     elif mode == "random":
         weights = dict.fromkeys(GROUPS, 0.0)
         for group in ("OH", "epoxide", "COOH", "COO"):
@@ -226,8 +246,6 @@ def resolve_composition(
         weights = dict(DEFAULT_WEIGHTS)
 
     if enabled_set is not None:
-        if "carboxyl" in enabled_set and target_deprot is None:
-            raise ValueError("enabled_groups 'carboxyl' requires ph or deprotonation_fraction")
         allowed_by_enabled = set(enabled_set)
         if "carboxyl" in enabled_set:
             allowed_by_enabled.update(("COOH", "COO"))
@@ -244,6 +262,11 @@ def resolve_composition(
                 weights[group] = 1.0
         if not has_carboxyl_enabled:
             carboxyl_pref = 0.0
+
+    if target_deprot is None and carboxyl_pref > 0:
+        raise ValueError(
+            "'carboxyl' mixed with explicit COOH/COO requires ph or deprotonation_fraction"
+        )
 
     if target_deprot is not None:
         carboxyl_total = weights["COOH"] + weights["COO"] + carboxyl_pref

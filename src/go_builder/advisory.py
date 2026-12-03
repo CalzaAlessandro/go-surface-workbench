@@ -370,7 +370,8 @@ def format_implicit_solvent_advisory(
     if grafted or n_opened > 0:
         lines.append(
             "Grafting/Params: epoxide-opened grafts set requires_parameterization=True; "
-            "re-assign charges/GAFF2 (e.g., gaff2_v3/v3.1) and verify matching PBRadii across receptor+ligand."
+            "gaff2_v3/v3.1 do not cover the new junction, which needs dedicated types/charges/frcmod; "
+            "verify matching PBRadii across receptor+ligand."
         )
     else:
         lines.append(

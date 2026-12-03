@@ -235,12 +235,12 @@ o_over_c = 0.35                   # Atomic O/C ratio (scalar or [low, high]); mu
 # c_over_o = 2.86                 # Alternative atomic C/O ratio (scalar or [low, high])
 priority = ["OH", "epoxide", "COOH", "COO"]  # Ordered preference list; or use preferences = { OH = 2, epoxide = 1 }
 mode = "balanced"                 # "balanced" (default) | "random"
-ph = 7.4                          # Partition carboxylates via Henderson-Hasselbalch (or use deprotonation_fraction = 0.9)
+ph = 7.0                          # Partition carboxylates via Henderson-Hasselbalch (or use deprotonation_fraction = 0.9)
 pka = 4.5                         # Effective carboxyl pKa (default: 4.5)
 # enabled_groups = ["OH", "epoxide", "carbonyl", "COOH", "COO"]
 
 # --- Alternative: Explicit [groups] specification (uncomment and remove [composition]) ---
-# Allowed groups: OH, epoxide, carbonyl, COOH, COO, epoxide_eph, epoxide_ept
+# Allowed groups: OH, epoxide, carbonyl, COOH, COO, epoxide_eph, epoxide_ept; opt-in phenol, ether, lactone, lactol
 # Each entry may be an integer count, or an object with count / percent / fraction / id:
 # [groups]
 # OH = 10
@@ -268,6 +268,26 @@ mode = "random"                   # "random" (default) | "island" | "irregular_i
 enabled = true
 # min_huckel_gap = 0.0            # Minimum HOMO-LUMO pi gap in |beta| units (default: 0.0)
 # max_attempts = 128
+
+# --- Epoxide Reactions after Decoration (optional; ordered steps) ---
+# Each step takes exactly one of count, fraction (of intact basal epoxides) or id (group IDs).
+# [[functionalize]]
+# reaction = "graft"              # New junctions need dedicated parameters before Amber/GROMACS
+# recipe = "graft_recipe.json"    # Written by prepare_fragment.py; path relative to this file
+# count = 2
+# [[functionalize]]
+# reaction = "hydrolysis"         # trans-1,2-diols, typed like builder-placed hydroxyls
+# fraction = 0.2
+# Instead of recipe, a graft step can name one source:
+#   amino_acid = "LYS"            # attach = "side_chain"; D-LYS for the D form
+#   peptide = "Met-Lys-Ala"       # or "MkA" (lower case = D); attach = "K2"; c_term = "amide"
+#   reagent = "PEG12-NH2"         # see 01_build_GO.py --list-reagents
+#   structure = "ligand.pdb"      # attachment_atom = 7; charge = 0; conformers = 4
+#   mix = [{ amino_acid = "MET", ratio = 1 }, { amino_acid = "LYS", ratio = 2 }]
+# protonate_junction = true       # the grafted N is neutral unless forced here
+# junction_pka = 9.0              # or give it your own pKa, and it follows the build pH
+# The build pH is composition.ph, or a top-level "ph = ..." without composition; default 7.
+# cooperativity = 0.0             # >0 patches, <0 spread; a sensitivity knob, not measured
 """
 
 
@@ -328,7 +348,7 @@ def render_annotated_json_template() -> str:
             "o_over_c": 0.35,
             "priority": ["OH", "epoxide", "COOH", "COO"],
             "mode": "balanced",
-            "ph": 7.4,
+            "ph": 7.0,
             "pka": 4.5,
         },
         "placement": {

@@ -1,0 +1,21 @@
+# Build a sheet, graft it as a separate step, prepare Amber inputs.
+#   uv run python go.py run examples/pipeline_lysine.toml
+#   uv run python go.py run examples/pipeline_lysine.toml --from graft
+directory = "../results/pipeline_lysine"
+
+[[stage]]
+name = "sheet"
+command = "build"
+args = ["--size", "5", "5", "--oc", "0.2", "--seed", "4", "--out", "{out}/sheet.json"]
+
+[[stage]]
+name = "graft"
+command = "functionalize"
+args = ["--model", "{sheet}/sheet.json", "--graft", "aa:LYS:3", "--ph", "7", "--output", "{out}/go_lys.json"]
+
+# New junctions have no force-field parameters yet, so Amber preparation stops here by design.
+# For an ungrafted sheet, use "{sheet}/sheet.json" as the model instead.
+[[stage]]
+name = "amber"
+command = "amber"
+args = ["--model", "{sheet}/sheet.json", "--output-dir", "{out}/amber"]

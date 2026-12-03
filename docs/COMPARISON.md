@@ -37,7 +37,7 @@ records per-file source URLs, commit IDs, hashes and detected entry points.
 | Dangling-carbon cleanup | Hole cleanup | Trimming / removal scripts | No equivalent defect cleanup audited | Manual editing | Tip pruning + clash-screened H capping |
 | Basal OH / epoxide | Yes | Yes | Yes | Yes | Yes (`HYD`, `EPX`) with `sp3` puckering & 12-azimuth screening |
 | COOH / COO− & pH | Separate `GOPY_COO` variant | COOH yes; `COO−` not in audited charge table | Edge substitution | ND | Explicit `CBX`/`CBD` with formal charge, symmetric `COO−` (`1.26 Å`), Henderson–Hasselbalch `pH` / `deprotonation_fraction` |
-| Other O chemistry | Main routine: OH/epoxide/COOH | Aged profiles include additional environments | Edge alcohol/carboxyl; basal OH/epoxide | OH/O documented | Edge epoxides (`EPH`, `EPT`) & carbonyls (`CAB`); lactones/phenols/quinones deferred |
+| Other O chemistry | Main routine: OH/epoxide/COOH | Aged profiles include additional environments | Edge alcohol/carboxyl; basal OH/epoxide | OH/O documented | Edge epoxides (`EPH`, `EPT`) & carbonyls (`CAB`), on perimeter and pore rims; opt-in phenols, ethers, lactones and lactols (lactols geometry only); no dedicated quinone motif |
 | Reduced GO | Group removal routines | Oxygen / profile selection | Target oxidation ratio | Oxide removal | Direct low `O/C` (high `C/O`) recipes & `template-rgo`; no reduction trajectory |
 | Pre-export geometric integrity gate | ND | Manual check workflow | ND | ND | Automatic $O(N)$ gate (`1-2`/`1-3`/`1-4+` clashes, motif-aware bond lengths, skew-cell minimum image, valence & charge check) |
 

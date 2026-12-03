@@ -23,7 +23,7 @@ _TEMPLATE_RECIPES: dict[str, dict] = {
         "composition": {
             "o_over_c": 0.35,
             "priority": ["OH", "epoxide", "COOH", "COO"],
-            "ph": 7.4,
+            "ph": 7.0,
         },
         "placement": "random",
     },
@@ -39,7 +39,7 @@ _TEMPLATE_RECIPES: dict[str, dict] = {
         "composition": {
             "o_over_c": 0.35,
             "priority": ["OH", "epoxide", "COOH", "COO"],
-            "ph": 7.4,
+            "ph": 7.0,
         },
         "placement": {"mode": "island", "n_islands": 2},
     },
@@ -54,16 +54,16 @@ _TEMPLATE_RECIPES: dict[str, dict] = {
         "composition": {
             "o_over_c": 0.12,
             "priority": ["OH", "epoxide", "COOH", "COO"],
-            "ph": 7.4,
+            "ph": 7.0,
         },
         "placement": "random",
     },
 }
 
 _TEMPLATE_DESCRIPTIONS: dict[str, str] = {
-    "template-go-ph7": "Illustrative 4x4 nm oxidized GO sheet at pH 7.4 (O/C=0.35, random placement).",
-    "template-go-island": "Illustrative 5x5 nm porous GO sheet with 8% mixed vacancies and 2 oxygen islands (O/C=0.35, pH 7.4).",
-    "template-rgo": "Illustrative 4x4 nm reduced GO sheet at pH 7.4 (O/C=0.12, random placement).",
+    "template-go-ph7": "Illustrative 4x4 nm oxidized GO sheet at pH 7.0 (O/C=0.35, random placement).",
+    "template-go-island": "Illustrative 5x5 nm porous GO sheet with 8% mixed vacancies and 2 oxygen islands (O/C=0.35, pH 7.0).",
+    "template-rgo": "Illustrative 4x4 nm reduced GO sheet at pH 7.0 (O/C=0.12, random placement).",
 }
 
 

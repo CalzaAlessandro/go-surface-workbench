@@ -29,6 +29,7 @@ import numpy as np
 
 from .ff import FRAGMENTS as CURRENT_FRAGMENTS
 from .ff import _assign_dedicated, load_fragment_library
+from .model import junction_error_message, reject_unparameterized_groups
 
 
 def _resolve_reference_dir(subpath: str) -> Path:
@@ -312,9 +313,8 @@ def _check_v3_preconditions(model: dict[str, Any]) -> None:
     if metadata.get("requires_parameterization") or any(
         a.get("metadata", {}).get("junction") for a in model.get("atoms", [])
     ):
-        raise ValueError(
-            "New covalent junction requires dedicated charge/parameterization template and frcmod"
-        )
+        raise ValueError(junction_error_message(model))
+    reject_unparameterized_groups(model)
     atoms = model.get("atoms", [])
     if not atoms:
         raise ValueError("Model contains no atoms")

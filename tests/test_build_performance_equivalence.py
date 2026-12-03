@@ -177,5 +177,11 @@ def test_placement_failure_report_remains_identical():
         "requested": {"OH": 1000, "epoxide": 0, "carbonyl": 0, "COOH": 0, "COO": 0},
         "capacity": {"eligible_edge_carbons": 32, "eligible_basal_carbons": 98},
         "attempts": 0,
-        "suggestions": ["Enlarge the sheet", "Reduce requested group counts", "Change the seed"],
+        "suggestions": [
+            "SHEET TOO SMALL OR TOO CROWDED for this request: rebuild it larger, about "
+            "--nx 22 --ny 22 (estimate), or ask for fewer groups.",
+            "Enlarge the sheet",
+            "Reduce requested group counts",
+            "Change the seed",
+        ],
     }

@@ -150,7 +150,7 @@ def validate_model(model: dict) -> dict:
             if element == "H" and orders_known and valence != 1:
                 raise ValueError("Hydrogen requires one single bond")
             target = {"H": 1, "C": 4, "N": 3, "O": 2, "S": 2}.get(element)
-            if atom.get("formal_charge", 0) == -1 and element == "O":
+            if atom.get("formal_charge", 0) == -1 and element in ("O", "S"):
                 target = 1
             if atom.get("formal_charge", 0) == 1 and element == "N":
                 target = 4
@@ -295,6 +295,8 @@ def _classify_co_bond(
         return "ester_C-O", _EDGE_CO_RANGES["ester_C-O"]
     if o_group == "COO" or o_res == "CBD" or c_group == "COO" or c_res == "CBD":
         return "COO-", _CO_MOTIF_RANGES["COO-"]
+    if o_group == "lactol" and order == 1.0:
+        return "hemiacetal_C-O", (1.34, 1.48)
     if o_group == "COOH" or o_res == "CBX" or c_group == "COOH" or c_res == "CBX":
         if any(atoms[nbr]["element"] == "H" for nbr in bonded_sets[io]) or ao.get("name") == "OK":
             return "COOH_C-OH", _CO_MOTIF_RANGES["COOH_C-OH"]
@@ -1001,7 +1003,7 @@ def compute_chemistry_summary(model: dict) -> dict:
                 sp2_scaffold_ids.add(aid)
 
         # Carbon chemical environment classification
-        if group in ("phenol", "ether", "lactone"):
+        if group in ("phenol", "ether", "lactone", "lactol"):
             oxygen_neighbors = sum(by_id[nbr]["element"] == "O" for nbr, _, _ in ns)
             if group == "lactone" and oxygen_neighbors == 2:
                 environment = "O-C=O_ester"
@@ -1159,6 +1161,46 @@ def compute_chemistry_summary(model: dict) -> dict:
             ),
         },
     }
+
+
+def reject_unparameterized_groups(model: dict) -> None:
+    """Groups that the builder can place but no packaged force field covers."""
+    present = {g.get("type") for g in model.get("metadata", {}).get("groups", [])}
+    present |= {a.get("metadata", {}).get("group") for a in model.get("atoms", [])}
+    labels = {"lactol": "Lactol (cyclic hemiacetal)"}
+    found = [label for group, label in labels.items() if group in present]
+    if found:
+        raise ValueError(
+            f"{' and '.join(found)} edge groups have no validated atom types, charges or bonded "
+            "terms in gaff2_v3/v3.1 yet (pending QM validation); supply dedicated parameter templates"
+        )
+
+
+def describe_new_junctions(model: dict) -> list[str]:
+    """One line per grafted junction that still needs dedicated parameters."""
+    atoms = {a["id"]: a for a in model.get("atoms", [])}
+    lines = []
+    for event in model.get("metadata", {}).get("events", []):
+        if event.get("operation") != "open_epoxide":
+            continue
+        donor = atoms.get(event["attachment_id"], {}).get("element", "?")
+        lines.append(
+            f"epoxide group {event['group_id']}: sheet C{event['attacked_carbon_id']}"
+            f"-{donor}{event['attachment_id']} (donor); retained C{event['retained_carbon_id']}"
+            f"-O{event['oxygen_id']}-H{event['transferred_hydrogen_id']}"
+            + (" (protonated N+)" if "junction_proton_id" in event else "")
+        )
+    return lines
+
+
+def junction_error_message(model: dict) -> str:
+    message = "New covalent junction requires dedicated charge/parameterization template and frcmod"
+    junctions = describe_new_junctions(model)
+    if junctions:
+        message += f". {len(junctions)} junction(s): " + "; ".join(junctions[:20])
+        if len(junctions) > 20:
+            message += f"; ... {len(junctions) - 20} more in metadata events (open_epoxide)"
+    return message
 
 
 def assert_export_ready(
