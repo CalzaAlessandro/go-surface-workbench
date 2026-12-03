@@ -14,9 +14,9 @@
     "schema_version": 1,
     "status": "atomic_resp_fit_completed",
     "model_id": "pyrene_pristine",
-    "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/fits/attempt_001",
-    "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/fits/attempt_001/charges.csv",
-    "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/fits/attempt_001/charges.json",
+    "attempt_dir": "cluster-run/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/fits/attempt_001",
+    "charges_csv": "cluster-run/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/fits/attempt_001/charges.csv",
+    "charges_json": "cluster-run/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/fits/attempt_001/charges.json",
     "charge_sum_e": 1.6653345369377348e-16,
     "formal_charge": 0,
     "stage2": {
@@ -110,12 +110,12 @@
     },
     "provenance": {
       "qm_method": "wB97XD/6-311++G(d,p)",
-      "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/orientations/model.json",
+      "model_source_path": "cluster-run/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/orientations/model.json",
       "model_sha256": "09a8f4fffb1f54baa35c9f857ed7e9ea7225857a13896199ac9b6eab9fd5ef46",
       "gaussian_logs": [
         {
           "qm_method": "wB97XD/6-311++G(d,p)",
-          "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/orientations/orientation_01/gaussian.log",
+          "source_path": "cluster-run/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/orientations/orientation_01/gaussian.log",
           "snapshot": "gaussian_logs/orientation_001.log",
           "sha256": "33d7fc10d3c33c7cfc67307f74fa40deb68f3ad0bc075f020b7e56499dd1d807",
           "esp_sha256": "f7b71741799edbf1e23489c8cfd25bd289f51dd273d4c6124affa8eb2ac18db0",
@@ -123,7 +123,7 @@
         },
         {
           "qm_method": "wB97XD/6-311++G(d,p)",
-          "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/orientations/orientation_02/gaussian.log",
+          "source_path": "cluster-run/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/orientations/orientation_02/gaussian.log",
           "snapshot": "gaussian_logs/orientation_002.log",
           "sha256": "1d7f0e7fdddb17154d11a3e55de299f422b239a0a1685f81b6dee9e7c0f6cb82",
           "esp_sha256": "9eb8b822e72f60b6e40b05e4daf6e1b47c9a42b5dbe636a1ce991528096b069f",
@@ -131,7 +131,7 @@
         },
         {
           "qm_method": "wB97XD/6-311++G(d,p)",
-          "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/orientations/orientation_03/gaussian.log",
+          "source_path": "cluster-run/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/orientations/orientation_03/gaussian.log",
           "snapshot": "gaussian_logs/orientation_003.log",
           "sha256": "94011a9a8fbad51179ec9053ab85c4a2e9849ce3b0f81ef410832ac928d6c3c2",
           "esp_sha256": "fa60ac6ac86ceb84e0b7a7247364427f97bb28bd1a418b54cbd7ddc5bac26934",
@@ -144,7 +144,7 @@
           "sha256": "84ef419a4adbcefb2c9131a7761527b841a1a789783f36c0fc0eb6f4064fb8f1"
         },
         "resp": {
-          "path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/external_resp_capacity_attempt_003/maxq_1024/resp",
+          "path": "cluster-run/calculations/external_resp_capacity_attempt_003/maxq_1024/resp",
           "sha256": "092cb112fdbf0f7476bd78e77b498f0abcdf5ffce561616aac3faa4a02634762"
         }
       },
@@ -174,7 +174,7 @@
       "stage2.in": "a3da14d04c73e4d23fdd07db1eb5ebc89585367d916f709d2021902d9f0dc9d7"
     }
   },
-  "comparison_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/charge_comparison.json",
+  "comparison_json": "cluster-run/calculations/dft_resp_control_attempt_001/outputs/pyrene_pristine/attempt_001/charge_comparison.json",
   "limitations": [
     "Finite-model atomic fit; transferable block fit not completed.",
     "Training ESP comparisons are not held-out adsorption or full force-field validation."

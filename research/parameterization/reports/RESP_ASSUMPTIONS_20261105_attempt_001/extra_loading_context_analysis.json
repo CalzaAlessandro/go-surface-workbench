@@ -13,11 +13,11 @@
     {
       "model_id": "C24_EPX3_loading_s20261308",
       "provenance": {
-        "model_path": "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/model.json",
-        "charges_path": "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/charges.json",
-        "fit_evidence_path": "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/FIT_COMPLETE.json",
+        "model_path": "project/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/model.json",
+        "charges_path": "project/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/charges.json",
+        "fit_evidence_path": "project/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/FIT_COMPLETE.json",
         "model_id": "C24_EPX3_loading_s20261308",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/model.json",
+        "origin": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/model.json",
         "model_metadata": {
           "scope": "conventional_rhf_mk_esp_on_accepted_dft_geometry",
           "parent_carbon_count": 24,
@@ -151,9 +151,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "C24_EPX3_loading_s20261308",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001",
+          "charges_csv": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/fits/attempt_001/charges.json",
           "charge_sum_e": 1.3877787807814457e-16,
           "formal_charge": 0,
           "stage2": {
@@ -249,12 +249,12 @@
           },
           "provenance": {
             "qm_method": "HF/6-31G*//wB97XD/6-311++G(d,p)",
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/model.json",
+            "model_source_path": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/model.json",
             "model_sha256": "271619e2549ed54f22ea084efa1980b63e14656271582b6166def5d2f943410e",
             "gaussian_logs": [
               {
                 "qm_method": "HF/6-31G*",
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "a1e0602b3beddfc1eb04c0c1460d82d52988e4a185a3fbbf48bc1b91e24421be",
                 "esp_sha256": "a75b4ec1a37f13f4fb65a7f472c4e229f9f5da03586121b291c9a07ba5ed2539",
@@ -262,7 +262,7 @@
               },
               {
                 "qm_method": "HF/6-31G*",
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "115c4116796bbda4783b5532a74a04cac884217d3e9fbc20d7403f80ff576542",
                 "esp_sha256": "c25f48249b044eb9b757e8adb42a27115f93bd489b8454cc8fa190d1347a324a",
@@ -270,7 +270,7 @@
               },
               {
                 "qm_method": "HF/6-31G*",
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_EPX3_loading_s20261308/HF_RESP_attempt_001/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "71996ebc2e4dd3d761341aa946771525c97610a0337c4617b1d183c8862ca87d",
                 "esp_sha256": "d8695235d0c02bbc84d2dd81525259494be672f94c5aeadd629537f1458ee8ea",
@@ -283,7 +283,7 @@
                 "sha256": "84ef419a4adbcefb2c9131a7761527b841a1a789783f36c0fc0eb6f4064fb8f1"
               },
               "resp": {
-                "path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/c54_esp_recovery_20261103_attempt_001/resp_header_io/resp",
+                "path": "cluster-run/calculations/c54_esp_recovery_20261103_attempt_001/resp_header_io/resp",
                 "sha256": "94726cbb4171afd2ef31e3b85dcb3bc7ec82100467b0fcfcdfce65b1b8ac0f9a"
               }
             },
@@ -1549,11 +1549,11 @@
     {
       "model_id": "C24_OH2_loading_s20261304",
       "provenance": {
-        "model_path": "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/model.json",
-        "charges_path": "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/charges.json",
-        "fit_evidence_path": "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/FIT_COMPLETE.json",
+        "model_path": "project/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/model.json",
+        "charges_path": "project/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/charges.json",
+        "fit_evidence_path": "project/PARAMETERIZATION/calculations/expanded_resp_completed_20261105_snapshot_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/FIT_COMPLETE.json",
         "model_id": "C24_OH2_loading_s20261304",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/model.json",
+        "origin": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/model.json",
         "model_metadata": {
           "scope": "conventional_rhf_mk_esp_on_accepted_dft_geometry",
           "parent_carbon_count": 24,
@@ -1660,9 +1660,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "C24_OH2_loading_s20261304",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001",
+          "charges_csv": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/fits/attempt_001/charges.json",
           "charge_sum_e": -1.9999999998354667e-06,
           "formal_charge": 0,
           "stage2": {
@@ -1758,12 +1758,12 @@
           },
           "provenance": {
             "qm_method": "HF/6-31G*//wB97XD/6-311++G(d,p)",
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/model.json",
+            "model_source_path": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/model.json",
             "model_sha256": "16ed07dd89da61fc6f35af5cd7f181e45213b097aa02793d3d166a7971288c19",
             "gaussian_logs": [
               {
                 "qm_method": "HF/6-31G*",
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "27cd723a9794bd1a288643836fb2118751b9384f2771d4b3553f7835b30733e1",
                 "esp_sha256": "b7c64780e15447b6b0fa6efdae8ba946631ff9786d8a998ee859b4508ba60aca",
@@ -1771,7 +1771,7 @@
               },
               {
                 "qm_method": "HF/6-31G*",
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "2416a338fd8038881ecf90cc194cfc7c23b24eca27e795f7018b1a5b1bd40948",
                 "esp_sha256": "1446be29f636d4beeb66c33727ac8cb6d140697055f5a614ccaebe89425671aa",
@@ -1779,7 +1779,7 @@
               },
               {
                 "qm_method": "HF/6-31G*",
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001/cases/C24_OH2_loading_s20261304/HF_RESP_attempt_001/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "8a3dd04330ca575e29b1256a0d4c68497b9425bd9e35cdf7f276ff6d01595c0f",
                 "esp_sha256": "006ca597d30a69338074968fa2a9cbc3bebfde495881aab804d2c3f7bcfdacb0",
@@ -1792,7 +1792,7 @@
                 "sha256": "84ef419a4adbcefb2c9131a7761527b841a1a789783f36c0fc0eb6f4064fb8f1"
               },
               "resp": {
-                "path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/c54_esp_recovery_20261103_attempt_001/resp_header_io/resp",
+                "path": "cluster-run/calculations/c54_esp_recovery_20261103_attempt_001/resp_header_io/resp",
                 "sha256": "94726cbb4171afd2ef31e3b85dcb3bc7ec82100467b0fcfcdfce65b1b8ac0f9a"
               }
             },

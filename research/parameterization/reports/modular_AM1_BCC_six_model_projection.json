@@ -208,7 +208,7 @@
         "post_BCC_sum_e": 0.0020000000000000295,
         "parameter_sha256": "05f034901d058ad9331325b6ee3fafa25c75b1ce4f52839fe85032eb92941276"
       },
-      "source_path": "~/Desktop/GO_PARAMETERIZATION/calculations/am1_bcc/pyrene_pristine/attempt_004/raw_am1_bcc.json",
+      "source_path": "parameterization-archive/calculations/am1_bcc/pyrene_pristine/attempt_004/raw_am1_bcc.json",
       "source_sha256": "b063c6073d12342d2aa38c7accba3e1f5429b69b4e348d753a82843dd10b7de2"
     },
     "pyrene_diol_cis": {
@@ -444,7 +444,7 @@
         "post_BCC_sum_e": -0.0020000000000000018,
         "parameter_sha256": "05f034901d058ad9331325b6ee3fafa25c75b1ce4f52839fe85032eb92941276"
       },
-      "source_path": "~/Desktop/GO_PARAMETERIZATION/calculations/am1_bcc/pyrene_diol_cis/attempt_003/raw_am1_bcc.json",
+      "source_path": "parameterization-archive/calculations/am1_bcc/pyrene_diol_cis/attempt_003/raw_am1_bcc.json",
       "source_sha256": "81c93a80c55f4f8cd880a094641a0fc1bbc8ca2c76c115337dd64ae666f3f47e"
     },
     "pyrene_diol_trans": {
@@ -680,7 +680,7 @@
         "post_BCC_sum_e": 0.0,
         "parameter_sha256": "05f034901d058ad9331325b6ee3fafa25c75b1ce4f52839fe85032eb92941276"
       },
-      "source_path": "~/Desktop/GO_PARAMETERIZATION/calculations/am1_bcc/pyrene_diol_trans/attempt_003/raw_am1_bcc.json",
+      "source_path": "parameterization-archive/calculations/am1_bcc/pyrene_diol_trans/attempt_003/raw_am1_bcc.json",
       "source_sha256": "30bc45f3634958a96f6da4287f3c870006d8786e982c39cbe9e2e0e0bdfbffb2"
     },
     "pyrene_diol_epoxide": {
@@ -923,7 +923,7 @@
         "post_BCC_sum_e": 0.0010000000000000078,
         "parameter_sha256": "05f034901d058ad9331325b6ee3fafa25c75b1ce4f52839fe85032eb92941276"
       },
-      "source_path": "~/Desktop/GO_PARAMETERIZATION/calculations/am1_bcc/pyrene_diol_epoxide/attempt_003/raw_am1_bcc.json",
+      "source_path": "parameterization-archive/calculations/am1_bcc/pyrene_diol_epoxide/attempt_003/raw_am1_bcc.json",
       "source_sha256": "f9b28c410eff8d1b361304ad008999dd513be5dbb5d62623d4004e001256ec12"
     },
     "pyrene_COOH": {
@@ -1152,7 +1152,7 @@
         "post_BCC_sum_e": 0.000999999999999994,
         "parameter_sha256": "05f034901d058ad9331325b6ee3fafa25c75b1ce4f52839fe85032eb92941276"
       },
-      "source_path": "~/Desktop/GO_PARAMETERIZATION/calculations/am1_bcc/pyrene_COOH/attempt_003/raw_am1_bcc.json",
+      "source_path": "parameterization-archive/calculations/am1_bcc/pyrene_COOH/attempt_003/raw_am1_bcc.json",
       "source_sha256": "59651ace21483fab9c0ec9b48f2c90ce9ceaf48d961cebd519a1160cb428ecb1"
     },
     "pyrene_COO": {
@@ -1374,7 +1374,7 @@
         "post_BCC_sum_e": -1.002,
         "parameter_sha256": "05f034901d058ad9331325b6ee3fafa25c75b1ce4f52839fe85032eb92941276"
       },
-      "source_path": "~/Desktop/GO_PARAMETERIZATION/calculations/am1_bcc/pyrene_COO/attempt_003/raw_am1_bcc.json",
+      "source_path": "parameterization-archive/calculations/am1_bcc/pyrene_COO/attempt_003/raw_am1_bcc.json",
       "source_sha256": "eb71675c9e084561856abb387a616d6353ef31db0cd627a8a4ecd5a12800c0e8"
     }
   },

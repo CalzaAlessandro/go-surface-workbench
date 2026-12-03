@@ -18,7 +18,11 @@ from go_builder.build import build_sheet
 from go_builder.polymers import _protonation_order, _random_tree, _threaded
 from go_builder.protonation import apply_ph
 from go_builder.reagents import reagent_fragment
-from go_builder.solvate import engine_limits
+from go_builder.solvate import (
+    CUTOFF_FACTOR_GROMACS_OPENMM,
+    CUTOFF_FACTOR_PMEMD_CUDA,
+    engine_limits,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SHEET = {"lx_nm": 3.0, "ly_nm": 3.0, "pbc": [True, True, False], "groups": {"epoxide": 12, "OH": 6},
@@ -151,6 +155,10 @@ def test_a_bond_through_a_ring_is_detected():
     mol.AddConformer(conformer)
     Chem.FastFindRings(mol)
     assert _threaded(mol) == 1
+    for index in (6, 7):  # near a corner, still inside the hexagon
+        position = np.array(mol.GetConformer().GetAtomPosition(index))
+        mol.GetConformer().SetAtomPosition(index, (position + [1.16, 0.0, 0.0]).tolist())
+    assert _threaded(mol) == 1
     for index in (6, 7):
         position = np.array(mol.GetConformer().GetAtomPosition(index))
         mol.GetConformer().SetAtomPosition(index, (position + [4.0, 0.0, 0.0]).tolist())
@@ -158,5 +166,87 @@ def test_a_bond_through_a_ring_is_detected():
 
 
 def test_cutoff_limits_are_never_rounded_up():
-    limits = engine_limits([21.79999999999, 30.0, 30.0], [2.0, 2.0, 2.0], periodic=True)
-    assert limits["max_cutoff_gromacs_openmm_A"] == 10.8
+    for edge in (21.79999999999, 21.799999999999997, 29.6999999999999, 12.8, 21.8):
+        limits = engine_limits([edge, 40.0, 40.0], [2.0, 2.0, 2.0], periodic=True)
+        smallest = min(edge, 40.0)
+        assert limits["max_cutoff_gromacs_openmm_A"] * CUTOFF_FACTOR_GROMACS_OPENMM <= smallest
+        assert limits["max_cut_pmemd_cuda_A"] * CUTOFF_FACTOR_PMEMD_CUDA <= smallest
+
+
+def test_junction_selectors_act_as_one_group(tmp_path):
+    config = tmp_path / "mix.toml"
+    config.write_text(
+        CONFIG + '[[functionalize]]\nmix=[{reagent="BA", junction_fraction=1.0},{reagent="EDA"}]\ncount=4\n'
+    )
+    go("build", "--config", config, "--junction", "neutral", "--ph", 12, "--out", tmp_path / "m.json")
+    assert history(tmp_path / "m.json")["junction_protonated"] == 0
+    recipe = json.loads((ROOT / "examples/open_epoxide_PEG2_amine.json").read_text())
+    path = tmp_path / "recipe.json"
+    path.write_text(json.dumps({**recipe, "junction": "protonated"}))
+    step = {"recipe": str(path), "count": 1, "junction_pka": 2.0}
+    out = build_sheet({**SHEET, "functionalize": [step]})
+    assert out["metadata"]["functionalization_history"][-1]["junction_protonated"] == 0
+    path.write_text(json.dumps({**recipe, "junction_pka": True}))
+    with pytest.raises(ValueError, match="junction_pka must be a number"):
+        build_sheet({**SHEET, "functionalize": [{"recipe": str(path), "count": 1}]})
+
+
+def test_pipeline_signature_keeps_each_file_with_its_content(tmp_path):
+    from go_builder.pipeline import _signature
+
+    stage = lambda *args: {"command": "build", "args": list(args)}
+    a, b = tmp_path / "a.smi", tmp_path / "b.smi"
+    odd = tmp_path / "amine=x+y.smi"
+    for path, text in ((a, "NCC"), (b, "NCCCC"), (odd, "NCCC")):
+        path.write_text(text)
+    mix = tmp_path / "mix.json"
+    mix.write_text(json.dumps({"mix": ["a.smi=1", "b.smi=2"]}))
+    places = {"here": str(tmp_path)}
+    sign = lambda *args: _signature(stage(*args), places, tmp_path)
+    arguments = [("--config", "mix.json"), ("--graft", "a.smi=1+b.smi=2")]
+    before = [sign(*args) for args in arguments]
+    a.write_text("NCCCC")
+    b.write_text("NCC")
+    assert all(old != sign(*args) for old, args in zip(before, arguments))
+    literal = sign(f"--graft={odd.name}")
+    odd.write_text("NCCCCCC")
+    assert literal != sign(f"--graft={odd.name}")
+    # A long chain of references, and a cycle, are walked without recursion.
+    for number in range(1500):
+        (tmp_path / f"c{number}.json").write_text(json.dumps({"next": f"c{number + 1}.json"}))
+    (tmp_path / "c1500.json").write_text(json.dumps({"next": "c0.json", "leaf": "a.smi"}))
+    chain = sign("c0.json")
+    a.write_text("NC")
+    assert chain != sign("c0.json")
+
+
+@pytest.mark.parametrize("name", ["PEI40", "POLY-BCD2"])
+def test_polymer_donor_keeps_a_normal_amine_geometry(name):
+    fragment = reagent_fragment(name)
+    place = {a["id"]: np.array(a["position"]) for a in fragment["atoms"]}
+    donor = fragment["attachment_atom"]
+    around = [b["a"] + b["b"] - donor for b in fragment["bonds"] if donor in (b["a"], b["b"])]
+    assert len(around) == 3
+    for i in range(3):
+        for j in range(i + 1, 3):
+            u, v = place[around[i]] - place[donor], place[around[j]] - place[donor]
+            angle = math.degrees(math.acos(u @ v / np.linalg.norm(u) / np.linalg.norm(v)))
+            assert 100.0 < angle < 118.0
+
+
+def test_protons_added_on_retitration_carry_their_own_provenance():
+    state = apply_ph({"fragment": reagent_fragment("PEI22"), "reaction": "graft"}, 3.0)["fragment"]
+    added = {e["id"] for e in state["metadata"]["atom_mapping"] if e["added_hydrogen"]}
+    for atom in state["atoms"]:
+        if atom["id"] in added:
+            assert atom["metadata"]["added_hydrogen"] is True
+            assert atom["metadata"]["original_atom_id"] is None
+
+
+def test_the_bounded_search_takes_the_shapes_in_turn():
+    from go_builder.functionalize import _spread_over_shapes
+
+    shapes = [object() for _ in range(4)]
+    trials = [(0, 0.0, shapes[0], 0.0, 1)] * 10 + [(0, 0.0, s, 0.0, 1) for s in shapes[1:]]
+    first = _spread_over_shapes(trials)[:4]
+    assert len({id(t[2]) for t in first}) == 4 and len(_spread_over_shapes(trials)) == len(trials)

@@ -133,6 +133,14 @@ def plan_box(coordinates, *, periodic_cell=None, buffer=None, box=None, pmemd_cu
     return dims, np.array([0.0, 0.0, dims[2] / 2.0 - middle[2]]), notes
 
 
+def _cutoff_limit(edge: float, factor: float) -> float:
+    """Largest cutoff with one decimal such that factor x cutoff does not exceed the edge."""
+    tenths = math.floor(10 * edge / factor)
+    while tenths / 10 * factor > edge:
+        tenths -= 1
+    return tenths / 10
+
+
 def engine_limits(dims, extent, periodic) -> dict:
     """Expected smallest edge after equilibration and the largest cutoff each engine accepts with it."""
     dims, extent = np.asarray(dims, float), np.asarray(extent, float)
@@ -145,8 +153,8 @@ def engine_limits(dims, extent, periodic) -> dict:
     return {
         "smallest_edge_after_equilibration_A": round(smallest, 1),
         # Rounded down: a cutoff limit must never be reported higher than it is.
-        "max_cutoff_gromacs_openmm_A": math.floor(round(10 * smallest / CUTOFF_FACTOR_GROMACS_OPENMM, 12)) / 10,
-        "max_cut_pmemd_cuda_A": math.floor(round(10 * smallest / CUTOFF_FACTOR_PMEMD_CUDA, 12)) / 10,
+        "max_cutoff_gromacs_openmm_A": _cutoff_limit(smallest, CUTOFF_FACTOR_GROMACS_OPENMM),
+        "max_cut_pmemd_cuda_A": _cutoff_limit(smallest, CUTOFF_FACTOR_PMEMD_CUDA),
     }
 
 

@@ -1036,7 +1036,7 @@ def _resolve_functionalize_steps(args: argparse.Namespace, recipe: dict) -> list
             if step.get("reaction", "graft") == "graft":
                 step = _inline_graft_files(step, base)
                 if junction:
-                    drop = ("protonate_junction", "junction", "junction_pka")
+                    drop = ("protonate_junction", "junction_fraction", "junction", "junction_pka")
                     step = {k: v for k, v in step.items() if k not in drop}
                     if isinstance(step.get("mix"), list):
                         step["mix"] = [

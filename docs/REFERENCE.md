@@ -331,8 +331,9 @@ you simulate, not of the synthesis: which amine reacts stays your choice
   grafts only.
 - `02_open_epoxides.py --recipe` applies no pH; it grafts the recipe as prepared.
 - `--junction neutral|protonated` sets the state of all grafted nitrogens and
-  replaces any junction keys of the config. `neutral` is the secondary amine
-  drawn in the Melucci/Marforio grafting papers.
+  replaces any junction keys of the config. `neutral` leaves the amine formed by
+  the reaction uncharged (secondary for a primary amine donor, as drawn in the
+  Melucci/Marforio grafting papers).
 
 pKa values are solution values of reference compounds (sources in
 `src/go_builder/protonation.py`); none was measured on GO, and each site is
@@ -365,9 +366,8 @@ of glyceryl bridges), one amine reacts and the others follow the pH.
 **Branched PEI.** `lib:PEI` (232 nitrogens, about 10 kDa) or `lib:PEI{n}`
 (n = 4-600; 35 is about 1.5 kDa, 580 about 25 kDa). The source of the GO-PEI
 synthesis reports a branched polymer of Mw 25 kDa and Mn 10 kDa. The branching is
-assumed: a random tree of -CH2CH2- links with as many primary as tertiary amines
-and twice as many secondary ones (primary = tertiary + 2, so the nominal 25:50:25
-ratio is only approached by larger sizes). One primary amine reacts. The others are not
+assumed: a random tree of -CH2CH2- links with primary = tertiary + 2 amines and the
+rest secondary, which approaches the nominal 25:50:25 ratio only at larger sizes. One primary amine reacts. The others are not
 given individual pKa values: the polymer as a whole follows a titration curve of
 branched PEI (Chen & Hankins, J. Water Process Eng. 2020, 34, 101170; 10 mM in
 repeat units, a 750 kDa polymer, read from their figure), about 26% protonated at

@@ -102,7 +102,7 @@
     },
     {
       "id": "user_thesis",
-      "path": "~/thesis/thesis.pdf",
+      "path": "thesis-archive/thesis.pdf",
       "sha256": "811aa3e886b603fabbbe8340236d3d44d3d19746df4fc1229cee303636119d73",
       "locator": "GO parameterization and Figure 6; HF/6-31G* and RESP described in preceding parameterization protocol",
       "local_excerpt": "thesis_GO_method_excerpt.txt",

@@ -165,7 +165,7 @@ Local result snapshots in `PARAMETERIZATION/calculations/`:
 | c54_recovered_results_snapshot_20261103_attempt_001.tar.gz | 471798f22cd9d6ae5306d9b301c878a466cc11ac03ba32a3b1d04a786cca4759 |
 
 The remote directories are isolated under
-`/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/`.
+`cluster-run/calculations/`.
 The synthesis and report code is preserved in the respective attempt
 directories, together with the input manifests and executable checks.
 

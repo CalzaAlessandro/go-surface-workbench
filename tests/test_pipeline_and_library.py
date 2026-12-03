@@ -148,8 +148,8 @@ def test_a_polymer_that_does_not_fit_is_refused_after_a_bounded_search(monkeypat
               "groups": {"epoxide": 6}}  # fmt: skip
     with pytest.raises(PlacementError) as failure:
         build_sheet({**recipe, "functionalize": [{"fragment": reagent_fragment("PEI60")}]})
-    assert 0 < failure.value.attempts <= 20
-    assert any("stops after 15" in text for text in failure.value.suggestions)
+    assert 0 < failure.value.attempts < 60
+    assert any("Search budget exhausted" in text for text in failure.value.suggestions)
 
 
 def test_polymers_stay_on_their_side_of_the_sheet():

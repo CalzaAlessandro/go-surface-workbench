@@ -395,6 +395,8 @@ def _set_protons(fragment: dict, order: list[int], wanted: set[int]) -> dict:
             points.append([centre[k] + 1.02 * away[k] / length for k in range(3)])
         atom = copy.deepcopy(template)
         atom.update(id=last, name=f"H{last}", position=points[0], formal_charge=0)
+        atom["metadata"] = {**atom.get("metadata", {}), "original_atom_id": None, "added_hydrogen": True,
+                            "isotope": 0, "chiral_tag": "CHI_UNSPECIFIED", "cip_code": None}
         added.append((atom, n, points))
         out["bonds"].append({**copy.deepcopy(link), "a": n, "b": last})
     charges = {n: int(n in wanted) for n in order}

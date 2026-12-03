@@ -1,7 +1,7 @@
 [
   {
     "model_id": "pyrene_COOH",
-    "source": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/pyrene_COOH/candidate.json",
+    "source": "cluster-run/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/pyrene_COOH/candidate.json",
     "SHA256": "c78b911a895b923c8e51ac49ac027afa1eceab9f1321bba8b9695f33934aea53",
     "charge_policy": {
       "policy": "constrained-rounding",
@@ -47,7 +47,7 @@
   },
   {
     "model_id": "pyrene_COO",
-    "source": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/pyrene_COO/candidate.json",
+    "source": "cluster-run/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/pyrene_COO/candidate.json",
     "SHA256": "a85317c1a1ca38910e4152cdc5b6261abfbe82db2bfc27297a695245bdef888e",
     "charge_policy": {
       "policy": "constrained-rounding",
@@ -92,7 +92,7 @@
   },
   {
     "model_id": "C24_pristine_parent_reference",
-    "source": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_pristine_parent_reference/candidate.json",
+    "source": "cluster-run/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_pristine_parent_reference/candidate.json",
     "SHA256": "1d3821fe031602a3cf962d3474f998d31dd0fdc7ae3317f10895a38a3a66eff9",
     "charge_policy": {
       "policy": "constrained-rounding",
@@ -145,7 +145,7 @@
   },
   {
     "model_id": "C24_OH_OH_far_trans",
-    "source": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_OH_OH_far_trans/candidate.json",
+    "source": "cluster-run/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_OH_OH_far_trans/candidate.json",
     "SHA256": "6a973485b50f6567158846c2db1787f19d3aee23151ab094c75fcb0f645c78ff",
     "charge_policy": {
       "policy": "constrained-rounding",
@@ -202,7 +202,7 @@
   },
   {
     "model_id": "C24_EPX_EPX_near_trans",
-    "source": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_EPX_EPX_near_trans/candidate.json",
+    "source": "cluster-run/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_EPX_EPX_near_trans/candidate.json",
     "SHA256": "fa5cb85df70f7090f5f402bac3b52f69830f914788cf1348717430aab902bdd7",
     "charge_policy": {
       "policy": "constrained-rounding",
@@ -257,7 +257,7 @@
   },
   {
     "model_id": "C24_OH_EPX_near_trans",
-    "source": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_OH_EPX_near_trans/candidate.json",
+    "source": "cluster-run/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_OH_EPX_near_trans/candidate.json",
     "SHA256": "ad8cd2892d9b19daf908601ebfed494d8d5a32a676f793c290460b828dab1ffe",
     "charge_policy": {
       "policy": "constrained-rounding",
@@ -315,7 +315,7 @@
   },
   {
     "model_id": "C24_OH_EPX_far_trans",
-    "source": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_OH_EPX_far_trans/candidate.json",
+    "source": "cluster-run/calculations/complementary_recovery_20261103_attempt_001/recovered_bcc/C24_OH_EPX_far_trans/candidate.json",
     "SHA256": "494e79af9abe4df4cade8f153d7a6197e90d07a941554229e37d38e9f55704c1",
     "charge_policy": {
       "policy": "constrained-rounding",

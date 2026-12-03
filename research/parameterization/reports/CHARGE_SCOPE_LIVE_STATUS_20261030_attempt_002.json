@@ -59,7 +59,7 @@
     "status": "SUBMITTED_NOT_COMPLETED",
     "wall_time_days": 5,
     "source_checkpoint_sha256": "2837de199973681c5df5013b4a290b79abf2775317d4519bf7a69c77a3329b9c",
-    "new_attempt": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/mixed_near_OH_recovery_attempt_001",
+    "new_attempt": "cluster-run/calculations/mixed_near_OH_recovery_attempt_001",
     "final_parameter_validation": false
   },
   "hf_on_dft_probe_attempt_001_receipt": {

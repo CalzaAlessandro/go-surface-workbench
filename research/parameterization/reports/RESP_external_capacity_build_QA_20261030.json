@@ -12,13 +12,13 @@
       "max_absolute_charge_difference_from_installed_e": 0.0,
       "convergence_iterations": 2,
       "executable_sha256": "69b9de4ee3bfe43b90cf54a144c686714dca0c93b5a6fd7df9cebc5bda358da5",
-      "executable_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/external_resp_capacity_attempt_003/maxq_500/resp"
+      "executable_path": "cluster-run/calculations/external_resp_capacity_attempt_003/maxq_500/resp"
     },
     "1024": {
       "max_absolute_charge_difference_from_installed_e": 0.0,
       "convergence_iterations": 2,
       "executable_sha256": "092cb112fdbf0f7476bd78e77b498f0abcdf5ffce561616aac3faa4a02634762",
-      "executable_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/external_resp_capacity_attempt_003/maxq_1024/resp"
+      "executable_path": "cluster-run/calculations/external_resp_capacity_attempt_003/maxq_1024/resp"
     }
   },
   "limits": "agreement on this pilot is an execution regression gate, not proof of final force-field accuracy"

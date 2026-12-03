@@ -7,7 +7,7 @@
   "qos": "ciamician_cpu_caps",
   "cpus_per_task": 16,
   "memory_per_task_GB": 32,
-  "remote_directory": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/calculations/expanded_resp_panel_20261104_attempt_001",
+  "remote_directory": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001",
   "input_archive_SHA256": "074f21974bad90abd67566f940b842c2ea31415f4565c33878f32cdc3dce2677",
   "verified_frozen_input_files": 248,
   "requested_cases": 56,

@@ -75,46 +75,69 @@ def _substitute(argument: str, places: dict[str, str]) -> str:
     return _PLACEHOLDER.sub(lambda m: places[m.group(1)], argument)
 
 
-def _input_file(text: str, here: Path) -> Path | None:
-    """The existing file named by an argument, which may carry a suffix such as FILE@7:2."""
-    for candidate in (text, re.split(r"[@:](?=[^/\\]*$)", text)[0]):
-        if not candidate:
-            continue
-        path = Path(candidate)
-        path = path if path.is_absolute() else here / path
-        try:
-            if path.is_file():
-                return path
-        except OSError:  # an argument that is not a file name at all
-            return None
-    return None
+def _existing(candidate: str, here: Path) -> Path | None:
+    if not candidate or "\n" in candidate or len(candidate) >= 1024:
+        return None
+    path = Path(candidate)
+    path = path if path.is_absolute() else here / path
+    try:
+        return path.resolve() if path.is_file() else None
+    except (OSError, ValueError):  # an argument that is not a file name at all
+        return None
 
 
-def _referenced(path: Path, seen: set) -> list[str]:
-    """Digests of a file and of the files its TOML or JSON content names."""
-    if path in seen:
-        return []
-    seen.add(path)
-    found = [_digest(path)]
+def _input_files(text: str, here: Path) -> list[Path]:
+    """Existing files named by an argument or a config value.
+
+    The text is tried as a file name first. Otherwise it may be a --graft mixture
+    (sources joined with "+", each with an optional =ratio) or carry a suffix such
+    as FILE@7:2.
+    """
+    found = _existing(text, here)
+    if found:
+        return [found]
+    files = []
+    for part in text.split("+"):
+        for candidate in (part, part.rsplit("=", 1)[0]):
+            found = _existing(candidate, here) or _existing(re.split(r"[@:](?=[^/\\]*$)", candidate)[0], here)
+            if found:
+                files.append(found)
+                break
+    return files
+
+
+def _named_inside(path: Path) -> list[Path]:
+    """Files named by the content of a TOML or JSON file."""
     suffix = path.suffix.lower()
     if suffix not in (".toml", ".json"):
-        return found
+        return []
     try:
         text = path.read_text(encoding="utf-8")
         pending = [tomllib.loads(text) if suffix == ".toml" else json.loads(text)]
-    except (UnicodeDecodeError, ValueError):
-        return found
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return []
+    files = []
     while pending:
         value = pending.pop()
         if isinstance(value, dict):
             pending += list(value.values())
         elif isinstance(value, list):
             pending += value
-        elif isinstance(value, str) and "\n" not in value and 0 < len(value) < 1024:
-            inner = _input_file(value, path.parent)
-            if inner is not None:
-                found += _referenced(inner.resolve(), seen)
-    return sorted(found)
+        elif isinstance(value, str):
+            files += _input_files(value, path.parent)
+    return files
+
+
+def _referenced(files: list[Path]) -> dict[str, str]:
+    """Digest of every file reached from `files`, keyed by its path."""
+    pending, digests = list(files), {}
+    while pending:
+        path = pending.pop()
+        if str(path) in digests:
+            continue
+        digests[str(path)] = _digest(path)
+        pending += _named_inside(path)
+    return digests
 
 
 def _signature(stage: dict, places: dict[str, str], here: Path) -> str:
@@ -126,11 +149,9 @@ def _signature(stage: dict, places: dict[str, str], here: Path) -> str:
         text = _substitute(argument, {**places, "out": ""})
         if text.startswith("--") and "=" in text:
             text = text.split("=", 1)[1]
-        # A --graft mixture joins several sources with "+".
-        for part in dict.fromkeys([text, *text.split("+")]):
-            path = _input_file(part.split("=")[0] if "+" in text else part, here)
-            if path is not None:
-                inputs[f"{argument}::{part}"] = _referenced(path.resolve(), set())
+        files = _input_files(text, here)
+        if files:
+            inputs[argument] = _referenced(files)
     package = hashlib.sha256(
         b"".join(f.read_bytes() for f in sorted(Path(__file__).resolve().parent.glob("*.py")))
     ).hexdigest()

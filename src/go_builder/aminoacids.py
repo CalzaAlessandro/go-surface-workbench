@@ -256,4 +256,3 @@ def peptide_fragment(
         "reacting_form_smiles": smiles,
     }
     return fragment
-

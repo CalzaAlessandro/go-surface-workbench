@@ -2,7 +2,7 @@
   "scientific_status": "text_audit_not_force_field_validation",
   "files": [
     {
-      "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/GO_gaff2.frcmod",
+      "file": "parameterization-archive/references/local_snapshot/current/GO_gaff2.frcmod",
       "sha256": "32198b3539b265537cc4161dee4669e017c216720372b5d529521b04169efa28",
       "bytes": 25628,
       "sections": {
@@ -17104,7 +17104,7 @@
       }
     },
     {
-      "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/GO_amber.frcmod",
+      "file": "parameterization-archive/references/local_snapshot/current/GO_amber.frcmod",
       "sha256": "f7461fbfcdd8459ae00f0f5da57a71b53b983f6be68cb4d5574ce2f6735183ae",
       "bytes": 11353,
       "sections": {
@@ -22325,7 +22325,7 @@
       }
     },
     {
-      "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/GO_gaff2_old.frcmod",
+      "file": "parameterization-archive/references/local_snapshot/current/GO_gaff2_old.frcmod",
       "sha256": "6da950e0c2d5688f49cf0d968cc45f7333abde7d6cfd04f1872b1455b21b1389",
       "bytes": 19781,
       "sections": {
@@ -36243,7 +36243,7 @@
       }
     },
     {
-      "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/old/gox.frcmod",
+      "file": "parameterization-archive/references/local_snapshot/old/gox.frcmod",
       "sha256": "e9187db500c12fb7dcc3182cda699aba58be4b58a7ee0bc574cd5c88cee17dd1",
       "bytes": 8298,
       "sections": {
@@ -41465,7 +41465,7 @@
       }
     },
     {
-      "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/old/rgo.frcmod",
+      "file": "parameterization-archive/references/local_snapshot/old/rgo.frcmod",
       "sha256": "43c0d3a06cb02bd2bbf135f9519d34e090e9054ed4b30863404a2a22baaccca3",
       "bytes": 8881,
       "sections": {
@@ -47467,7 +47467,7 @@
       }
     },
     {
-      "file": "~/Desktop/GO_PARAMETERIZATION/references/gopy/GO_tutorial/FRCMOD/GO.frcmod",
+      "file": "parameterization-archive/references/gopy/GO_tutorial/FRCMOD/GO.frcmod",
       "sha256": "daa40e3beb418e06b7e8f12869e87d982ab261b3ef46b3d4eb709cb86086887a",
       "bytes": 9906,
       "sections": {
@@ -51935,7 +51935,7 @@
     "_gaff2.lib": {
       "libraries": [
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/CAB_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/CAB_gaff2.lib",
           "sha256": "2a6311b8fd181bce6c64acba9b57b02f2a2e02bc8f0a8bcadb22e2dfcfd1d0a4",
           "atoms": [
             {
@@ -51958,7 +51958,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/CBD_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/CBD_gaff2.lib",
           "sha256": "6d35d60e31d2925dd6de1d2b7f8bd1fccad1493d5b217cbc71b07b4cd3635896",
           "atoms": [
             {
@@ -51993,7 +51993,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/CBX_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/CBX_gaff2.lib",
           "sha256": "57f988478d37c41110c43f37ea44b6e183eceeab9e83cea23ce77b82fd88d328",
           "atoms": [
             {
@@ -52034,7 +52034,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/EPH_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/EPH_gaff2.lib",
           "sha256": "bddb2304b5394152f91501b5eaf14b2db2742ed234d73ae0595b499cf9d95cf8",
           "atoms": [
             {
@@ -52089,7 +52089,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/EPT_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/EPT_gaff2.lib",
           "sha256": "e3793a739c1bb11150ce4992fe1f119d220bf1d7a5a9f4e4d00fa9c66757b598",
           "atoms": [
             {
@@ -52130,7 +52130,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/EPX_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/EPX_gaff2.lib",
           "sha256": "95c90d34bb3e56fcc0bcb2938b1e428b12febf45d10241afce17fa15d9fa266e",
           "atoms": [
             {
@@ -52159,7 +52159,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/GGG_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/GGG_gaff2.lib",
           "sha256": "0eff381f25a87b1a18c9052079a84f46563060bff502088c1652a5cb96c13085",
           "atoms": [
             {
@@ -52176,7 +52176,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/GRT_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/GRT_gaff2.lib",
           "sha256": "b79b53c097d3e154e3d0234bb8c7da348a46c12e1a1a3c5006231a33124c3278",
           "atoms": [
             {
@@ -52199,7 +52199,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/HYD_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/HYD_gaff2.lib",
           "sha256": "283fd79a85280034aeb390677a28b7bfb347fd2a81575573f4f453677ceedf7f",
           "atoms": [
             {
@@ -52230,7 +52230,7 @@
       ],
       "issues": [
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/EPH_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/EPH_gaff2.lib",
           "code": "mixed_type_namespace",
           "severity": "review",
           "atoms": [
@@ -52279,7 +52279,7 @@
           ]
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/EPH_gaff2.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/EPH_gaff2.lib",
           "code": "multiple_units_in_library_load_order_review",
           "severity": "review",
           "units": [
@@ -52319,7 +52319,7 @@
     "_amber.lib": {
       "libraries": [
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/CAB_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/CAB_amber.lib",
           "sha256": "56ebdc872d15ea2c30549368faa16100d73c28a94d7493d67a1563f2a9c58979",
           "atoms": [
             {
@@ -52342,7 +52342,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/CBD_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/CBD_amber.lib",
           "sha256": "68954e0dc0c10ea49a9d8fd27836facaf09c1ff0e11e1619ca69a94bfa11396c",
           "atoms": [
             {
@@ -52377,7 +52377,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/CBX_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/CBX_amber.lib",
           "sha256": "e24939816f36d4d48887f190dcd2c964cffcf68e3d66e4ca69c3496f79961cad",
           "atoms": [
             {
@@ -52418,7 +52418,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/EPH_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/EPH_amber.lib",
           "sha256": "53a4895eb1b9c71dfb0b1d4f7056f3c1ae43d160f92fd0d26d5b358f41a83137",
           "atoms": [
             {
@@ -52447,7 +52447,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/EPT_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/EPT_amber.lib",
           "sha256": "a4194da6db2eea0a2a5b649150970e4786bfc51286cf9a71fe4e189cdd0214fa",
           "atoms": [
             {
@@ -52476,7 +52476,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/EPX_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/EPX_amber.lib",
           "sha256": "574aa84f8fde48bb1bac4acb73cba19e06de209d3f7eb6e927850beb11859d0e",
           "atoms": [
             {
@@ -52505,7 +52505,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/GGG_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/GGG_amber.lib",
           "sha256": "ebdb52ab559d8ac38891954d069d2bd2d7d86036de7529ed5e6fb3896d502b81",
           "atoms": [
             {
@@ -52522,7 +52522,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/GRT_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/GRT_amber.lib",
           "sha256": "19278b2edc8245566a49a726e26eff2547cd0b8ff9a73a6c722398f18fc59d8d",
           "atoms": [
             {
@@ -52545,7 +52545,7 @@
           "runtime_load_behavior": "not_tested_do_not_assume_orphan_blocks_are_loaded"
         },
         {
-          "file": "~/Desktop/GO_PARAMETERIZATION/references/local_snapshot/current/HYD_amber.lib",
+          "file": "parameterization-archive/references/local_snapshot/current/HYD_amber.lib",
           "sha256": "0728d52813880951ce0582fc7147197ac0fdc9cf6d674ad775eb3cf32e7930d4",
           "atoms": [
             {

@@ -13,11 +13,11 @@
     {
       "model_id": "pyrene_COO",
       "provenance": {
-        "model_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_COO/model.json",
-        "charges_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_COO/charges.json",
-        "fit_evidence_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_COO/FIT_COMPLETE.json",
+        "model_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_COO/model.json",
+        "charges_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_COO/charges.json",
+        "fit_evidence_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_COO/FIT_COMPLETE.json",
         "model_id": "pyrene_COO",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/orientations/model.json",
+        "origin": "cluster-run/postprocess/pyrene_COO/attempt_001/orientations/model.json",
         "model_metadata": {
           "parent_name": "pyrene",
           "parent_smiles": "c1cc2ccc3cccc4ccc(c1)c2c34",
@@ -57,9 +57,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "pyrene_COO",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/postprocess/pyrene_COO/attempt_001/fits/attempt_001",
+          "charges_csv": "cluster-run/postprocess/pyrene_COO/attempt_001/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/postprocess/pyrene_COO/attempt_001/fits/attempt_001/charges.json",
           "charge_sum_e": -0.9999990000000003,
           "formal_charge": -1,
           "stage2": {
@@ -150,25 +150,25 @@
             "scope": "finite whole-model atomic reference; no bulk or modular-transfer validation"
           },
           "provenance": {
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/orientations/model.json",
+            "model_source_path": "cluster-run/postprocess/pyrene_COO/attempt_001/orientations/model.json",
             "model_sha256": "a6dc612f61a6fb6bc0cd42fed2ee7d81d2f117d6994ba32f59ed5ae131b735eb",
             "gaussian_logs": [
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_COO/attempt_001/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "ab8a6e871d96b6773a4a78d45aed9d796a87b760554cdf7ddcd09967755d5e33",
                 "esp_sha256": "5e1b03d7e500e9755c8fa2e9d0b8d8e01a3f8ffa017aa53066c4598cc3791be1",
                 "grid_points": 65544
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_COO/attempt_001/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "0a626f0f68ba23a1ccacdbd542150beea242e4237cf38b38f89cb4d2878d3da1",
                 "esp_sha256": "89b6bbe2538ad643dabb4499ace70506ca2a6e0c784de6beebaae851a2a48ba8",
                 "grid_points": 65793
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COO/attempt_001/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_COO/attempt_001/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "1d7cdfa9ee185fb05729a4524c6b969e86fbde2facb0bfc69f29fc4154b8b8ae",
                 "esp_sha256": "6cc15712a921df5ae515816cb8674e825bee078904c031382a2d68f95ec0cc2a",
@@ -1045,11 +1045,11 @@
     {
       "model_id": "pyrene_COOH",
       "provenance": {
-        "model_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_COOH/model.json",
-        "charges_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_COOH/charges.json",
-        "fit_evidence_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_COOH/FIT_COMPLETE.json",
+        "model_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_COOH/model.json",
+        "charges_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_COOH/charges.json",
+        "fit_evidence_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_COOH/FIT_COMPLETE.json",
         "model_id": "pyrene_COOH",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/orientations/model.json",
+        "origin": "cluster-run/postprocess/pyrene_COOH/attempt_001/orientations/model.json",
         "model_metadata": {
           "parent_name": "pyrene",
           "parent_smiles": "c1cc2ccc3cccc4ccc(c1)c2c34",
@@ -1086,9 +1086,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "pyrene_COOH",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/postprocess/pyrene_COOH/attempt_001/fits/attempt_001",
+          "charges_csv": "cluster-run/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/postprocess/pyrene_COOH/attempt_001/fits/attempt_001/charges.json",
           "charge_sum_e": 1.9999999996689333e-06,
           "formal_charge": 0,
           "stage2": {
@@ -1179,25 +1179,25 @@
             "scope": "finite whole-model atomic reference; no bulk or modular-transfer validation"
           },
           "provenance": {
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/orientations/model.json",
+            "model_source_path": "cluster-run/postprocess/pyrene_COOH/attempt_001/orientations/model.json",
             "model_sha256": "0e02395dbb7eedc1cca48640b8cdc8302c29206db6575402db1bcd824fee346e",
             "gaussian_logs": [
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_COOH/attempt_001/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "523545628f1501675d8e6823a78d006790a7d1230aacad1c021d1d7096e0dc0e",
                 "esp_sha256": "f8424275863b329873d21c94adedb0ded8e13e78d2c68682b7c34a23180c70da",
                 "grid_points": 65975
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_COOH/attempt_001/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "3737c9d25b6206b960d529250e394744d10cadb7a164d74d2cefbb0f338a4d09",
                 "esp_sha256": "24ca00ee28b0f2c0cebb09e7a27dce4e8ac3242567d95cd8b8349fee3b34d7a6",
                 "grid_points": 66172
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_COOH/attempt_001/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_COOH/attempt_001/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "3172812ae3b966d9d55ffba22b29c3cda9a7ebd03402336dde35aab4bb680f7f",
                 "esp_sha256": "f651a28033eaba892cb1a4a93c7adbfe4d2da7fdd8221b02006f88c6c08c1c56",
@@ -2096,11 +2096,11 @@
     {
       "model_id": "pyrene_diol_cis",
       "provenance": {
-        "model_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_cis/model.json",
-        "charges_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_cis/charges.json",
-        "fit_evidence_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_cis/FIT_COMPLETE.json",
+        "model_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_cis/model.json",
+        "charges_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_cis/charges.json",
+        "fit_evidence_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_cis/FIT_COMPLETE.json",
         "model_id": "pyrene_diol_cis",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/orientations/model.json",
+        "origin": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/orientations/model.json",
         "model_metadata": {
           "parent_name": "pyrene",
           "parent_smiles": "c1cc2ccc3cccc4ccc(c1)c2c34",
@@ -2146,9 +2146,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "pyrene_diol_cis",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001",
+          "charges_csv": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/fits/attempt_001/charges.json",
           "charge_sum_e": -9.999999998622222e-07,
           "formal_charge": 0,
           "stage2": {
@@ -2239,25 +2239,25 @@
             "scope": "finite whole-model atomic reference; no bulk or modular-transfer validation"
           },
           "provenance": {
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/orientations/model.json",
+            "model_source_path": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/orientations/model.json",
             "model_sha256": "30f9016328d3de9fdf477b5498b09d4a84cb63efcb3a6fa5b07e3cc4f8835039",
             "gaussian_logs": [
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "7879b00abef7bcfd377131dd378b87f053f6e5304edae68c4ee3ad9e28060d10",
                 "esp_sha256": "13cb436112fedcc4aed1d865303da476f78702e4e55c52d13586c4cd3a3c40a1",
                 "grid_points": 62113
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "2ba68a8955289f776758f0ab5bd095d3c91febd9a03c76819abeef6e22b7f88e",
                 "esp_sha256": "8d7bc2d635664f1e3db92e58cf8eaddac3bf66dc98764376b3b7446843632e58",
                 "grid_points": 62204
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_cis/attempt_001/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_cis/attempt_001/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "edeeb90048785a72e3ba5fd3fb253ac204d2ee44f1247d1596096da13feb15b0",
                 "esp_sha256": "299d1a5db1afb51e1fcf8ace81d423dcb03fc5bece906d2139dc1e540c1459c8",
@@ -3209,11 +3209,11 @@
     {
       "model_id": "pyrene_diol_epoxide",
       "provenance": {
-        "model_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_epoxide/model.json",
-        "charges_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_epoxide/charges.json",
-        "fit_evidence_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_epoxide/FIT_COMPLETE.json",
+        "model_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_epoxide/model.json",
+        "charges_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_epoxide/charges.json",
+        "fit_evidence_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_epoxide/FIT_COMPLETE.json",
         "model_id": "pyrene_diol_epoxide",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/orientations/model.json",
+        "origin": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/orientations/model.json",
         "model_metadata": {
           "parent_name": "pyrene",
           "parent_smiles": "c1cc2ccc3cccc4ccc(c1)c2c34",
@@ -3259,9 +3259,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "pyrene_diol_epoxide",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001",
+          "charges_csv": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/fits/attempt_001/charges.json",
           "charge_sum_e": -2.9999999998642224e-06,
           "formal_charge": 0,
           "stage2": {
@@ -3352,25 +3352,25 @@
             "scope": "finite whole-model atomic reference; no bulk or modular-transfer validation"
           },
           "provenance": {
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/orientations/model.json",
+            "model_source_path": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/orientations/model.json",
             "model_sha256": "af3c1bf6d8b9f8a89a989b5fe7bbad46809a7f577e2d26b51358e63e58f7914c",
             "gaussian_logs": [
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "c537e2a6a7143cfed68e7523787602cb99bfcb44d38bda58db36ef0a678ca1ef",
                 "esp_sha256": "74dcd950ab070e8fa4f89ff1dc2b4dc842d7444bd4fd0691c3069bc55d5b0060",
                 "grid_points": 63041
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "f78347d11f3cf25ea7a829161c8225cda9447fb628a112fde5ba08c30ea87019",
                 "esp_sha256": "9a3a528f603cce8b0c71498896aec55ef1414663b617786a75f33d8d003eebd8",
                 "grid_points": 63115
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_epoxide/attempt_001/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_epoxide/attempt_001/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "91004d64f81ede8a849ab374b471cf224a4c1adf5f243d269f0892a78924901a",
                 "esp_sha256": "e5ab0a0562287ae2fbf0f929e5bdb9b130aee263990c5d1e89bbf6364dc0b116",
@@ -4394,11 +4394,11 @@
     {
       "model_id": "pyrene_diol_trans",
       "provenance": {
-        "model_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_trans/model.json",
-        "charges_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_trans/charges.json",
-        "fit_evidence_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_trans/FIT_COMPLETE.json",
+        "model_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_trans/model.json",
+        "charges_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_trans/charges.json",
+        "fit_evidence_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_diol_trans/FIT_COMPLETE.json",
         "model_id": "pyrene_diol_trans",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/orientations/model.json",
+        "origin": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/orientations/model.json",
         "model_metadata": {
           "parent_name": "pyrene",
           "parent_smiles": "c1cc2ccc3cccc4ccc(c1)c2c34",
@@ -4444,9 +4444,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "pyrene_diol_trans",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001",
+          "charges_csv": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/fits/attempt_001/charges.json",
           "charge_sum_e": 2.220446049250313e-16,
           "formal_charge": 0,
           "stage2": {
@@ -4537,25 +4537,25 @@
             "scope": "finite whole-model atomic reference; no bulk or modular-transfer validation"
           },
           "provenance": {
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/orientations/model.json",
+            "model_source_path": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/orientations/model.json",
             "model_sha256": "3f513974fe70a479da4eab37f2f8601dcf7c420293a4f0f67bf5b45cfac98163",
             "gaussian_logs": [
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "87ddf0cc6eb9c7d482f40bfcdb5a77c0e5a27bf056a8b201768ac69d030bd37a",
                 "esp_sha256": "696469fee848a0bbd0978c277b566101a77a5fed877a93c199f4c80a1c64ea88",
                 "grid_points": 62074
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "eba7cf2837b6cd0dc1230b447d84b7c9aec3e43b80357a229c7899df563743af",
                 "esp_sha256": "2017e5fbe97d5e9fca1ecc8b0b86fe178dde069bf1869126cd1aa8922f439a7b",
                 "grid_points": 62081
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_diol_trans/attempt_001/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_diol_trans/attempt_001/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "bb33a010927a8dbc777adda1bb1c3356d6b66f5bfddd5481a32dcd4775360c24",
                 "esp_sha256": "ab4b79d2088fa3df05a32e31e742f2bef7a40bf3e4bcb2f1392c73cfd98d87fc",
@@ -5507,11 +5507,11 @@
     {
       "model_id": "pyrene_dione",
       "provenance": {
-        "model_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_dione/model.json",
-        "charges_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_dione/charges.json",
-        "fit_evidence_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_dione/FIT_COMPLETE.json",
+        "model_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_dione/model.json",
+        "charges_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_dione/charges.json",
+        "fit_evidence_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_dione/FIT_COMPLETE.json",
         "model_id": "pyrene_dione",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/orientations/model.json",
+        "origin": "cluster-run/postprocess/pyrene_dione/attempt_001/orientations/model.json",
         "model_metadata": {
           "parent_name": "pyrene",
           "parent_smiles": "c1cc2ccc3cccc4ccc(c1)c2c34",
@@ -5548,9 +5548,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "pyrene_dione",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/postprocess/pyrene_dione/attempt_001/fits/attempt_001",
+          "charges_csv": "cluster-run/postprocess/pyrene_dione/attempt_001/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/postprocess/pyrene_dione/attempt_001/fits/attempt_001/charges.json",
           "charge_sum_e": -1.000000000001e-06,
           "formal_charge": 0,
           "stage2": {
@@ -5641,25 +5641,25 @@
             "scope": "finite whole-model atomic reference; no bulk or modular-transfer validation"
           },
           "provenance": {
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/orientations/model.json",
+            "model_source_path": "cluster-run/postprocess/pyrene_dione/attempt_001/orientations/model.json",
             "model_sha256": "8b0f55c224b5e48d95778c6c4cb8a8e3624bb269522506a2a45a8714cfbed73c",
             "gaussian_logs": [
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_dione/attempt_001/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "209e5765ada8f1ba2fe0076236a57f9990a8bb26bd699a20e91cccf49a469031",
                 "esp_sha256": "ddad5cd8bd79fdc51010bb2eaec03b3543671decd2c6004b761cde05f42f6c3c",
                 "grid_points": 61887
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_dione/attempt_001/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "aa19d928e8e7054e6ef3c6cbac16b61a52263281cd7a27230d6f75ba58369a0b",
                 "esp_sha256": "a52fb3538f00014b7eafa8a152d14a9aac329f62151baa5d96e46d5e7b39d924",
                 "grid_points": 61853
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_dione/attempt_001/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_dione/attempt_001/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "9d1faee3cc0b830e814d7045b8c793a605366cd27d2d24ea9591bbd60aa5dc4d",
                 "esp_sha256": "fc223a1e10a497607022970e0bce1d5c20cc0b94b93f5464ad2df0bc0fcd6623",
@@ -6533,11 +6533,11 @@
     {
       "model_id": "pyrene_pristine",
       "provenance": {
-        "model_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_pristine/model.json",
-        "charges_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_pristine/charges.json",
-        "fit_evidence_path": "~/Desktop/GO_PARAMETERIZATION/calculations/HF_atomic_context_inputs_20261030/pyrene_pristine/FIT_COMPLETE.json",
+        "model_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_pristine/model.json",
+        "charges_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_pristine/charges.json",
+        "fit_evidence_path": "parameterization-archive/calculations/HF_atomic_context_inputs_20261030/pyrene_pristine/FIT_COMPLETE.json",
         "model_id": "pyrene_pristine",
-        "origin": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/orientations/model.json",
+        "origin": "cluster-run/postprocess/pyrene_pristine/attempt_003/orientations/model.json",
         "model_metadata": {
           "parent_name": "pyrene",
           "parent_smiles": "c1cc2ccc3cccc4ccc(c1)c2c34",
@@ -6574,9 +6574,9 @@
           "schema_version": 1,
           "status": "atomic_resp_fit_completed",
           "model_id": "pyrene_pristine",
-          "attempt_dir": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/fits/attempt_001",
-          "charges_csv": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/charges.csv",
-          "charges_json": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/charges.json",
+          "attempt_dir": "cluster-run/postprocess/pyrene_pristine/attempt_003/fits/attempt_001",
+          "charges_csv": "cluster-run/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/charges.csv",
+          "charges_json": "cluster-run/postprocess/pyrene_pristine/attempt_003/fits/attempt_001/charges.json",
           "charge_sum_e": 0.0,
           "formal_charge": 0,
           "stage2": {
@@ -6667,25 +6667,25 @@
             "scope": "finite whole-model atomic reference; no bulk or modular-transfer validation"
           },
           "provenance": {
-            "model_source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/orientations/model.json",
+            "model_source_path": "cluster-run/postprocess/pyrene_pristine/attempt_003/orientations/model.json",
             "model_sha256": "8eda8f43546421585702a041495c38b6c238ed4e8347f7a80d407ccacd4730fe",
             "gaussian_logs": [
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/orientations/orientation_01/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_pristine/attempt_003/orientations/orientation_01/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_001.log",
                 "sha256": "1362c4787953f901fe087827dfdbab0d2c117b027ebe34ef52b92b0c007d8462",
                 "esp_sha256": "93e64827c80ec94b0f331b7b68cad100d6c795f49f743b6ead4350bd2a1a3cb9",
                 "grid_points": 58979
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/orientations/orientation_02/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_pristine/attempt_003/orientations/orientation_02/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_002.log",
                 "sha256": "dba260d8d7784d30d70f7f5700a6c54fed426818d976db3daa68f2bebf7bbffa",
                 "esp_sha256": "4844e4fc337f7ff3ab50c87c7833a47bebf573b5bb3176b787893fec36f87dc8",
                 "grid_points": 58940
               },
               {
-                "source_path": "/export/scratch/USER/GO_PARAMETERIZATION_20261029_fqOFQv/postprocess/pyrene_pristine/attempt_003/orientations/orientation_03/gaussian.log",
+                "source_path": "cluster-run/postprocess/pyrene_pristine/attempt_003/orientations/orientation_03/gaussian.log",
                 "snapshot": "gaussian_logs/orientation_003.log",
                 "sha256": "4a1f00b22d350cdb16ec6f18f3327b6b24bb2f58cf3175a6447387dce8231753",
                 "esp_sha256": "e57c93875c5475ed811f2f4b93b761b7a8da23935fc02c8743c13c9425790786",

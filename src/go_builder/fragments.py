@@ -614,6 +614,7 @@ def prepare_fragment(
     return {"count": count, "seed": seed, "fragment": fragment}
 
 
+JUNCTION_KEYS = ("protonate_junction", "junction_fraction", "junction_pka", "junction")
 SOURCE_KEYS = ("fragment", "amino_acid", "peptide", "reagent", "structure", "recipe")
 _SOURCE_OPTIONS = {
     "amino_acid": ("attach", "conformers", "fragment_seed"),
@@ -644,19 +645,22 @@ def resolve_graft_step(step: dict, base_dir=".", ph=None) -> dict:
     """
     if "mix" in step:
         return _resolve_mix(step, base_dir, ph)
-    if "junction_pka" in step:
-        value = step["junction_pka"]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("junction_pka must be a number")
-    junction = step.get("junction")
-    if junction not in (None, "neutral", "protonated"):
-        raise ValueError("junction must be neutral or protonated")
     resolved = _resolve_source(
         {k: v for k, v in step.items() if k not in ("junction_pka", "junction")}, base_dir, ph
     )
-    # A recipe file may carry the same keys; the step wins.
+    # A recipe file may select the junction state too. The selectors act as one group:
+    # if the step states any of them, those in the file are dropped.
     written = {k: resolved.pop(k) for k in ("junction_pka", "junction") if k in resolved}
-    step = {**written, **step}
+    if any(k in step for k in JUNCTION_KEYS):
+        for key in ("protonate_junction", "junction_fraction"):
+            if key not in step:
+                resolved.pop(key, None)
+    else:
+        step = {**step, **written}
+    if "junction_pka" in step:
+        value = step["junction_pka"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError("junction_pka must be a number")
     junction = step.get("junction")
     if junction not in (None, "neutral", "protonated"):
         raise ValueError("junction must be neutral or protonated")
@@ -769,9 +773,9 @@ def _resolve_mix(step, base_dir, ph=None):
         if extra:
             raise ValueError(f"Keys {extra} belong to the step, not to a mix component")
         body = {k: v for k, v in component.items() if k != "ratio"}
-        for shared in ("protonate_junction", "junction_pka", "junction"):
-            if shared in step:
-                body.setdefault(shared, step[shared])
+        # A component that selects its own junction state ignores that of the step.
+        if not any(key in body for key in JUNCTION_KEYS):
+            body.update({key: step[key] for key in JUNCTION_KEYS if key in step})
         entry = resolve_graft_step(body, base_dir, ph)
         entry.pop("reaction", None)
         ratio = component.get("ratio", 1)
@@ -782,8 +786,7 @@ def _resolve_mix(step, base_dir, ph=None):
             resolved.append({**entry, "ratio": ratio, "group": number})
     if not split:
         resolved = [{k: v for k, v in entry.items() if k != "group"} for entry in resolved]
-    shared = ("mix", "protonate_junction", "junction_pka", "junction")
+    shared = ("mix", *JUNCTION_KEYS)
     outer = {k: v for k, v in step.items() if k not in shared}
     outer["reaction"] = "graft"
     return {**outer, "mix": resolved}
-

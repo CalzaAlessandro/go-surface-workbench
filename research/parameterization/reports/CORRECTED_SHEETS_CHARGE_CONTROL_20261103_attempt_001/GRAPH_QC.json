@@ -33,10 +33,10 @@
     "minimum_unmatched_neutral_C_sites": 63,
     "maximum_sigma_bond_length_angstrom": 1.5529990341271949,
     "source_files_sha256": {
-      "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/corrected_sheets_charge_control_20261103_attempt_001/sources/GOX935/compl.parm7": "8431f7e939ea03a6ed31fa6dbfa53036f47068d2d9356604dfd9b1b81bac82b1",
-      "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/corrected_sheets_charge_control_20261103_attempt_001/sources/GOX935/compl.rst7": "720a2299761b1ef15a04934356f11baa5d834a4459c51d44df5a98bf45724ef1"
+      "project/PARAMETERIZATION/calculations/corrected_sheets_charge_control_20261103_attempt_001/sources/GOX935/compl.parm7": "8431f7e939ea03a6ed31fa6dbfa53036f47068d2d9356604dfd9b1b81bac82b1",
+      "project/PARAMETERIZATION/calculations/corrected_sheets_charge_control_20261103_attempt_001/sources/GOX935/compl.rst7": "720a2299761b1ef15a04934356f11baa5d834a4459c51d44df5a98bf45724ef1"
     },
-    "source_remote_directory": "/export/scratch/USER/HPC_POLL/PRIORITY_GOX935_4nm_corrected/ACETAMINOPHEN/GAFF2/N/1/U/complex_bottom_10",
+    "source_remote_directory": "cluster-scratch/HPC_POLL/PRIORITY_GOX935_4nm_corrected/ACETAMINOPHEN/GAFF2/N/1/U/complex_bottom_10",
     "closed_shell_valence_graph_established": false,
     "physical_spin_state_determined": false,
     "production_charge_model_eligible": false,
@@ -77,10 +77,10 @@
     "minimum_unmatched_neutral_C_sites": 28,
     "maximum_sigma_bond_length_angstrom": 1.5125104958313516,
     "source_files_sha256": {
-      "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/corrected_sheets_charge_control_20261103_attempt_001/sources/REGOX980/compl.parm7": "4a7fcf50f0b7ff7071c6b56e3b606e5a157a2e90e30fcf7af00e9c330076eabe",
-      "~/Desktop/CURRENT_PROJECTS/GO_BUILDER/PARAMETERIZATION/calculations/corrected_sheets_charge_control_20261103_attempt_001/sources/REGOX980/compl.rst7": "01e96e9bcc518c840648c0568f6c02ba72aed167ebb8e320027410052c7daab6"
+      "project/PARAMETERIZATION/calculations/corrected_sheets_charge_control_20261103_attempt_001/sources/REGOX980/compl.parm7": "4a7fcf50f0b7ff7071c6b56e3b606e5a157a2e90e30fcf7af00e9c330076eabe",
+      "project/PARAMETERIZATION/calculations/corrected_sheets_charge_control_20261103_attempt_001/sources/REGOX980/compl.rst7": "01e96e9bcc518c840648c0568f6c02ba72aed167ebb8e320027410052c7daab6"
     },
-    "source_remote_directory": "/export/scratch/USER/HPC_POLL/PRIORITY_REGOX980_4nm_corrected/ACETAMINOPHEN/GAFF2/N/1/U/complex_bottom_10",
+    "source_remote_directory": "cluster-scratch/HPC_POLL/PRIORITY_REGOX980_4nm_corrected/ACETAMINOPHEN/GAFF2/N/1/U/complex_bottom_10",
     "closed_shell_valence_graph_established": false,
     "physical_spin_state_determined": false,
     "production_charge_model_eligible": false,

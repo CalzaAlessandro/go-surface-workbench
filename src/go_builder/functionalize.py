@@ -10,6 +10,7 @@ force-field calculation.
 from __future__ import annotations
 
 import copy
+import itertools
 import math
 import random
 
@@ -42,6 +43,7 @@ BUILD_TILTS = (0.0, 0.3, -0.3)
 LARGE_FRAGMENT_ATOMS = 1000
 LARGE_TRIALS_PER_SITE = 40
 LARGE_FAILED_TRIALS = 240  # failed trials in a row before giving up
+# Both limits grow with the number of rigid shapes, so that each gets several tries.
 
 
 def _validated_fragment(fragment):
@@ -1023,7 +1025,7 @@ def open_epoxides(model: dict, recipe: dict, *, product_geometry: bool = False) 
             seed,
             cycles,
         )
-    cycles = GRAFT_CYCLES if product_geometry and not _has_large_fragment(recipe) else 1
+    cycles = GRAFT_CYCLES if product_geometry and not _only_large_fragments(recipe) else 1
     return _placement_cycles(
         lambda cycle_seed, cycle: _graft(model, recipe, cycle_seed, seed, cycle, product_geometry),
         seed,
@@ -1031,12 +1033,21 @@ def open_epoxides(model: dict, recipe: dict, *, product_geometry: bool = False) 
     )
 
 
-def _has_large_fragment(recipe) -> bool:
+def _is_large(fragment) -> bool:
+    return len((fragment or {}).get("atoms") or []) > LARGE_FRAGMENT_ATOMS
+
+
+def _only_large_fragments(recipe) -> bool:
     entries = recipe.get("mix") or [recipe]
-    return any(
-        len((entry.get("fragment") or {}).get("atoms") or []) > LARGE_FRAGMENT_ATOMS
-        for entry in entries if isinstance(entry, dict)
-    )  # fmt: skip
+    return all(_is_large(entry.get("fragment")) for entry in entries if isinstance(entry, dict))
+
+
+def _spread_over_shapes(trials):
+    """The same trials, taking the rigid shapes in turn."""
+    by_shape: dict = {}
+    for trial in trials:
+        by_shape.setdefault(id(trial[2]), []).append(trial)
+    return [t for turn in itertools.zip_longest(*by_shape.values()) for t in turn if t is not None]
 
 
 def _placement_cycles(run, seed, cycles):
@@ -1204,18 +1215,20 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
     placed = [0] * len(components)
     next_resid = max(a.get("resid", 1) for a in out["atoms"]) + 1
     sheet = {"current": out}
-    large = _has_large_fragment(recipe)
-    failed_in_a_row, gave_up = 0, False
+    failed_in_a_row, gave_up = 0, 0
     for group_id in _site_order(sheet, selected, rng, cooperativity, radius):
         if len(opened) == requested_count:
-            break
-        if large and failed_in_a_row >= LARGE_FAILED_TRIALS:
-            gave_up = True
             break
         success = False
         which = assignment[len(opened)]
         component = components[which]
         shapes, donor, protons = component["shapes"], component["donor"], component["protons"]
+        large = len(shapes[0]["atoms"]) > LARGE_FRAGMENT_ATOMS
+        per_site = max(LARGE_TRIALS_PER_SITE, 2 * len(shapes))
+        budget = max(LARGE_FAILED_TRIALS, 3 * per_site)
+        if large and failed_in_a_row >= budget:
+            gave_up = budget
+            break
         protonate, reach = flags[which][placed[which]], component["reach"]
         proton = protons[0]
         group = next(g for g in out["metadata"]["groups"] if g["id"] == group_id)
@@ -1249,11 +1262,11 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
                 for attacked in attack_sites
             ]
         if large:
-            trials = trials[:LARGE_TRIALS_PER_SITE]
+            trials = _spread_over_shapes(trials)[:per_site]
         crop_atoms, crop_bonds = _local_submodel(out, group, reach + 12.0)
         for attacked, angle, shape, tilt, transferred in trials:
             attempted_orientations += 1
-            failed_in_a_row += 1
+            failed_in_a_row += large
             trial = _clone_trial(out, crop_atoms, crop_bonds, group)
             if not _open_one(
                 trial, trial["metadata"]["groups"][0], shape, donor, transferred, attacked, angle,
@@ -1266,7 +1279,8 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
                 continue
             _merge_trial(out, trial, group)
             success = True
-            failed_in_a_row = 0
+            if large:
+                failed_in_a_row = 0
             break
         if success:
             opened.append(group_id)
@@ -1297,8 +1311,8 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
             attempts=attempted_orientations,
             suggestions=[
                 *(
-                    [f"The search for this large fragment stops after {LARGE_FAILED_TRIALS} "
-                     "failed trials; use a larger sheet (see --list-reagents for polymers)."]
+                    [f"Search budget exhausted: it stops after {gave_up} failed trials of this "
+                     "large fragment; use a larger sheet (see --list-reagents for polymers)."]
                     if gave_up else []
                 ),
                 _fraction_hint() if recipe.get("fraction") is not None
