@@ -64,3 +64,20 @@ before redaction; this table links those values to the files published here.
 | `reports/modular_RESP_two_model_diagnostic_pilot.json` | `dbf0916a4b690df8cae2a79e22f45a8b8b0901b30c4626c1c83a505fda79ec25` | `d93b7269d80f3eb51c465cd55280c0888ad528dc4aacc123afffa8998da75eae` |
 | `reports/reference_charge_summary.json` | `736983d6fbedb21341dc0c3af9330e8ab7bc063588ea0815c52beba3194aa253` | `9c5bbbdff5c2745596b948036109d50551cf255cb32833b6e60b4d2f596eac6f` |
 | `reports/source_paths_private_backup.json` | `f70dc4d1342e4371d59b463bf9e1f3a8f6936e0113a7c4e3be8f1a097dc660ac` | `fc6db30619800ba8d7a0511d8e25e2d9cb48ce182e5d73ab7674b69643a0b18a` |
+
+## Attribution comments
+
+A personal name in parameter comments (and in the reports that copy them) was replaced by
+`prior-set` in the files below. Parameter values are unchanged. Records written earlier keep
+the SHA-256 of the files before this change.
+
+| file | SHA-256 before | SHA-256 after |
+|---|---|---|
+| `research/parameterization/reports/FRCMOD_COMPARISON_20261105_attempt_001/numeric_flags.csv` | `83a917c68c58ff80ec0d3c3f454b16c5314f18e29034eb194b4b37c439085dee` | `f2c6ba18197700a70474b77ce1731262e6a38990ad19ab70148e76e3d0f60539` |
+| `research/parameterization/reports/FRCMOD_COMPARISON_20261105_attempt_001/numeric_report.html` | `ecaf7de37daed97309e1b78fd09517053542418e09e600626424a896ab314da3` | `174e51629ed5e013db0a61d06dbcfced6097c833ffc08c298556ce69d9e5c094` |
+| `research/parameterization/reports/FRCMOD_COMPARISON_20261105_attempt_001/numeric_terms.csv` | `12b6b9c672311f8f9b360e03845ccf5d3a3c2d2a53e9c16b5484a5a487f06269` | `69c88ba1877a70727571e968a13976b6c4a7e459790d2a136812a59dbe89689d` |
+| `research/parameterization/reports/frcmod_audit.json` | `db23a96be403be04a1fe79c8f93eadeb4bedf3a1a4fccb0a173174afbc273ee1` | `e19592dcf72221e9e79da9ea7d18446cad7ee3f261e859ef2bd5d29b9bfc95ec` |
+| `research/parameterization/reports/frcmod_audit_issues.csv` | `acfcc34adf11c7e141047228e23cf0e556c6634702311eb5dbf7bc3bccb4e83d` | `d51090c574d49f1e3702e2f462f37d7489872cb59198f019a4fe00c8aa121b11` |
+| `resources/reference/current/GO_gaff2_old.frcmod` | `6da950e0c2d5688f49cf0d968cc45f7333abde7d6cfd04f1872b1455b21b1389` | `3a1670159f5819114400fcaf1ba8cd95c42fd36b5ecb159a856fa53fa5d169a9` |
+| `resources/reference/old/gox.frcmod` | `e9187db500c12fb7dcc3182cda699aba58be4b58a7ee0bc574cd5c88cee17dd1` | `01c2824da4b3b7304317218876dd3a42d8cc384e950cb8388e33baed99bdc27f` |
+| `resources/reference/old/rgo.frcmod` | `43c0d3a06cb02bd2bbf135f9519d34e090e9054ed4b30863404a2a22baaccca3` | `5a782215dac053e765452dd332ed53822f23077c7e94246bed2cfdc65d72d619` |
