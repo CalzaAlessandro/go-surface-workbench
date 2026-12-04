@@ -62,7 +62,7 @@ def _functional_labels(residue_name, atoms):
     nbr = lambda a, z: [b for b in a.bond_partners if b.atomic_number == z]
     if residue_name == "OPN":
         for a in heavy:
-            labels[a.idx] = "OPC" if a.atomic_number == 6 else "OPO"
+            labels[a.idx] = "OPNC" if a.atomic_number == 6 else "OPNO"
     else:
         carboxyl = {a.idx for a in heavy if a.atomic_number == 6
                     and sum(1 for o in nbr(a, 8) if len(o.bond_partners) == 1) >= 2}  # fmt: skip
@@ -91,7 +91,7 @@ def _functional_labels(residue_name, atoms):
         if a.atomic_number == 1:
             parent = next((b.idx for b in a.bond_partners if b.idx in inside), None)
             label = labels.get(parent, residue_name[:4])
-            labels[a.idx] = "OPO" if residue_name == "OPN" else label
+            labels[a.idx] = "OPNO" if residue_name == "OPN" else label
     return [labels[a.idx] for a in atoms]
 
 
@@ -107,8 +107,9 @@ def _read_template(path):
         if extra or not rule.get("label") or ("residue" not in rule and "residues" not in rule):
             raise ValueError("Each [[group]] needs a label and residue = name or residues = [numbers]"
                              + (f"; unknown keys {sorted(extra)}" if extra else ""))  # fmt: skip
-        if not re.fullmatch(r"[A-Za-z0-9+\-]{1,4}", str(rule["label"])):
-            raise ValueError(f"Group label {rule['label']!r} must be 1-4 characters")
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,3}", str(rule["label"])):
+            raise ValueError(f"Group label {rule['label']!r} must be 1-4 letters or digits starting with a letter "
+                             "(Amber masks read digits as residue numbers)")
     return data
 
 
@@ -185,11 +186,11 @@ def atom_groups(structure, *, template=None, defaults=None, amino_acids=None, of
                     matched_rules.add(number)
     unused = [data["group"][i]["label"] for i in range(len(data.get("group", []))) if i not in matched_rules]
     new = {labels[a.idx] for r in structure.residues for a in r.atoms if labels[a.idx] != r.name}
-    kept = {r.name for r in structure.residues if all(labels[a.idx] == r.name for a in r.atoms)}
-    if new & kept:
+    clash = new & {r.name for r in structure.residues}
+    if clash:
         raise ValueError(
-            f"Group label(s) {sorted(new & kept)} are already names of other residues of this topology: "
-            "residue masks would select both. Rename those residues or choose other labels"
+            f"Group label(s) {sorted(clash)} are already residue names of this topology: a residue mask "
+            "would select other atoms as well. Rename those residues or choose other labels"
         )
     return labels, unused
 
@@ -312,7 +313,7 @@ def write_template(topology, output):
         "defaults = true            # built-in groups for GO oxygen groups and graft residues",
         'amino_acids = "residue"    # or "backbone_sidechain"',
         "",
-        "# Add or override groups. Labels have at most 4 characters; later rules win.",
+        "# Add or override groups. Labels: 1-4 letters or digits, starting with a letter; later rules win.",
         '# [[group]]\n# label = "TAIL"\n# residues = [1]            # residue numbers of the input topology\n'
         '# atoms = ["CD", "CE", "NZ"]  # omit to take the whole residue',
         "",

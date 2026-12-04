@@ -42,7 +42,7 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `05_dock_boxes.py` | Bounded docking using AutoDock Vina or GNINA (with Vina scoring and CNN disabled) |
 | `06_assemble_docked_complex.py` | Assembles the complete receptor and pre-parameterized ligands in docked pose coordinates |
 | `07_export_gromacs.py` | Exports a completed Amber topology into GROMACS `.top`, `.itp`, and `.gro` |
-| `08_export_openmm.py` | Exports a completed Amber topology into a standalone OpenMM `<System>` XML (`NoCutoff`, `CutoffNonPeriodic`, `PME`) |
+| `08_export_openmm.py` | Exports a completed Amber topology into a standalone OpenMM `<System>` XML (`NoCutoff`, `CutoffNonPeriodic`, `PME`); the `*_openmm.xml` files of the reference bundles hold parameters only, without residue templates |
 | `audit_charges.py` | Descriptive audit and comparison of CURRENT, OLD, and HierGO/OPLS charge assignments |
 | `prepare_QM.py` | Generates Gaussian/MK ESP single-point inputs on explicitly capped finite fragments |
 | `compare_ESP.py` | Evaluates electrostatic potential RMSD across candidate charge sets on identical grids |
@@ -528,7 +528,8 @@ Fill types and charges, write the missing terms into `junction.frcmod`
 check for impropers), set `provenance`, then pass the file to
 `03_prepare_amber.py --parameter-templates` (with `--output-dir`, and `--run` to call LEaP). Protein atom types need their parameters in
 `junction.frcmod`. Nothing blank is guessed. The model needs known formal charges, so an
-imported Amber topology is refused.
+imported Amber topology is refused, and so is a covalently periodic sheet (templates are
+not accepted with `--direct-periodic`).
 
 See [functionalization references](../docs/FUNCTIONALIZATION_LITERATURE.md).
 The anti-addition mechanism represents the design choice implemented in this workbench.
@@ -706,7 +707,8 @@ uv run python go.py decompose --topology compl.prmtop --topology rec.prmtop \
   --topology lig.prmtop --template groups.toml --masks masks.json --output-dir work/view
 ```
 
-Built-in groups separate, for example, epoxide carbons from the epoxide oxygen
+Labels are 1-4 letters or digits starting with a letter, and the opened epoxide is split
+into `OPNC` and `OPNO`. Built-in groups separate, for example, epoxide carbons from the epoxide oxygen
 (`EPC`/`EPO`), hydroxyl carbon from `OH` (`HYC`/`HYO`), the carboxylate from its anchor
 carbon (`COO`/`CXA`), and graft residues by functional group. Solvent and ions are never
 renamed. Residue numbers in your rules refer to the first `--topology` (the complex).

@@ -1,6 +1,6 @@
 #!/bin/bash -l
 #SBATCH --job-name=GO-DFT-bonded
-#SBATCH --partition=cluster-partition
+# Queue: pass your partition on the command line (sbatch --partition=NAME run.slurm).
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=8G

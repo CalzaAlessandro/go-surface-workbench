@@ -1,5 +1,6 @@
 <ForceField>
-  <!-- Standalone OpenMM ForceField for GO_gaff2_v3.2 (converted verbatim from GO_gaff2_v3.2.frcmod) -->
+  <!-- OpenMM ForceField parameter definitions for GO_gaff2_v3.2 (converted verbatim from GO_gaff2_v3.2.frcmod). -->
+  <!-- It has no residue templates: supply templates and charges, or use the System XML of the export tools. -->
   <!-- Parity note: HarmonicBondForce, HarmonicAngleForce, NonbondedForce, and all Proper torsions match -->
   <!-- tleap AmberPrmtopFile to < 1e-4 kcal/mol (0.000000 on proper torsions). Note that OpenMM -->
   <!-- <ForceField> wildcard <Improper> ordering='amber' breaks (I, J, L) peripheral-slot ties via -->

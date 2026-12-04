@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=GO-Espaloma-control
-#SBATCH --partition=cluster-partition
+# Queue: pass your partition on the command line (sbatch --partition=NAME run.slurm).
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2

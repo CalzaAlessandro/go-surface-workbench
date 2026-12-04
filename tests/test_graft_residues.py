@@ -121,3 +121,22 @@ def test_pdb_readers_do_not_join_neighbouring_grafts(tmp_path, step):
     structure = load_file(str(tmp_path / "two.pdb"))
     assert len(structure.bonds) == len(model["bonds"])
     assert len(structure.residues) == len({(a["resid"], a["resname"]) for a in model["atoms"]})
+
+
+@pytest.mark.parametrize("move_hydrogen_back", [False, True])
+def test_pdb_never_cuts_a_hydrogen_off_its_residue(tmp_path, move_hydrogen_back):
+    from parmed import load_file
+
+    from go_builder.model import write_pdb
+
+    model = build_sheet({"nx": 12, "ny": 12, "groups": {"epoxide": 6, "OH": 4}, "seed": 3, "clar": False,
+                         "functionalize": [{"count": 2, "peptide": "Gly-Ala", "protonate_junction": True}]})  # fmt: skip
+    if move_hydrogen_back:  # as in files written before 0.3.0: the epoxide hydrogen still sits in the graft residue
+        atoms = {a["id"]: a for a in model["atoms"]}
+        for event in (e for e in model["metadata"]["events"] if "fragment_atom_mapping" in e):
+            donor = atoms[event["attachment_id"]]
+            atoms[event["transferred_hydrogen_id"]].update(resid=donor["resid"], resname=donor["resname"], name="HZZ")
+    write_pdb(model, tmp_path / "p.pdb", allow_undercoordinated=True)
+    structure = load_file(str(tmp_path / "p.pdb"))
+    assert len(structure.residues) == len({(a["resid"], a["resname"]) for a in model["atoms"]})
+    assert len(structure.bonds) == len(model["bonds"])

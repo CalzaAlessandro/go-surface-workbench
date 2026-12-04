@@ -141,6 +141,8 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
               and "fragment_atom_mapping" in e]  # fmt: skip
     if not events:
         raise ValueError("The model has no grafted molecule; the packaged presets can be used directly")
+    if any(any(b.get("image", [0, 0, 0])) for b in model["bonds"]):
+        raise ValueError("Parameter templates are only accepted for finite sheets: this model is covalently periodic")
     if model.get("metadata", {}).get("formal_charges_unknown"):
         raise ValueError(
             "The formal charges of this model are unknown (imported topology), so neither the sheet "

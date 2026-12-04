@@ -72,7 +72,7 @@ def test_template_overrides_the_built_in_groups(sheet):
 def test_bad_template_is_rejected(sheet):
     folder, _ = sheet
     (folder / "bad.toml").write_text('[[group]]\nlabel = "TOOLONG"\nresidue = "EPX"\n')
-    with pytest.raises(ValueError, match="1-4 characters"):
+    with pytest.raises(ValueError, match="1-4 letters"):
         write_view(folder / "sheet.prmtop", folder / "bad.prmtop", template=folder / "bad.toml")
 
 
@@ -152,7 +152,7 @@ def test_built_in_labels_cannot_collide_with_an_untouched_residue(sheet):
     next(r for r in structure.residues if r.name == "GRT").name = "COO"
     structure.remake_parm()
     structure.save(str(folder / "clash.prmtop"))
-    with pytest.raises(ValueError, match="already names of other residues"):
+    with pytest.raises(ValueError, match="already residue names"):
         write_view(folder / "clash.prmtop", folder / "clash_view.prmtop")
     assert not (folder / "clash_view.prmtop").exists()
 
@@ -167,3 +167,21 @@ def test_cli_keeps_an_empty_strip_mask(sheet, tmp_path):
     assert run.returncode == 0, run.stderr[-800:]
     written = json.loads((tmp_path / "view" / "masks_decomp.json").read_text())
     assert written["strip"] is None and written["receptor"].startswith(":1-")
+
+
+@pytest.mark.parametrize(("rule", "message"), [
+    ('label = "01"\nresidue = "EPX"\natoms = ["OE"]', "starting with a letter"),
+    ('label = "HYD"\nresidue = "EPX"\natoms = ["OE"]\n[[group]]\nlabel = "HYX"\nresidue = "HYD"\natoms = ["CL"]', "already residue names"),
+])  # fmt: skip
+def test_labels_that_would_mislead_masks_are_refused(sheet, rule, message):
+    folder, _ = sheet
+    (folder / "bad_label.toml").write_text(f"[[group]]\n{rule}\n")
+    with pytest.raises(ValueError, match=message):
+        write_view(folder / "sheet.prmtop", folder / "bad_label.prmtop", template=folder / "bad_label.toml")
+
+
+def test_no_built_in_label_is_a_solvent_or_ion_name():
+    from go_builder import decomposition
+
+    labels = {label for table in decomposition.GO_GROUPS.values() for label in table} | {"OPNC", "OPNO", "BB", "SC"}
+    assert not labels & decomposition._SOLVENT_AND_IONS

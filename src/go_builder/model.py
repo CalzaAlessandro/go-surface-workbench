@@ -1276,16 +1276,18 @@ def write_pdb(model: dict, path, *, allow_undercoordinated: bool = False) -> Non
         ordered = sorted(ordered, key=lambda a: first[(a.get("resid", 1), a.get("resname", "GO"))])
         serial = {a["id"]: number for number, a in enumerate(ordered, 1)}
         lines.append("REMARK Atoms grouped by residue; serial numbers are not the JSON atom ids.\n")
+        residue_of = {a["id"]: (a.get("resid", 1), a.get("resname", "GO")) for a in ordered}
         for number, event in enumerate(grafts):
             for atom_id in event["fragment_atom_mapping"].values():
-                if atom_id != event.get("transferred_hydrogen_id"):  # now part of the sheet junction
-                    molecule[atom_id] = number
-    previous = None
+                if atom_id != event.get("transferred_hydrogen_id") and atom_id in residue_of:
+                    molecule[residue_of[atom_id]] = number  # per residue: added or moved H stay with theirs
+    previous_residue = previous = None
     for position, atom in enumerate(ordered):
+        residue = (atom.get("resid", 1), atom.get("resname", "GO"))
         # TER between grafted molecules: readers otherwise join neighbouring amino acids by a peptide bond
-        if position and molecule.get(atom["id"]) != previous:
+        if position and residue != previous_residue and molecule.get(residue) != previous:
             lines.append("TER\n")
-        previous = molecule.get(atom["id"])
+        previous_residue, previous = residue, molecule.get(residue)
         x, y, z = atom["position"]
         if any(not (-999.999 <= float(v) <= 9999.999) for v in (x, y, z)):
             raise ValueError("PDB coordinate range exceeded")

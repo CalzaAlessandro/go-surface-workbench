@@ -87,3 +87,10 @@ def test_unknown_formal_charges_are_refused(grafted, tmp_path):
 def test_checklist_names_improper_centres(grafted, tmp_path):
     write_graft_template(grafted, tmp_path / "t")
     assert "IMPROPER CENTRES" in (tmp_path / "t" / "terms_to_cover.txt").read_text()
+
+
+def test_periodic_sheets_are_refused(grafted, tmp_path):
+    bonds = [dict(b) for b in grafted["bonds"]]
+    bonds[0]["image"] = [1, 0, 0]
+    with pytest.raises(ValueError, match="covalently periodic"):
+        write_graft_template({**grafted, "bonds": bonds}, tmp_path / "p")
