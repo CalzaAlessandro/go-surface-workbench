@@ -1,10 +1,10 @@
 {
   "recorded_at_utc": "2026-11-04T18:37:31.446303+00:00",
-  "job_id": "1468993",
+  "job_id": "job19",
   "array": "0-54%4",
   "wall_time": "5-00:00:00",
-  "partition": "ciamician_cpu",
-  "qos": "ciamician_cpu_caps",
+  "partition": "cluster-partition",
+  "qos": "cluster-qos",
   "cpus_per_task": 16,
   "memory_per_task_GB": 32,
   "remote_directory": "cluster-run/calculations/expanded_resp_panel_20261104_attempt_001",

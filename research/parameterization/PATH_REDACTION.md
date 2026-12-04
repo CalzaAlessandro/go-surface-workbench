@@ -81,3 +81,25 @@ the SHA-256 of the files before this change.
 | `resources/reference/current/GO_gaff2_old.frcmod` | `6da950e0c2d5688f49cf0d968cc45f7333abde7d6cfd04f1872b1455b21b1389` | `3a1670159f5819114400fcaf1ba8cd95c42fd36b5ecb159a856fa53fa5d169a9` |
 | `resources/reference/old/gox.frcmod` | `e9187db500c12fb7dcc3182cda699aba58be4b58a7ee0bc574cd5c88cee17dd1` | `01c2824da4b3b7304317218876dd3a42d8cc384e950cb8388e33baed99bdc27f` |
 | `resources/reference/old/rgo.frcmod` | `43c0d3a06cb02bd2bbf135f9519d34e090e9054ed4b30863404a2a22baaccca3` | `5a782215dac053e765452dd332ed53822f23077c7e94246bed2cfdc65d72d619` |
+
+## Scheduler identifiers
+
+Job numbers, node, partition and queue-policy names and a numeric user id were replaced by
+neutral labels (`job01`, `node-a`, `cluster-partition`, `cluster-qos`) in the report and the raw
+scheduler records below; the same label denotes the same job or node in all of them. States, elapsed
+times and exit codes are unchanged, and `status_payload.py` now reads its directory and job
+numbers from the environment. Job numbers quoted in the text of other documents are
+unchanged. Where a file also appears in a table above, the values here supersede the one
+listed there as "after".
+
+| file | SHA-256 before | SHA-256 after |
+|---|---|---|
+| `reports/QM_SQE_UPDATE_20261104_attempt_001/SCHEDULER_STATUS.json` | `5f3080585c51578c0f78ca70edf5fcd13f05dddb7c9250a1208b026e72b356d6` | `a6d2fc6d139cb3a96fa9752236ccfc8f25fb62b3f1db57dbeb4615dce2c5653f` |
+| `reports/QM_SQE_UPDATE_20261104_attempt_001/EXPANDED_SUBMISSION.json` | `d7d83987cd721b9bc62dffbfb11bb957d77aac30bc41521d3a7307feba7db119` | `b04c44d06a520e6935c8cf38578053c218f7403dbc7ace11a3982bff6bc5087b` |
+| `reports/QM_SQE_UPDATE_20261104_attempt_001/status_payload.py` | `aa9be454457ea70ecace4a90ee77b5d73106e9d0b423747f0a0c5a0da9dd67fd` | `bfe31d0c243266ec69ebeef8d5977cff7e0712e2c521e4e401084953ff9a2f66` |
+| `reports/CHARGE_SCOPE_LIVE_STATUS_20261030_attempt_001.json` | `2f5e6401acd88613e082fbbc2a0a33e236541ce7fe0fe36207c11e74d57a28a9` | `0b298381ea04868e53af2a711e59f422b6e45adf6f5960f5ce09cf8576ba16e2` |
+| `reports/CHARGE_SCOPE_LIVE_STATUS_20261030_attempt_002.json` | `b86bbd4900b4cbc8473187ad2bc6bcb69c6d11e64dbe98096f556579369f55c7` | `b532c9aa80d245ed24bce6635132bc4a304b6323aa3869248e5e36b06ddc163e` |
+| `reports/CHARGE_CONTROLS_UPDATE_20261103_attempt_001/SCHEDULER_STATUS.json` | `b5dc1f621b4749aa9628eb9709ab8181fbb0316b9ee2c1ff22bd8b7af5d65efd` | `092071d319a9f633d2eca83dcdfdd32820cd0b944f347ab19863b68defd35431` |
+| `reports/CORRECTED_SHEETS_CHARGE_CONTROL_20261103_attempt_001/SCHEDULER_STATUS.json` | `3ff3a1de23c2725ee4c6c57b5475aecb090ee3e2953acb46c7d7865ff14a0446` | `a5e34e7827e24e8e3992db88bd0b6a7cdde7944ac91ffc676314beac9119d561` |
+| `reports/QM_SQE_UPDATE_20261104_attempt_001/REPORT.html` | `bbad8133d324bd55ffa8a35c0b6f2d26e0723e751a66b28bc11c9d680ab55f10` | `8fe7ead0f4aab3c8b46344f27c1aa745441a2010b6e0e3fcfcba7f8120ef8547` |
+| `reports/QM_SQE_UPDATE_20261104_attempt_001/build_report.py` | `f203f4a164fda6c419acd85ab15e256adc340eaa76eba7cd85ff266ae5fa40c7` | `5441aa0b378170433c537e3fb9f69ec139ccbed948bdd9d4ba3768585190b5bf` |

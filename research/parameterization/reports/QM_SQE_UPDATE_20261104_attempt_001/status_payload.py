@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
-ROOT = Path('/export/scratch') / os.environ.get('USER', 'USER') / 'GO_PARAMETERIZATION_20261029_fqOFQv/calculations'
+ROOT = Path(os.environ['GO_CAMPAIGN_ROOT'])  # the campaign 'calculations' directory
 
 
 def command(args):
@@ -18,8 +18,8 @@ def command(args):
 
 snapshot = {
     'verified_at_utc': datetime.now(timezone.utc).isoformat(),
-    'queue': command(['squeue', '-j', '1468880,1468993', '-h', '-o', '%i|%T|%M|%R']),
-    'accounting': command(['sacct', '-j', '1468875,1468879,1468880,1468993', '-X', '-P',
+    'queue': command(['squeue', '-j', os.environ['GO_QUEUE_JOB_IDS'], '-h', '-o', '%i|%T|%M|%R']),
+    'accounting': command(['sacct', '-j', os.environ['GO_ACCOUNTING_JOB_IDS'], '-X', '-P',
                            '--format=JobID,State,ExitCode,Elapsed']),
     'whole_sheet': [],
     'expanded_RESP': {},
