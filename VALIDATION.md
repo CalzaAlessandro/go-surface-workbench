@@ -31,6 +31,7 @@
 ## Provisional Edge Lactol (`gaff2_v3.2`)
 - `gaff2_v3.1` verbatim plus seven lactol types; sheets without a lactol get the same types and charges as with `gaff2_v3.1` (charge rounding only).
 - Fitted on two model compounds (benzo- and pyreno-fused): role charges to `HF/6-31G*` ESP (relative RMS `14-16%`), bonds and angles to `ωB97X-D/6-311++G(d,p)` forces and Hessians (regularisation chosen on the same two folds), three hydroxyl torsions to the benzo relaxed scan.
+- Relaxed hydroxyl scans (25 points each): `0.02 kcal/mol` RMS on the fitted benzo compound, `0.13` on the pyreno compound (`GAFF2` with the same charges: `1.27` and `1.32`).
 - The torsion transfer to the pyreno compound is not a blind test: that compound also informed the charges and the bond/angle terms.
 - Not tested: neighbouring oxygen groups against QM, mixed lactol/carboxylate charges, water interaction energies, ring pucker, dynamics. Use it as a provisional preset.
 - Improper torsions on puckered `sp2` sites may differ between LEaP and the direct periodic builder (peripheral atom order), in this preset as in `gaff2_v3.1`.

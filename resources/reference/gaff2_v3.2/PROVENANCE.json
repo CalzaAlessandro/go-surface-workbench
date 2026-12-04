@@ -65,7 +65,7 @@
     },
     "scan_rmse_kcal_mol": {
       "lol_benzo5_a": 0.024,
-      "lol_pyreno5_a": 0.132
+      "lol_pyreno5_a": 0.134
     },
     "scan_points": {
       "lol_benzo5_a": [
@@ -73,7 +73,7 @@
         25
       ],
       "lol_pyreno5_a": [
-        20,
+        25,
         25
       ]
     },
