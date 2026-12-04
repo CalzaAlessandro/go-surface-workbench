@@ -11,7 +11,7 @@
   ],
   "license": "apache-2.0",
   "access_right": "open",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "related_identifiers": [
     {
       "identifier": "https://github.com/CalzaAlessandro/go-surface-workbench",

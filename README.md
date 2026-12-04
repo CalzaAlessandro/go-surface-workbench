@@ -146,7 +146,7 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 
 If you use this software or its parameter libraries, please cite:
 
-Alessandro Calza (2026). *GO Workbench*, version 0.2.0.
+Alessandro Calza (2026). *GO Workbench*, version 0.3.0.
 [DOI: 10.5281/zenodo.24119848](https://doi.org/10.5281/zenodo.24119848).
 
 Citation metadata is available in [CITATION.cff](CITATION.cff).
@@ -158,7 +158,7 @@ Citation metadata is available in [CITATION.cff](CITATION.cff).
 @software{Calza2026GOWorkbench,
   author = {Alessandro Calza},
   title = {GO Workbench},
-  version = {0.2.0},
+  version = {0.3.0},
   year = {2026},
   doi = {10.5281/zenodo.24119848},
   url = {https://github.com/CalzaAlessandro/go-surface-workbench}

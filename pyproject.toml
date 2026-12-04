@@ -1,6 +1,6 @@
 [project]
 name = "go-builder"
-version = "0.2.0"
+version = "0.3.0"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "THIRD_PARTY.md"]

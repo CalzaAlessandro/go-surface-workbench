@@ -3,7 +3,7 @@ message: "If you use this software or its parameterization toolchain, please cit
 title: "GO Workbench"
 type: software
 license: Apache-2.0
-version: "0.2.0"
+version: "0.3.0"
 date-released: "2026-12-04"
 repository-code: "https://github.com/CalzaAlessandro/go-surface-workbench"
 authors:
