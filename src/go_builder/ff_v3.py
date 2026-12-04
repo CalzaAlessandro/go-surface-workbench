@@ -893,7 +893,7 @@ def _compute_dual_regime_l0_charges(
 
     # The archived mixed P3 + carboxylate predictor includes its own anchor.
     # The frozen P1+2 charge model starts at distance one.
-    min_distance = 0 if close_six_decimals and any(r in V31_NEW_ROLES + V32_LACTOL_ROLES for r in roles) else 1
+    min_distance = 0 if close_six_decimals and any(r in V31_NEW_ROLES for r in roles) else 1
     anchor_targets: list[tuple[int, list[tuple[int, float]], float]] = []
     if abs(delta_sheet) > 0.0 and n_coo > 0:
         m_mat = np.zeros((n_atoms, 4), dtype=float)

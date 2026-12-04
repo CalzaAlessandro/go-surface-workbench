@@ -123,7 +123,7 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 ## Roadmap
 
 - **Available now:** Explicit-solvent boxes (`--solvate`), direct periodic topology writers, sheet construction, spatial oxidation & pore modes (including branched Lerf–Klinowski islands and `--clar` Kekulé screening), $O(N)$ structural checks, `gaff2_v3` + `L0_v2` Amber parameterization, custom charges, multi-format exports, covalent epoxide opening and docking preparation, cross-engine GROMACS and OpenMM exporters, the optional `gaff2_v3.1` edge-motif preset, and covalent grafting (amino acids, PEG, PEI, cyclodextrins and user structures) with pH-dependent protonation, as geometry.
-- **In progress:** force-field parameters for graft junctions and edge lactols, large-sheet quantum-chemical electrostatic benchmarks, charge-model comparison and adsorption benchmarks against quantum chemistry and experiment.
+- **In progress:** force-field parameters for graft junctions (a fill-in template and decomposition views are available; edge lactols have a provisional `gaff2_v3.2` preset), large-sheet quantum-chemical electrostatic benchmarks, charge-model comparison and adsorption benchmarks against quantum chemistry and experiment.
 - **Planned:** additional force-field presets (`OPLS-AA`, `OpenFF`, `CHARMM36m`), longer periodic MD validation and automated explicit-solvent MD protocols.
 
 ## Documentation

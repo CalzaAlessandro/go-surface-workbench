@@ -1,0 +1,47 @@
+"""The fill-in template covers every atom, pre-fills only what a preset covers and round-trips."""
+
+import json
+
+import pytest
+
+from go_builder.build import build_sheet
+from go_builder.ff_v3 import assign_gaff2_v3
+from go_builder.graft_template import write_graft_template
+
+
+@pytest.fixture(scope="module")
+def grafted():
+    return build_sheet({"nx": 12, "ny": 12, "groups": {"epoxide": 5, "OH": 4, "COO": 2}, "seed": 3, "clar": False,
+                        "functionalize": [{"amino_acid": "LYS", "count": 1}]})
+
+
+def test_template_leaves_junction_and_graft_blank(grafted, tmp_path):
+    result = write_graft_template(grafted, tmp_path / "t")
+    data = json.loads((tmp_path / "t" / "template.json").read_text())
+    assert len(data["atoms"]) == len(grafted["atoms"])
+    blank = [a for a in data["atoms"] if a["atom_type"] is None]
+    assert len(blank) == result["blank_atoms"]
+    assert {a["resname"] for a in blank} == {"LYS", "OPN"}
+    assert all(a["charge"] is None for a in blank)
+    budget = data["charge_budget"]
+    assert budget["prefilled_sum"] + budget["left_for_blank_atoms"] == pytest.approx(budget["model_formal_charge"], abs=1e-5)
+    assert "CROSS" in (tmp_path / "t" / "terms_to_cover.txt").read_text()
+
+
+def test_template_is_refused_until_filled_then_accepted(grafted, tmp_path):
+    write_graft_template(grafted, tmp_path / "t")
+    data = json.loads((tmp_path / "t" / "template.json").read_text())
+    with pytest.raises(ValueError):
+        assign_gaff2_v3(grafted, parameter_templates=data)
+    blank = [a for a in data["atoms"] if a["atom_type"] is None]
+    share = data["charge_budget"]["left_for_blank_atoms"] / len(blank)
+    for atom in blank:  # placeholder values: only the round trip is tested
+        atom.update(atom_type="c3", charge=share)
+    data["provenance"] = "test placeholder"
+    assigned = assign_gaff2_v3(grafted, parameter_templates=data)
+    assert assigned["metadata"]["requires_parameterization"] is False
+
+
+def test_models_without_grafts_are_refused(tmp_path):
+    with pytest.raises(ValueError, match="no grafted molecule"):
+        write_graft_template(build_sheet({"nx": 6, "ny": 6, "groups": {"OH": 2}, "seed": 1, "clar": False}), tmp_path / "x")

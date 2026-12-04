@@ -1733,24 +1733,35 @@
     <Angle class1="k5" class2="k6" class3="k7" angle="1.9076541227" k="452.51968320"/>
     <Angle class1="k7" class2="k6" class3="k7" angle="1.8913401811" k="298.14430880"/>
     <Angle class1="ga" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
+    <Angle class1="gc" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
+    <Angle class1="gd" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
+    <Angle class1="gk" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
+    <Angle class1="gl" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
     <Angle class1="g2" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
     <Angle class1="g5" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
     <Angle class1="gv" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
-    <Angle class1="gk" class2="gb" class3="k1" angle="2.1028220756" k="279.54977600"/>
     <Angle class1="g6" class2="gb" class3="k1" angle="2.0385445663" k="538.06240000"/>
     <Angle class1="gx" class2="gb" class3="k1" angle="2.0385445663" k="538.06240000"/>
     <Angle class1="gy" class2="gb" class3="k1" angle="2.0385445663" k="538.06240000"/>
     <Angle class1="gz" class2="gb" class3="k1" angle="2.0385445663" k="538.06240000"/>
     <Angle class1="ge" class2="gb" class3="k1" angle="2.0385445663" k="538.06240000"/>
+    <Angle class1="g8" class2="gb" class3="k1" angle="2.0385445663" k="538.06240000"/>
+    <Angle class1="k1" class2="gb" class3="k1" angle="2.0385445663" k="538.06240000"/>
+    <Angle class1="k1" class2="gb" class3="k6" angle="2.0385445663" k="538.06240000"/>
+    <Angle class1="gc" class2="gb" class3="k6" angle="2.0844830285" k="306.20185600"/>
+    <Angle class1="gd" class2="gb" class3="k6" angle="2.0844830285" k="306.20185600"/>
+    <Angle class1="gk" class2="gb" class3="k6" angle="2.0844830285" k="306.20185600"/>
+    <Angle class1="gl" class2="gb" class3="k6" angle="2.0844830285" k="306.20185600"/>
     <Angle class1="g2" class2="gb" class3="k6" angle="2.0844830285" k="306.20185600"/>
     <Angle class1="g5" class2="gb" class3="k6" angle="2.0844830285" k="306.20185600"/>
     <Angle class1="gv" class2="gb" class3="k6" angle="2.0844830285" k="306.20185600"/>
-    <Angle class1="gk" class2="gb" class3="k6" angle="2.0844830285" k="306.20185600"/>
     <Angle class1="g6" class2="gb" class3="k6" angle="2.0385445663" k="538.06240000"/>
     <Angle class1="gx" class2="gb" class3="k6" angle="2.0385445663" k="538.06240000"/>
     <Angle class1="gy" class2="gb" class3="k6" angle="2.0385445663" k="538.06240000"/>
     <Angle class1="gz" class2="gb" class3="k6" angle="2.0385445663" k="538.06240000"/>
     <Angle class1="ge" class2="gb" class3="k6" angle="2.0385445663" k="538.06240000"/>
+    <Angle class1="g8" class2="gb" class3="k6" angle="2.0385445663" k="538.06240000"/>
+    <Angle class1="k6" class2="gb" class3="k6" angle="2.0385445663" k="538.06240000"/>
   </HarmonicAngleForce>
   <PeriodicTorsionForce ordering="amber">
     <Proper class1="ga" class2="ga" class3="gk" class4="ga" periodicity1="2" phase1="3.1415926536" k1="4.1840000000"/>

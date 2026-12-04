@@ -34,6 +34,8 @@ STAGES = (
     "snapshot",
     "dock",
     "alignment",
+    "decompose",
+    "graft-template",
     "run",
 )
 
@@ -689,6 +691,31 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--backup-dir", type=Path, required=True)
         parser.add_argument("--default-mask")
         parser.add_argument("--apply", action="store_true")
+    elif stage == "graft-template":
+        parser.add_argument("--model", required=True, type=Path, help="Grafted model JSON")
+        parser.add_argument("--output-dir", required=True, type=Path)
+        parser.add_argument("--preset", default="gaff2_v3", help="Preset used for the sheet atoms")
+        parser.add_argument(
+            "--amberhome", type=Path,
+            help="AmberTools folder: pre-fill ff14SB charges of amino-acid atoms away from the grafted amine",
+        )
+    elif stage == "decompose":
+        parser.add_argument(
+            "--topology", required=True, type=Path, action="append",
+            help="Amber prmtop; repeat for complex, receptor and ligand",
+        )
+        parser.add_argument("--output-dir", type=Path, help="Folder for the views and their group maps")
+        parser.add_argument("--template", type=Path, help="TOML file with your own groups (see --write-template)")
+        parser.add_argument(
+            "--write-template", type=Path,
+            help="Write a pre-filled template from the first topology and exit",
+        )
+        parser.add_argument(
+            "--amino-acids", choices=("residue", "backbone_sidechain"),
+            help="Keep amino acids whole (default) or split backbone and side chain",
+        )
+        parser.add_argument("--no-defaults", action="store_true", help="Use only the template's own groups")
+        parser.add_argument("--masks", type=Path, help="masks.json of `complex`: rewrite it in the new numbering")
     elif stage == "check":
         parser.add_argument("--model", required=True, type=Path)
         parser.add_argument(
@@ -1922,6 +1949,15 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
         return patch_inputs(
             args.paths, args.backup_dir, apply=args.apply, default_mask=args.default_mask
         )
+    if stage == "decompose":
+        return _decompose(args)
+    if stage == "graft-template":
+        from .graft_template import write_graft_template
+
+        result = write_graft_template(
+            _read(args.model), args.output_dir, preset=args.preset, amber_home=args.amberhome
+        )
+        return {"status": "GRAFT_TEMPLATE_WRITTEN", **result}
     if stage == "snapshot":
         from .snapshot import prepare_docking_receptor
 
@@ -2386,6 +2422,39 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
         "chemistry": compute_chemistry_summary(model),
         "gbsa": gbsa_readiness(model),
     }
+
+
+def _decompose(args):
+    from .decomposition import translate_mask, write_template, write_view
+
+    if args.write_template:
+        return {"status": "TEMPLATE_WRITTEN", "template": write_template(args.topology[0], args.write_template)}
+    if args.output_dir is None:
+        raise ValueError("--output-dir is required unless --write-template is given")
+    names = [path.stem for path in args.topology]
+    if len(set(names)) != len(names):
+        raise ValueError("Topology file names must differ: the views are named after them")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    views = [
+        write_view(
+            path, args.output_dir / f"{path.stem}_decomp.prmtop", template=args.template,
+            defaults=False if args.no_defaults else None, amino_acids=args.amino_acids,
+        )
+        for path in args.topology
+    ]
+    result = {"status": "DECOMPOSITION_VIEWS_WRITTEN", "views": views,
+              "note": "Analysis only: same atoms, order and energies; sum the rows of a group using the group maps."}
+    if args.masks:
+        masks = json.loads(args.masks.read_text())
+        first = views[0]["ranges"]  # the complex topology comes first
+        translated = {k: translate_mask(v, first) if isinstance(v, str) else [translate_mask(m, first) for m in v]
+                      for k, v in masks.items()}
+        target = args.output_dir / "masks_decomp.json"
+        target.write_text(json.dumps(translated, indent=2) + "\n")
+        result["masks"] = str(target)
+    for view in views:
+        view.pop("ranges")
+    return result
 
 
 def main(stage: str | None = None, argv: list[str] | None = None) -> int:

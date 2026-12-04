@@ -46,13 +46,15 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `audit_charges.py` | Descriptive audit and comparison of CURRENT, OLD, and HierGO/OPLS charge assignments |
 | `prepare_QM.py` | Generates Gaussian/MK ESP single-point inputs on explicitly capped finite fragments |
 | `compare_ESP.py` | Evaluates electrostatic potential RMSD across candidate charge sets on identical grids |
+| `10_decomposition_view.py` | Analysis-only copies of a prmtop with finer residues for per-residue decomposition |
+| `11_graft_template.py` | Fill-in parameter template (`--parameter-templates`) for a grafted sheet |
 | `import_Amber.py` | Alternative entry point to 01: imports existing topologies without guessing bonds |
 | `check_model.py` | Inspects molecular graphs, GBSA prerequisites, and selection masks |
 | `update_alignment.py` | Audits and migrates CPPTRAJ alignment inputs with automatic backups |
 
 All commands are accessible via the `go.py` unified CLI: `fragment`, `build`,
 `functionalize`, `amber`, `gromacs`, `openmm`, `audit`, `qm`, `esp-import`, `esp`, `import`,
-`check`, `snapshot`, `dock`, `complex`, `alignment`. Run `go.py <command> --help`
+`check`, `snapshot`, `dock`, `complex`, `alignment`, `decompose`, `graft-template`. Run `go.py <command> --help`
 to list specific options.
 
 ## Generating a Graphene Oxide Sheet
@@ -117,10 +119,10 @@ The generator reports actual group counts; requests exceeding site capacity or
 unresolvable packing collisions fail gracefully with exit code 1 without truncating counts.
 
 `lactol` places the cyclic hemiacetal of the five-ring edge lactone (the C=O
-carbon becomes CH(OH); `faces` picks the side of the hydroxyl). It is geometry
-only: no packaged force field has validated types, charges or bonded terms for
-it, so Amber preparation rejects such sheets unless dedicated parameter templates
-are supplied. It is never added by composition targets.
+carbon becomes CH(OH); `faces` picks the side of the hydroxyl). Export it with
+`--preset gaff2_v3.2`, which keeps `gaff2_v3.1` unchanged and adds **provisional**
+lactol parameters (types `k1`-`k7`); the other presets reject it. It is never added
+by composition targets.
 
 **Edges include hole and vacancy rims.** All edge groups are placed on rim
 carbons as well as on the outer perimeter, pointing into the pore. Ring groups
@@ -491,6 +493,31 @@ with its new hydroxyl), until valid `--parameter-templates` are supplied, includ
 charges, and dedicated `frcmod` files. Epoxide partial charges are not reused on
 opened products. See [FRAGMENTS.md](../docs/FRAGMENTS.md) and [CHARGES.md](../docs/CHARGES.md).
 
+### Residue names of grafted sheets
+
+The opened epoxide, including the hydroxyl hydrogen, is residue `OPN`. Amino acids
+and peptides get one residue per amino acid with the usual codes and PDB atom names
+(`HIE`/`HID`/`HIP`, `ASH`, `GLH`, `LYN`, `CYM` follow the built protonation; `NHE` is a
+C-terminal amide). Built-in reagents have their own code (`PEG`, `PEI`, `PBC`, `BCD`,
+`EDA`, ...); a supplied molecule uses `metadata.residue_name` of its fragment, or `MOL`.
+The anchored amino acid keeps its usual name although its nitrogen is a secondary
+amine: the standard protein library does not describe it.
+
+### Parameter template for a grafted sheet
+
+```bash
+uv run python go.py graft-template --model work/GO_graft.json --output-dir work/graft_params \
+  --preset gaff2_v3 --amberhome $AMBERHOME      # --amberhome is optional
+```
+
+`template.json` pre-fills the sheet atoms from the chosen preset (taken from a copy of
+the sheet in which each graft is a hydroxyl) and, with `--amberhome`, the ff14SB charges
+of amino-acid atoms away from the grafted amine. Junction and grafted atoms stay blank.
+Fill types and charges, write the missing terms into `junction.frcmod`
+(`terms_to_cover.txt` lists them), set `provenance`, then pass the file to
+`03_prepare_amber.py --parameter-templates`. Protein atom types need their parameters in
+`junction.frcmod`. Nothing blank is guessed.
+
 See [functionalization references](../docs/FUNCTIONALIZATION_LITERATURE.md).
 The anti-addition mechanism represents the design choice implemented in this workbench.
 
@@ -654,6 +681,26 @@ and must not be severed during binding affinity evaluations.
 cell parameters (`null` if absent) without inferring missing bonds or formal charges.
 It identifies basal `EPX` epoxides matching expected local graph patterns. Amber topologies
 do not store bond orders: numerical import does not guess chemical hybridization.
+
+### Decomposition views
+
+`idecomp` reports one row per residue. A *decomposition view* is a copy of a prmtop in
+which only residue boundaries and names change, so energies, radii and trajectories are
+unchanged; use it for analysis only.
+
+```bash
+uv run python go.py decompose --topology compl.prmtop --write-template groups.toml
+uv run python go.py decompose --topology compl.prmtop --topology rec.prmtop \
+  --topology lig.prmtop --template groups.toml --masks masks.json --output-dir work/view
+```
+
+Built-in groups separate, for example, epoxide carbons from the epoxide oxygen
+(`EPC`/`EPO`), hydroxyl carbon from `OH` (`HYC`/`HYO`), the carboxylate from its anchor
+carbon (`COO`/`CXA`), and graft residues by functional group. Amino acids stay whole
+unless `--amino-acids backbone_sidechain`. Your own `[[group]]` rules (by residue name or
+number and atom names) override them. Atoms of a group that are not contiguous appear as
+several residues with the same name: add the rows listed in `*_groups.csv`. A covalent
+graft is part of the receptor and appears only as per-residue terms.
 
 ## Charge Derivation: Audits & Validation
 

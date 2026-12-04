@@ -57,7 +57,8 @@
     "qm_bonded": "wB97XD/6-311++G(d,p) optimisation, Hessian and relaxed H-O-C-O scans (gas phase)",
     "qm_charges": "HF/6-31G* Merz-Kollman ESP",
     "models": "benzo- and pyreno-fused cyclic hemiacetals (two compounds)",
-    "fit": "role charges; bonds and angles on force and Hessian; three H-O-C-X torsions on the benzo scan",
+    "fit": "role charges; bonds and angles on force and Hessian (regularisation chosen on the same two folds); three H-O-C-X torsions on the benzo scan",
+    "scan_note": "the pyreno scan tests torsion transfer only: that compound informed charges, bonds and angles",
     "esp_rrms": {
       "lol_benzo5_a": 0.1422,
       "lol_pyreno5_a": 0.1615
@@ -76,7 +77,7 @@
         25
       ]
     },
-    "angles_added_for_sheet_environments": 19,
+    "angles_added_for_sheet_environments": 30,
     "not_tested": [
       "neighbouring oxygen groups",
       "water interaction energies",
@@ -174,12 +175,12 @@
       "bytes": 1088
     },
     "GO_gaff2_v3.2.frcmod": {
-      "sha256": "c145ca268ea21e8556d20716b011c62fc030948cb75005941b130bf51139ed5a",
-      "bytes": 68206
+      "sha256": "7cec739f2865d7454d181ee16625a911290c51fa4dc0d6d34f226c19b9a80a75",
+      "bytes": 68547
     },
     "GO_gaff2_v3.2_ffbonded.itp": {
-      "sha256": "54024a9926ebcf692bb9a9b5d0268b3460171c44c0b14111ffc5be8a47333053",
-      "bytes": 112998
+      "sha256": "657e3f4897b30383a577767a313105172ec96ba86e54ac60442c04e221e5c922",
+      "bytes": 113603
     },
     "GO_gaff2_v3.2_ffnonbonded.itp": {
       "sha256": "967b5dd690cc3379062e1e1e8531533db8e6c7440d7dcb5bb743a045b451279d",
@@ -190,8 +191,8 @@
       "bytes": 3439
     },
     "GO_gaff2_v3.2_openmm.xml": {
-      "sha256": "4a1f8a5e40f5ae95ca8377ed628f62ef7f31215f5ac29b58dc7746b282ec145d",
-      "bytes": 186402
+      "sha256": "46c80c3a51638f617a24acbd75402fe24ef307e12c3d49409e0fe2a41129648d",
+      "bytes": 187359
     },
     "GRT_gaff2_v3.2.lib": {
       "sha256": "5f2abeb3c79f4ebea2aa3b8007bdf3b7600fae1f994e597e40ddc2a85481dec1",

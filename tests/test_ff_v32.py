@@ -80,6 +80,48 @@ def test_leap_builds_lactol_sheets(tmp_path):
         assert result["preset"] == "gaff2_v3.2"
 
 
+def test_every_carbon_type_can_neighbour_a_lactol_ipso_carbon():
+    lines = (DEFAULT_V32_REFERENCE / "GO_gaff2_v3.2.frcmod").read_text().split("\nANGLE\n")[1].split("\n\n")[0]
+    angles = {tuple(part.strip() for part in line[:8].split("-")) for line in lines.splitlines()}
+    for x in ("ga", "gb", "gc", "gd", "gk", "gl", "g2", "g5", "gv", "g6", "gx", "gy", "gz", "ge", "g8", "k1", "k6"):
+        for k in ("k1", "k6"):
+            assert (x, "gb", k) in angles or (k, "gb", x) in angles, (x, k)
+
+
+def _embedded(smiles):
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    AllChem.EmbedMolecule(mol, randomSeed=5)
+    xyz = mol.GetConformer().GetPositions()
+    atoms = [{"id": a.GetIdx() + 1, "element": a.GetSymbol(), "formal_charge": 0, "metadata": {},
+              "name": f"{a.GetSymbol()}{a.GetIdx() + 1}", "resname": "MOD", "resid": 1,
+              "position": xyz[a.GetIdx()].tolist()} for a in mol.GetAtoms()]
+    bonds = [{"a": b.GetBeginAtomIdx() + 1, "b": b.GetEndAtomIdx() + 1, "order": b.GetBondTypeAsDouble()}
+             for b in mol.GetBonds()]
+    return {"schema_version": 1, "name": "fused", "pbc": [False] * 3, "cell": None, "atoms": atoms, "bonds": bonds, "metadata": {}}
+
+
+def test_lactol_fused_next_to_a_lactone_is_parameterized():
+    parm, assigned, _ = build_v3_parmed_structure(
+        _embedded("OC1OCC2=C1COC(=O)C2=C3C=CC=C3"), preset="gaff2_v3.2", allow_finite=True
+    )
+    assert {"LL5", "LA5"} <= {a["resname"] for a in assigned["atoms"]}
+
+
+def test_a_lactol_does_not_change_how_a_carboxylate_is_charged():
+    spec = {"nx": 9, "ny": 9, "groups": {"COO": 2, "OH": 4}, "seed": 6, "clar": False}
+    plain = build_sheet(spec)
+    old = assign_gaff2_v3(plain)
+    new = assign_gaff2_v32(plain)
+    assert [a["charge"] for a in new["atoms"]] == pytest.approx([a["charge"] for a in old["atoms"]], abs=2e-6)
+    mixed = assign_gaff2_v32(build_sheet({**spec, "groups": {**spec["groups"], "lactol": 1}}))
+    anchors = [a["charge"] for a in mixed["atoms"] if a["metadata"].get("v3_role") == "COO_anchor"]
+    reference = [a["charge"] for a in old["atoms"] if a["metadata"].get("v3_role") == "COO_anchor"]
+    assert anchors == pytest.approx(reference, abs=0.02)
+
+
 def test_advice_points_to_the_provisional_preset():
     model = build_sheet(LACTOL_SHEET)
     lines = "\n".join(force_field_advice(model, {}))
