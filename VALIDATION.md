@@ -1,7 +1,7 @@
 # Software and Force-Field Validation Status
 
 ## Automated Regression Suite
-- Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.2.0): **631 passed, 10 skipped** (the skips need external programs such as AmberTools), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules and lactols are geometry only: the Amber parameterization rejects them.
+- Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04): **679 passed** with AmberTools 24 on the path (tests that need external programs are skipped without them), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules and lactols are geometry only: the Amber parameterization rejects them.
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
 
 ## Core Amber Force-Field Validation (`gaff2_v3` + `L0_v2`)
@@ -27,6 +27,11 @@
 ## Optional Edge-Motif Extension (`gaff2_v3.1` / GAFF2-GO 1.1)
 - Adds phenolic, ether and lactone edge motifs (`12` additional atom types); `gaff2_v3` output is unchanged by the extension; shared motifs differ between the two presets only by charge rounding (`≤ 0.5 × 10⁻⁶ e` per atom in the regression tests).
 - ESP against `HF/6-31G*` with the local (`L0_v2`-type) charges on single-motif extended sheets: RRMS between `18.6%` and `22.7%` (6 sheets). A first set of ternary mixed sheets ranged from `23%` to `46%` (4 sheets with low RHF singlet-stability eigenvalues, `0.016–0.041`). Eight new mixed sheets built with a Hückel-gap filter give `18.5–23.2%` for the 6 neutral and `10.7–11.7%` (RMSE `5.1–5.5 kcal/mol/e`) for the 2 anionic ones; their internal singlet eigenvalues are higher (`0.052–0.090`), but **all eight HF references still carry an external RHF→UHF instability**, so these numbers are measured against flagged references. The `EF2` and `LC5` templates are extrapolations without dedicated QM validation. Per-sheet tables for these mixed-sheet panels are research results not yet bundled in this repository.
+
+## Parameter coverage for neighbouring groups (2026-12-04)
+- Every bond, angle and torsion centre between any two lattice carbon types is present in `gaff2_v3`, `gaff2_v3.1` and `gaff2_v3.2` (regression test).
+- No missing term on about 800 built sheets (all group pairs, pore and vacancy rims, dense epoxides) and on about 2000 small molecules with two neighbouring edge groups. This checks that parameters exist, not that they are accurate for those neighbours.
+- Grafted junctions are outside the presets.
 
 ## Provisional Edge Lactol (`gaff2_v3.2`)
 - `gaff2_v3.1` verbatim plus seven lactol types; sheets without a lactol get the same types and charges as with `gaff2_v3.1` (charge rounding only).

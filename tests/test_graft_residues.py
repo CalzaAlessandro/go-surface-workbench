@@ -53,3 +53,25 @@ def test_histidine_name_follows_the_built_protonation(ph, expected):
 def test_reagents_get_their_own_code():
     _, _, residues = graft({"reagent": "PEG4-NH2"})
     assert [name for name, _ in residues] == ["PEG"]
+
+
+def test_serine_grafted_through_its_oxygen_keeps_backbone_names():
+    _, _, residues = graft({"peptide": "Met-Ser-Ala", "attach": 2})
+    serine = next(atoms for name, atoms in residues if name == "SER")
+    assert {"N", "CA", "CB", "OG", "C", "O"} <= set(serine)
+
+
+@pytest.mark.parametrize("last", ["Asn", "Gln"])
+def test_amide_cap_is_taken_from_the_backbone_not_the_side_chain(last):
+    _, _, residues = graft({"peptide": f"Met-{last}", "c_term": "amide"})
+    assert [name for name, _ in residues] == ["MET", last.upper(), "NHE"]
+    side = {"Asn": "ND2", "Gln": "NE2"}[last]
+    assert {"N", "CA", "C", "O", side} <= set(residues[1][1])
+
+
+def test_reserved_residue_names_are_refused_for_supplied_molecules():
+    from go_builder.graft_residues import _fallback_code
+
+    with pytest.raises(ValueError, match="reserved"):
+        _fallback_code({"metadata": {"residue_name": "HYD"}})
+    assert _fallback_code({"metadata": {"residue_name": "dye"}}) == "DYE"

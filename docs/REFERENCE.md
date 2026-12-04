@@ -512,10 +512,12 @@ uv run python go.py graft-template --model work/GO_graft.json --output-dir work/
 
 `template.json` pre-fills the sheet atoms from the chosen preset (taken from a copy of
 the sheet in which each graft is a hydroxyl) and, with `--amberhome`, the ff14SB charges
-of amino-acid atoms away from the grafted amine. Junction and grafted atoms stay blank.
+of the amino-acid residues that the library describes: whole residues away from the graft
+and, for a residue grafted through its alpha amine, everything but `N`, `H`, `CA` and `HA`.
+A residue grafted through a side chain stays blank. Junction and grafted atoms stay blank.
 Fill types and charges, write the missing terms into `junction.frcmod`
 (`terms_to_cover.txt` lists them), set `provenance`, then pass the file to
-`03_prepare_amber.py --parameter-templates`. Protein atom types need their parameters in
+`03_prepare_amber.py --parameter-templates` (with `--output-dir`, and `--run` to call LEaP). Protein atom types need their parameters in
 `junction.frcmod`. Nothing blank is guessed.
 
 See [functionalization references](../docs/FUNCTIONALIZATION_LITERATURE.md).
@@ -696,7 +698,9 @@ uv run python go.py decompose --topology compl.prmtop --topology rec.prmtop \
 
 Built-in groups separate, for example, epoxide carbons from the epoxide oxygen
 (`EPC`/`EPO`), hydroxyl carbon from `OH` (`HYC`/`HYO`), the carboxylate from its anchor
-carbon (`COO`/`CXA`), and graft residues by functional group. Amino acids stay whole
+carbon (`COO`/`CXA`), and graft residues by functional group. Solvent and ions are never
+renamed. Residue numbers in your rules refer to the first `--topology` (the complex).
+Amino acids stay whole
 unless `--amino-acids backbone_sidechain`. Your own `[[group]]` rules (by residue name or
 number and atom names) override them. Atoms of a group that are not contiguous appear as
 several residues with the same name: add the rows listed in `*_groups.csv`. A covalent

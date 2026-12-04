@@ -97,7 +97,8 @@ def _residue_names(code, heavy, adjacency, elements):
     nbr = lambda i, e: [j for j in adjacency[i] if j in heavy and elements[j] == e]
     for carbonyl in sorted(heavy):
         oxygens = nbr(carbonyl, "O")
-        if elements[carbonyl] != "C" or not oxygens:
+        # sp2 only: a CH2-O side chain (SER, THR) grafted through its oxygen is four-coordinate
+        if elements[carbonyl] != "C" or not oxygens or len(adjacency[carbonyl]) != 3:
             continue
         for ca in nbr(carbonyl, "C"):
             for nitrogen in nbr(ca, "N"):
@@ -148,6 +149,18 @@ def _protonation_name(code, named, hydrogens_of, junction):
     return code
 
 
+def _amide_cap(heavy, adjacency, elements):
+    """Nitrogen of a C-terminal amide: on the carbonyl carbon whose alpha carbon carries the backbone N."""
+    nbr = lambda i, e: [j for j in adjacency[i] if elements[j] == e]
+    for carbonyl in sorted(heavy):
+        if elements[carbonyl] != "C" or len(adjacency[carbonyl]) != 3 or len(nbr(carbonyl, "O")) != 1:
+            continue
+        for ca in nbr(carbonyl, "C"):
+            if ca in heavy and nbr(ca, "N") and len(nbr(carbonyl, "N")) == 1:
+                return nbr(carbonyl, "N")[0]
+    return None
+
+
 def _amino_acid_residues(fragment):
     """[(code, heavy fragment ids)] for amino-acid and peptide fragments, else None."""
     metadata = fragment.get("metadata", {})
@@ -157,12 +170,7 @@ def _amino_acid_residues(fragment):
         residues = [(r["code"], {i for i in r["heavy_atom_ids"] if i in elements}) for r in records]
         if metadata["peptide"].get("c_term") == "amide":
             code, heavy = residues[-1]
-            adjacency = _adjacency(fragment)
-            cap = next((i for i in heavy if elements[i] == "N"
-                        and any(elements[j] == "C" and any(elements[k] == "O" for k in adjacency[j])
-                                for j in adjacency[i])
-                        and not any(elements[j] == "C" and not any(elements[k] == "O" for k in adjacency[j])
-                                    for j in adjacency[i])), None)  # fmt: skip
+            cap = _amide_cap(heavy, _adjacency(fragment), elements)
             if cap is not None:
                 residues[-1] = (code, heavy - {cap})
                 residues.append(("NHE", {cap}))
@@ -183,12 +191,21 @@ def _adjacency(fragment):
     return adjacency
 
 
+# names with a meaning of their own in the presets, the protein library or water and ion models
+_RESERVED = frozenset(
+    "GGG GRT HYD CAB CBX CBD EPX EP2 EP3 EP4 EPH EH2 EH3 EH4 EPT ET2 ET3 ET4 PHN ETH EF1 EF2 LA6 LC6 LA5 LC5 "
+    "LL5 OPN NHE ACE NME WAT HOH LIG".split()
+) | frozenset(_SIDE_CHAINS) | frozenset("HIE HID HIP ASH GLH LYN CYM CYX".split())
+
+
 def _fallback_code(fragment):
     metadata = fragment.get("metadata", {})
     declared = metadata.get("residue_name")
     if declared is not None:
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,2}", str(declared)):
             raise ValueError(f"residue_name must be 1-3 letters or digits, got {declared!r}")
+        if str(declared).upper() in _RESERVED:
+            raise ValueError(f"residue_name {declared!r} is reserved (GO group, protein, water or ion residue)")
         return str(declared).upper()
     reagent = metadata.get("reagent")
     return reagent_code(reagent["name"]) if reagent else DEFAULT_CODE
@@ -236,8 +253,11 @@ def assign_graft_residues(model, event, fragment, first_resid) -> int:
         named = _residue_names(code, heavy, adjacency, elements) if code in _SIDE_CHAINS else None
         if code == "NHE":
             named = {next(iter(heavy)): "N"}
+        anchored = event["attachment_id"] in residue
         for i in residue:
             atoms[i].update(resname=code, resid=resid)
+            if anchored:  # bonded to the sheet: the standard library does not describe this residue
+                atoms[i].setdefault("metadata", {})["graft_anchor"] = True
         if not named:
             continue  # keep the original, unique fragment atom names
         if code in _SIDE_CHAINS:

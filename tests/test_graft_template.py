@@ -1,6 +1,7 @@
 """The fill-in template covers every atom, pre-fills only what a preset covers and round-trips."""
 
 import json
+import os
 
 import pytest
 
@@ -45,3 +46,30 @@ def test_template_is_refused_until_filled_then_accepted(grafted, tmp_path):
 def test_models_without_grafts_are_refused(tmp_path):
     with pytest.raises(ValueError, match="no grafted molecule"):
         write_graft_template(build_sheet({"nx": 6, "ny": 6, "groups": {"OH": 2}, "seed": 1, "clar": False}), tmp_path / "x")
+
+
+@pytest.mark.skipif(not os.environ.get("AMBERHOME"), reason="AmberTools protein libraries not available")
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"peptide": "Met-Lys-Ala", "attach": 2, "protonate_junction": True},
+        {"amino_acid": "LYS", "attach": "side_chain"},
+        {"peptide": "Met-Lys-Ala"},
+    ],
+)
+def test_protein_charges_never_cover_the_grafted_atom(step, tmp_path):
+    model = build_sheet({"nx": 12, "ny": 12, "groups": {"epoxide": 4, "OH": 4}, "seed": 3, "clar": False,
+                         "functionalize": [{"count": 1, **step}]})
+    write_graft_template(model, tmp_path / "t", amber_home=os.environ["AMBERHOME"])
+    data = json.loads((tmp_path / "t" / "template.json").read_text())
+    entries = {a["id"]: a for a in data["atoms"]}
+    event = next(e for e in model["metadata"]["events"] if e.get("operation") == "open_epoxide")
+    donor = event["attachment_id"]
+    near = {donor} | {b["a"] if b["b"] == donor else b["b"] for b in model["bonds"] if donor in (b["a"], b["b"])}
+    assert all(entries[i]["charge"] is None for i in near)
+    anchor = entries[donor]["resid"]
+    filled = {a["name"] for a in data["atoms"] if a["resid"] == anchor and a["charge"] is not None}
+    if step.get("attach") in (2, "side_chain"):
+        assert not filled
+    else:
+        assert filled and not filled & {"N", "H", "CA", "HA"}

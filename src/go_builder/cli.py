@@ -2425,7 +2425,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
 
 
 def _decompose(args):
-    from .decomposition import translate_mask, write_template, write_view
+    from .decomposition import residue_offsets, translate_mask, write_template, write_view
 
     if args.write_template:
         return {"status": "TEMPLATE_WRITTEN", "template": write_template(args.topology[0], args.write_template)}
@@ -2434,13 +2434,14 @@ def _decompose(args):
     names = [path.stem for path in args.topology]
     if len(set(names)) != len(names):
         raise ValueError("Topology file names must differ: the views are named after them")
+    offsets = residue_offsets(args.topology, args.template)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     views = [
         write_view(
             path, args.output_dir / f"{path.stem}_decomp.prmtop", template=args.template,
-            defaults=False if args.no_defaults else None, amino_acids=args.amino_acids,
+            defaults=False if args.no_defaults else None, amino_acids=args.amino_acids, offset=offset,
         )
-        for path in args.topology
+        for path, offset in zip(args.topology, offsets)
     ]
     result = {"status": "DECOMPOSITION_VIEWS_WRITTEN", "views": views,
               "note": "Analysis only: same atoms, order and energies; sum the rows of a group using the group maps."}

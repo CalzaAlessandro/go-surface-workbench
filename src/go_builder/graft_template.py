@@ -62,15 +62,36 @@ def _protein_library(amber_home):
 
     folder = Path(amber_home) / "dat" / "leap" / "lib"
     units = {}
-    for name in ("amino12.lib", "aminoct12.lib"):
+    for name in ("amino12.lib", "aminoct12.lib", "aminont12.lib"):
         if not (folder / name).is_file():
             raise ValueError(f"Protein library not found: {folder / name}")
         units.update(AmberOFFLibrary.parse(str(folder / name)))
     return units
 
 
+def _library_unit(units, name, names, anchored_at):
+    """The standard unit describing one built residue, and the atom names to leave blank; else None.
+
+    Only residues whose chemistry the library really has are matched: a residue grafted
+    through a side chain, or one that is both N- and C-terminal, is left blank.
+    """
+    skip = frozenset()
+    if anchored_at is not None:
+        if anchored_at != "N":
+            return None
+        skip = _ANCHOR_REFIT
+    c_terminal = "OXT" in names
+    n_terminal = anchored_at is None and bool(names & {"H1", "H2", "H3"}) and name != "NHE"
+    if c_terminal and n_terminal:
+        return None
+    unit = units.get(("C" if c_terminal else "N" if n_terminal else "") + name)
+    if unit is None or {a.name for a in unit.atoms} - skip != names - skip:
+        return None
+    return unit, skip
+
+
 def _prefill_protein(entries, atoms, events, amber_home):
-    """ff14SB charges (identical in ff19SB) for amino-acid atoms away from the grafted amine."""
+    """ff14SB charges (identical in ff19SB) for amino-acid residues the library describes."""
     units = _protein_library(amber_home)
     anchored = {atoms[e["attachment_id"]]["resid"]: atoms[e["attachment_id"]]["name"] for e in events}
     residues: dict[int, list] = {}
@@ -80,19 +101,19 @@ def _prefill_protein(entries, atoms, events, amber_home):
     filled = 0
     for resid, members in residues.items():
         name = members[0]["resname"]
-        terminal = any(a["name"] == "OXT" for a in members)
-        unit = units.get(("C" if terminal else "") + name)
-        if unit is None:
+        found = _library_unit(units, name, {a["name"] for a in members}, anchored.get(resid))
+        if found is None:
             continue
+        unit, skip = found
         library = {a.name: a for a in unit.atoms}
         for atom in members:
-            record = library.get(atom["name"])
-            if record is None or (resid in anchored and atom["name"] in _ANCHOR_REFIT):
+            if atom["name"] in skip:
                 continue
+            record = library[atom["name"]]
             entry = entries[atom["id"]]
             entry["charge"] = round(float(record.charge), 6)
             entry["protein_type"] = record.type
-            entry["source"] = f"ff14SB {('C' if terminal else '') + name} (type to be set by you)"
+            entry["source"] = f"ff14SB {unit.name} (type to be set by you)"
             filled += 1
     return filled
 
@@ -162,7 +183,7 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
     template = {
         "how_to": "Give every atom an atom_type and a charge, write the terms into junction.frcmod, set "
                   "provenance, then run: go.py amber --model MODEL --preset " + preset
-                  + " --parameter-templates template.json",  # fmt: skip
+                  + " --parameter-templates template.json --output-dir OUTPUT --run",  # fmt: skip
         "provenance": "",
         "frcmod": str(frcmod.resolve()),
         "charge_budget": {"model_formal_charge": target, "prefilled_sum": round(filled, 6),

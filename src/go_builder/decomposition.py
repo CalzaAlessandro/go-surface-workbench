@@ -45,6 +45,9 @@ GO_GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
        for name in ("LA5", "LA6", "LC5", "LC6")},
     "LL5": {"LLC": ("CI", "CJ", "CL", "HL", "C8", "H9", "HA"), "LOR": ("OS",), "LLH": ("OL", "HO")},
 }  # fmt: skip
+_SOLVENT_AND_IONS = frozenset(
+    "WAT HOH TIP3 TP3 SPC OPC OPC3 T4P T5P Na+ Cl- K+ Li+ Rb+ Cs+ F- Br- I- MG Mg2+ CA Ca2+ Zn2+ NA CL".split()
+)
 # graft residues split by the chemistry of each atom
 GRAFT_RESIDUES = ("OPN", "PEG", "PEI", "BCD", "PBC", "ALK", "DAM", "EDA", "DET", "DMN", "QDM", "BUA", "OCA",
                   "DDA", "ODA", "BZA", "ANL", "PPD", "ETA", "CSN", "CSS", "TAU", "SFA", "DPM", "AMM", "MME",
@@ -109,7 +112,16 @@ def _read_template(path):
     return data
 
 
-def atom_groups(structure, *, template=None, defaults=None, amino_acids=None):
+def _protected_residues(structure):
+    """Indices of solvent and ion residues: masks such as ``:WAT`` must keep finding them."""
+    protected = {r.idx for r in structure.residues if r.name in _SOLVENT_AND_IONS}
+    pointers = getattr(structure, "parm_data", {}).get("SOLVENT_POINTERS")
+    if pointers:  # first entry: last solute residue
+        protected |= set(range(pointers[0], len(structure.residues)))
+    return protected
+
+
+def atom_groups(structure, *, template=None, defaults=None, amino_acids=None, offset=0):
     """Group label of every atom: built-in rules first, then the template's [[group]] rules."""
     data = _read_template(template)
     defaults = data.get("defaults", True) if defaults is None else defaults
@@ -117,13 +129,15 @@ def atom_groups(structure, *, template=None, defaults=None, amino_acids=None):
     if amino_acids not in ("residue", "backbone_sidechain"):
         raise ValueError("amino_acids must be 'residue' or 'backbone_sidechain'")
     labels = [a.residue.name for a in structure.atoms]
+    protected = _protected_residues(structure)
     for residue in structure.residues:
         name, atoms = residue.name, list(residue.atoms)
+        if residue.idx in protected:
+            continue
         if defaults and name in GO_GROUPS:
             table = {atom: label for label, names in GO_GROUPS[name].items() for atom in names}
-            missing = [a.name for a in atoms if a.name not in table]
-            if missing:
-                raise ValueError(f"Residue {name} has atoms without a built-in group: {missing}")
+            if any(a.name not in table for a in atoms):
+                continue  # same name, different residue (e.g. an imported molecule): keep it whole
             for a in atoms:
                 labels[a.idx] = table[a.name]
         elif defaults and name in GRAFT_RESIDUES:
@@ -142,23 +156,53 @@ def atom_groups(structure, *, template=None, defaults=None, amino_acids=None):
         for index, residue in enumerate(structure.residues, 1):
             if "residue" in rule and residue.name != rule["residue"]:
                 continue
-            if "residues" in rule and index not in rule["residues"]:
+            if "residues" in rule and index + offset not in rule["residues"]:
                 continue
             for a in residue.atoms:
                 if not names or a.name in names:
+                    if residue.idx in protected:
+                        raise ValueError(
+                            f"Group {rule['label']!r} matches solvent or ion residue {residue.name}; "
+                            "renaming those breaks stripping masks"
+                        )
                     labels[a.idx] = str(rule["label"])
                     matched_rules.add(number)
     unused = [data["group"][i]["label"] for i in range(len(data.get("group", []))) if i not in matched_rules]
     return labels, unused
 
 
-def write_view(topology, output, *, template=None, defaults=None, amino_acids=None):
+def residue_offsets(topologies, template):
+    """Shift that turns each topology's residue numbers into those of the first one (the complex).
+
+    Template rules written with ``residues = [numbers]`` refer to the first topology; without
+    such rules every shift is zero.
+    """
+    if not any("residues" in rule for rule in _read_template(template).get("group", [])):
+        return [0] * len(topologies)
+    signatures = [
+        [(r.name, tuple(a.name for a in r.atoms)) for r in AmberParm(str(path)).residues] for path in topologies
+    ]
+    whole, offsets = signatures[0], [0]
+    for path, part in zip(topologies[1:], signatures[1:]):
+        found = [k for k in range(len(whole) - len(part) + 1) if whole[k : k + len(part)] == part]
+        if len(found) != 1:
+            raise ValueError(
+                f"Cannot place {Path(path).name} inside {Path(topologies[0]).name} "
+                f"({len(found)} matching residue blocks): select groups by residue name instead of number"
+            )
+        offsets.append(found[0])
+    return offsets
+
+
+def write_view(topology, output, *, template=None, defaults=None, amino_acids=None, offset=0):
     """Write the decomposition view of one prmtop and its group map; returns a summary."""
     topology, output = Path(topology), Path(output)
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite {output}")
     structure = AmberParm(str(topology))
-    labels, unused = atom_groups(structure, template=template, defaults=defaults, amino_acids=amino_acids)
+    labels, unused = atom_groups(
+        structure, template=template, defaults=defaults, amino_acids=amino_acids, offset=offset
+    )
     raw = AmberFormat(str(topology))
     data = raw.parm_data
     original = [a.residue.idx for a in structure.atoms]

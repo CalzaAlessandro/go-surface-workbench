@@ -126,3 +126,25 @@ def test_advice_points_to_the_provisional_preset():
     model = build_sheet(LACTOL_SHEET)
     lines = "\n".join(force_field_advice(model, {}))
     assert "gaff2_v3.2" in lines and "provisional" in lines
+
+
+@pytest.mark.parametrize("preset", ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2"])
+def test_any_two_lattice_carbons_can_be_neighbours(preset):
+    """Bonds, angles and torsion centres for every combination of lattice carbon types."""
+    from go_builder.periodic_topology import load_v3_frcmod_parameters
+
+    parameters = load_v3_frcmod_parameters(preset=preset)
+    lattice = ["ga", "gb", "gk", "g6", "gx", "gy", "gz", "ge"] + ([] if preset == "gaff2_v3" else ["g2", "g5", "gv"])
+    pairs = {tuple(sorted((a, b))) for a in lattice for b in lattice}
+    assert not pairs - set(parameters["bonds"])
+    assert not pairs - set(parameters["dihe_wildcard"])
+    angles = {(min(a, c), b, max(a, c)) for a in lattice for b in lattice for c in lattice}
+    assert not angles - set(parameters["angles"])
+
+
+@pytest.mark.parametrize("seed", [41, 700])
+def test_pore_rims_with_mixed_groups_have_every_term(seed):
+    spec = {"nx": 12, "ny": 12, "vacancies": 8, "seed": seed, "clar": False,
+            "groups": {"carbonyl": 6, "COO": 4, "phenol": 4, "COOH": 2, "OH": 8, "epoxide": 8, "lactol": 1}}
+    parm, assigned, _ = build_v3_parmed_structure(build_sheet(spec), preset="gaff2_v3.2", allow_finite=True)
+    assert len(parm.atoms) == len(assigned["atoms"])
