@@ -50,7 +50,7 @@ known rotation and translation, using GOX + ligand, 1029 atoms. `align first`,
 The residual error on the ligand is approximately 1.57 × 10⁻⁶ Å; the last two outputs are
 numerically identical. The log for the command without a mask reports `*`,
 1029 atoms. Evidence: `validation/final/alignment_behavior/verification.json`,
-Slurm job 1378874 COMPLETED 0:0.
+Slurm job21 COMPLETED 0:0.
 
 The [align page](https://amberhub.chpc.utah.edu/align/) describes a default
 `move` behavior limited to the selection, which differs from the result for this

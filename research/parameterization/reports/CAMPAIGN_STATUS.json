@@ -167,23 +167,23 @@
     "final_parameter_validation": false
   },
   "completed_analysis_jobs": {
-    "1452975": "COMPLETED; synthesis marker and local archive verified",
-    "1453077": "COMPLETED; C54 all-grid-points recovery verified",
-    "1453111": "COMPLETED; final C54 RESP fit and 21 local artifact hashes verified",
-    "1463920": "COMPLETED; Espaloma 16 contexts, model weights and result files verified",
-    "1464485": "COMPLETED; SQE neutral18, SQE+q0 19, SQE+qp 19; 118 result file hashes verified",
-    "1464904": "COMPLETED; original corrected GOX/REGOX, diagnostic Espaloma/SQE A/B controls",
-    "1464946": "COMPLETED; pure COO resonance control on corrected GOX/REGOX"
+    "job09": "COMPLETED; synthesis marker and local archive verified",
+    "job10": "COMPLETED; C54 all-grid-points recovery verified",
+    "job11": "COMPLETED; final C54 RESP fit and 21 local artifact hashes verified",
+    "job12": "COMPLETED; Espaloma 16 contexts, model weights and result files verified",
+    "job13": "COMPLETED; SQE neutral18, SQE+q0 19, SQE+qp 19; 118 result file hashes verified",
+    "job14": "COMPLETED; original corrected GOX/REGOX, diagnostic Espaloma/SQE A/B controls",
+    "job15": "COMPLETED; pure COO resonance control on corrected GOX/REGOX"
   },
   "remaining_C54": {
     "model_id": "C54_single_basal_EPX_control",
-    "job_id": "1406363_3",
+    "job_id": "job05_3",
     "observed_state": "FAILED (original parent; recovered separately)",
     "observed_elapsed": "3-14:03:07",
     "wall_time": "5-00:00:00",
-    "followup_job_id": "1453111",
+    "followup_job_id": "job11",
     "followup_state": "COMPLETED",
-    "dependency": "afterany:1406363",
+    "dependency": "afterany:job05",
     "artifact_gate_required": true,
     "artifact_gate_passed": true,
     "verified_fit_artifact_hashes": 21,
@@ -233,7 +233,7 @@
       "status": "unfitted_controls_with_unresolved_gaps",
       "technical_LEaP_cases": 24,
       "passed_technical_only": 11,
-      "job_id": "1392682"
+      "job_id": "job25"
     },
     "HF_RESP": {
       "completed_diagnostic_models": 7,
@@ -243,19 +243,19 @@
       "reason": "RHF instability remains diagnostic; epoxide also failed topology distance gate."
     },
     "AM1_BCC": {
-      "pilot_job_id": "1392601",
+      "pilot_job_id": "job24",
       "pilot_verified_native_BCC_bonds": 29,
       "pilot_artifact_hashes_verified": 23,
       "raw_charge_sum_e": 0.002,
       "derived_max_atomic_correction_e": 7.692307692307693e-05,
-      "array_job_id": "1392843",
+      "array_job_id": "job26",
       "successful_models": 7,
       "one_model_under_review": "pyrene_dione: 28/29 explicit BCC parameters; native zero fallback diagnostic, excluded from primary full-coverage comparison",
       "scope": "native raw control plus explicitly labelled integer-charge constrained-rounding candidate",
       "successful_artifact_hashes_verified": 161
     },
     "DFT_bonded_references": {
-      "job_id": "1392558",
+      "job_id": "job23",
       "method": "wB97X-D/6-311++G(d,p)",
       "models": 8,
       "max_concurrent_tasks": 2,
@@ -274,7 +274,7 @@
       "shared_fitted_roles": 17,
       "independent_block_constraints": 6,
       "final_parameter_validation": false,
-      "job_id": "1401803",
+      "job_id": "job27",
       "engine_scope": "Separate calculation-only external AmberClassic RESP; maxq1024 and reporting-only weighted-SSE correction; system installation unchanged.",
       "report": "modular_RESP_seven_model_diagnostic_pilot.json"
     },
@@ -288,20 +288,20 @@
       "initial_models": 39,
       "paired_distance_face_size_cases": 34,
       "edge_controls": 5,
-      "first_DFT_subset_job_id": "1401678",
+      "first_DFT_subset_job_id": "job01",
       "first_DFT_subset_models": 8,
       "last_scheduler_observation": "One original parent completed, one timed out at original 8h and is under separate recovery, two running, four pending at 5-day limit",
       "final_parameter_validation": false,
       "supplemental_isolated_initial_models": 4,
       "total_initial_models_including_isolated_controls": 43,
-      "RESP_continuation_job_id": "1406371",
-      "RESP_continuation_dependency": "aftercorr:1401678, followed by strict scientific gate",
-      "RESP_continuation_status": "One control completed; six tasks pending corresponding parents; obsolete task 1406371_0 canceled and superseded by recovery including RESP",
+      "RESP_continuation_job_id": "job06",
+      "RESP_continuation_dependency": "aftercorr:job01, followed by strict scientific gate",
+      "RESP_continuation_status": "One control completed; six tasks pending corresponding parents; obsolete task job06_0 canceled and superseded by recovery including RESP",
       "completed_RESP_models": [
         "C24_OH_OH_far_trans"
       ],
       "recovery": {
-        "job_id": "1408584",
+        "job_id": "job07",
         "scope": "C24_OH_OH_near_trans, copied original optimized checkpoint; frequencies recomputed, then strict DFT-RESP",
         "status": "RUNNING",
         "wall_time_days": 5,
@@ -329,11 +329,11 @@
       "method": "wB97XD/6-311++G(d,p) MK + Amber RESP",
       "selected_parent_models": 7,
       "all_seven_parent_references_passed_strict_gate": true,
-      "pilot_job_id": "1406127",
+      "pilot_job_id": "job02",
       "pilot_status": "COMPLETED_with_actual_Gaussian_3_orientations_and_RESP",
-      "remaining_array_job_id": "1406128",
+      "remaining_array_job_id": "job03",
       "last_observation": "All seven completed; independent reviewed aggregate completed; local context tables regenerated",
-      "reviewed_postanalysis_job_id": "1406154",
+      "reviewed_postanalysis_job_id": "job04",
       "postanalysis_status": "COMPLETED; 147 fit artifact hashes and 21 actual MK log gates verified",
       "final_parameter_validation": false,
       "completed_atomic_controls_at_last_check": 7,
@@ -353,7 +353,7 @@
     },
     "bonded_parameter_derivation": "Deferred by user; no source frcmod modified",
     "isolated_controls_DFT_RESP": {
-      "job_id": "1406363",
+      "job_id": "job05",
       "models": 4,
       "status": "Two C24 references RUNNING, two C54 references PENDING; none completed",
       "wall_time_days": 5,
@@ -387,7 +387,7 @@
       "electronic_stability_scope": "Full stability is an additional strict research criterion. Retain conventional restricted-HF controls with explicit external-instability flag; no automatic UHF/DFT substitution."
     },
     "HF_on_DFT_probes": {
-      "job_id": "1408585",
+      "job_id": "job08",
       "models": 7,
       "geometry_method": "wB97XD/6-311++G(d,p)",
       "probe_method": "HF/6-31G*",
@@ -425,7 +425,7 @@
   },
   "Espaloma_control_20261103": {
     "status": "BENCHMARK_COMPLETE",
-    "job_id": "1463920",
+    "job_id": "job12",
     "completed_utc": "2026-11-03T21:25:02.666290+00:00",
     "successful_contexts": 16,
     "matched_native_BCC_contexts": 12,
@@ -490,7 +490,7 @@
     "active_or_queued_user_jobs": 0
   },
   "SQE_control_20261103": {
-    "job_id": "1464485",
+    "job_id": "job13",
     "status": "BENCHMARK_COMPLETE",
     "methods": {
       "sqe": "SQE_Schindler2021_CCD_gen",
@@ -629,15 +629,15 @@
   },
   "current_report": "QM_SQE_UPDATE_20261104_attempt_001/REPORT.html",
   "whole_sheet_QM": {
-    "job_id": "1468880",
-    "original_failure_job": "1468875",
+    "job_id": "job18",
+    "original_failure_job": "job16",
     "status": "LOW_SPIN_TRIALS_IN_SCF_TWO_HIGHER_SPIN_TRIALS_PENDING",
     "method": "UKS PBE/ma-def2-SVP RI-J def2/J CPCM water",
     "purpose": "whole-sheet single-point density/spin control, not RESP",
     "MPI_ranks": 32,
     "memory_GB_per_node": 1024,
     "maxcore_MB_per_rank": 24000,
-    "qos": "ciamician_cpu_caps",
+    "qos": "cluster-qos",
     "wall_time": "5-00:00:00",
     "chemistry_and_coordinates_unchanged": true,
     "trials": [
@@ -686,7 +686,7 @@
     "new_RESP_available": false
   },
   "SQE_RESP_calibration": {
-    "job_id": "1468879",
+    "job_id": "job17",
     "status": "COMPLETED_BOUNDED_PILOT",
     "references": 16,
     "C16_training_contexts": 7,
@@ -700,7 +700,7 @@
     "summary": "QM_SQE_UPDATE_20261104_attempt_001/SUMMARY.json"
   },
   "expanded_HF_RESP": {
-    "job_id": "1468993",
+    "job_id": "job19",
     "array": "0-54%4",
     "prepared_C24": 27,
     "prepared_C54": 28,
@@ -728,8 +728,8 @@
   "direct_QM_ESP_control_20261104": {
     "status": "POSTANALYSIS_COMPLETE_NO_NEW_QM",
     "job_ids": [
-      "1469060",
-      "1469066"
+      "job29",
+      "job30"
     ],
     "raw_QM_grids_verified": 54,
     "physical_contexts": 9,
@@ -758,24 +758,24 @@
     "status": "METHOD_COMPARISONS_RUNNING_REFERENCE_NOT_SELECTED",
     "baseline": "Conventional HF/6-31G* RESP for Amber/GAFF; independent QM diagnostics do not change production charges",
     "runtime_probe": {
-      "job_id": "1469071",
+      "job_id": "job31",
       "positive_cases_accepted": 21,
       "deliberate_SCF_density_control_rejected": true,
       "CCSD_analytic_vs_field_dipole_error_D": 3.3964078796744346e-05
     },
     "integration_probe": {
-      "job_id": "1469072",
+      "job_id": "job32",
       "methods_accepted": 3,
       "matching_ESP_points": 17719,
       "matched_grid_pairs": 3
     },
     "new_arrays": {
-      "1469073": {
+      "job33": {
         "models": 8,
         "property_levels": 48,
         "status": "first two still running; remaining pending"
       },
-      "1469076": {
+      "job34": {
         "models": 6,
         "property_levels": 54,
         "finite_field_anchors": 2,
@@ -805,7 +805,7 @@
   },
   "latest_reference_validation_report": "QM_REFERENCE_VALIDATION_20261104_attempt_001/REPORT.html",
   "AmberGO_QM_diagnostic_20261104": {
-    "job_id": "1469100",
+    "job_id": "job35",
     "status": "POSTANALYSIS_COMPLETE",
     "verified_at_utc": "2026-11-04T22:21:30.101926+00:00",
     "physical_contexts": 7,
@@ -822,8 +822,8 @@
   "NAGL_ABCG2_comparison_20261105": {
     "verified_at_utc": "2026-11-05T00:01:53.231397+00:00",
     "report": "PARAMETERIZATION/reports/EXPANDED_BCC_NAGL_COMPARISON_20261105_attempt_001/REPORT.html",
-    "NAGL_job": "1469240 COMPLETED 0:0; all 16 technical gates passed",
-    "BCC_ABCG2_job": "1469241 COMPLETED 0:0; 12 covered cases per method, 4 exclusions each",
+    "NAGL_job": "job36 COMPLETED 0:0; all 16 technical gates passed",
+    "BCC_ABCG2_job": "job37 COMPLETED 0:0; 12 covered cases per method, 4 exclusions each",
     "OpenEye_native_methods": "not run; user confirmed no license",
     "full_sheet_NAGL": "excluded; valence/spin graph unresolved",
     "independent_QM_reference_validated": false,
@@ -838,7 +838,7 @@
   },
   "environment_RESP_20261105": {
     "verified_at_utc": "2026-11-05T09:10:14.391358+00:00",
-    "job_id": "1469243",
+    "job_id": "job38",
     "status": "4 actual RESP fits completed and archived",
     "raw_grids_verified": 81,
     "previous_L0_reproduction_max_diff_e": 0.0,
@@ -928,7 +928,7 @@
   "latest_live_charge_job_check": {
     "checked_utc": "2026-11-05T09:22:44.473170+00:00",
     "expanded_RESP": {
-      "job_id": "1468993",
+      "job_id": "job19",
       "completed_fit_contexts": 4,
       "running": 4,
       "rejected_by_reference_gates": 2,
@@ -940,7 +940,7 @@
       }
     },
     "GO_method_comparison": {
-      "job_id": "1469073",
+      "job_id": "job33",
       "running_models": 2,
       "pending_models": 6,
       "completed_models": 0,
@@ -948,7 +948,7 @@
       "accepted_property_checks": 7
     },
     "small_anchor_comparisons": {
-      "job_id": "1469076",
+      "job_id": "job34",
       "completed_model_comparisons": 5,
       "blocked_geometry_models": 1,
       "completed_property_checks": 45,
@@ -956,7 +956,7 @@
       "acetate_issue": "small_negative_frequencies_manual_review"
     },
     "whole_sheet_QM": {
-      "job_id": "1468880",
+      "job_id": "job18",
       "running": 2,
       "pending": 2,
       "GOX_last_SCF_iteration": 31,

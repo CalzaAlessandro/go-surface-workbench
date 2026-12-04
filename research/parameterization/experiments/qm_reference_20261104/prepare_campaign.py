@@ -29,8 +29,8 @@ def campaign(name,cases,models,*,cpus,mem,concurrency,geometry_inputs=False):
     dump(root/'CASES.json',cases)
     (root/'run.slurm').write_text(f'''#!/bin/bash -l
 #SBATCH --job-name=GO-QM-method-validation
-#SBATCH --partition=ciamician_cpu
-#SBATCH --qos=ciamician_cpu_caps
+#SBATCH --partition=cluster-partition
+#SBATCH --qos=cluster-qos
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task={cpus}
@@ -51,7 +51,7 @@ for candidate in "$AMBERHOME/bin/amber.python" "$AMBERHOME/miniconda/bin/python"
 done
 exit 5
 ''')
-    dump(root/'INPUT_MANIFEST.json',{'purpose':'Validate QM methods; not a charge/force-field preset','probe_job_id':'1469071','methods':'Explicit gas-phase fixed-geometry method/basis comparison; no DFT-derived MD charge replacement','resources':{'cpus':cpus,'mem_gb':mem,'walltime':'5-00:00:00','concurrency':concurrency},'files_sha256':{str(f.relative_to(root)):hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(root.rglob('*')) if f.is_file()}})
+    dump(root/'INPUT_MANIFEST.json',{'purpose':'Validate QM methods; not a charge/force-field preset','probe_job_id':'job31','methods':'Explicit gas-phase fixed-geometry method/basis comparison; no DFT-derived MD charge replacement','resources':{'cpus':cpus,'mem_gb':mem,'walltime':'5-00:00:00','concurrency':concurrency},'files_sha256':{str(f.relative_to(root)):hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(root.rglob('*')) if f.is_file()}})
     print(root)
 
 water=json.loads((CALC/'qm_reference_runtime_20261104_attempt_001/model.json').read_text())

@@ -10,7 +10,7 @@ The [QM reference validation and published-structure audit](reports/QM_REFERENCE
 records the completed Gaussian/density/finite-field probes, new method-comparison
 arrays, and externally sourced GO/nanoflake candidates. HF/6-31G*–RESP remains
 the conventional Amber baseline; no production charge or LJ parameter changed.
-Arrays 1469073 (eight GO controls) and 1469076 (six chemical anchors) are running;
+Arrays job33 (eight GO controls) and job34 (six chemical anchors) are running;
 their submission is not a validated choice of reference. External structures are
 catalogued with provenance but are not yet curated charge-fitting labels.
 See the [validation protocol](docs/QM_REFERENCE_VALIDATION_PLAN_20261104.md) and
@@ -25,8 +25,8 @@ It does not introduce new calculations or production parameters.
 
 The [current HTML report](reports/QM_SQE_UPDATE_20261104_attempt_001/REPORT.html)
 records the completed first SQE calibration to molecular HF–RESP, the
-matched C16→C24 transfer comparison, whole-sheet QM array 1468880 and the
-55-context expanded RESP array 1468993. Both whole-sheet low-spin trials
+matched C16→C24 transfer comparison, whole-sheet QM array job18 and the
+55-context expanded RESP array job19. Both whole-sheet low-spin trials
 have entered SCF; the first four expanded references are running Gaussian.
 These are active calculations, not completed new charge references. Every
 new production trial has a five-day limit.
@@ -103,7 +103,7 @@ software environment, using a fresh output directory:
 uv run python 02_fit_and_compare.py --method 'wB97XD/6-311++G(d,p)' --model models/pyrene_diol_trans/model.json --log /path/to/accepted_DFT_parent.log --output-dir results/diol_trans/attempt_001
 ```
 
-Append `--slurm --partition ciamician_cpu --modules gaussian/16 amber/25`
+Append `--slurm --partition YOUR_PARTITION --modules gaussian/16 amber/25`
 to submit the same scientific worker through Slurm. Module names and partition
 are site settings. `--dependency afterany:JOBID` adds a scheduler dependency;
 the reference artifact gate still runs. `--rhf-diagnostic` is an explicit
@@ -138,7 +138,7 @@ approximations. The [L0 protocol](docs/MODULAR_RESP_PROTOCOL.md) fits shared rol
 using external Amber RESP, retaining current charges as a matched control.
 The [distance panel](docs/MIXED_DISTANCE_PANEL.md) contains 34 initial paired
 configurations and five edge controls on two PAH sizes. Its eight-model first
-QM subset was submitted as job 1401678; submission is not scientific completion.
+QM subset was submitted as job01; submission is not scientific completion.
 The [literature group inventory](docs/MISSING_GROUPS_LITERATURE.md) distinguishes
 ethers, phenolic OH, lactols, lactones and other conditional additions. These
 groups have not been silently added to current libraries or material recipes.
@@ -158,4 +158,4 @@ but reported external RHF-to-UHF instability; that additional strict gate
 does not imply SCF failure or automatic Amber incompatibility. See
 docs/DFT_LEVEL_AND_RHF_STABILITY.md and docs/AMBER_RESP_ACCEPTANCE.md.
 The near-OH mixed reference timed out at the original eight-hour limit and
-is under isolated checkpoint-based recovery as job 1408584, with five days.
+is under isolated checkpoint-based recovery as job07, with five days.

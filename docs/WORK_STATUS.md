@@ -35,7 +35,7 @@ workflow is 01_build_GO.py → 02_open_epoxides.py (optional) →
   fixed; no further defects in reproducibility, selectors, or accounting.
 - 258 tests passed; Ruff clean (33 files). 14 entry points with help/Slurm; the Slurm worker
   run locally produces the same model as the serial command.
-- Amber LEaP + Sander GB on the cluster: job 1374053 COMPLETED0:0, 179 atoms,
+- Amber LEaP + Sander GB on the cluster: job20 COMPLETED0:0, 179 atoms,
   232 bonds, q−1; graph/q/coordinates preserved. Numerical GROMACS round trip
   verified; no grompp or energy comparison between engines.
 - Final CURRENT GAFF2/OLD/OPLS audit, provenance, and 51 original copies
@@ -47,7 +47,7 @@ workflow is 01_build_GO.py → 02_open_epoxides.py (optional) →
 04 nonplanar snapshot and 3D box; 05 Vina/GNINA-Vina without CNN;
 06 assembly of complete post-docking topologies; 07 GROMACS export.
 These integrations follow the builder. Isolated external tests: GNINA 1.3.2
-on actual GO + ethanol; MMPBSA 1 frame + idecomp1 + EO/DEO, job 1378877 COMPLETED0:0,
+on actual GO + ethanol; MMPBSA 1 frame + idecomp1 + EO/DEO, job22 COMPLETED0:0,
 finite CSV values verified and downloaded. EO0/DEO1 indices require a frame map.
 Assembly requires all H atoms; standard GNINA outputs may
 require external reconstruction. No new development on these modules is

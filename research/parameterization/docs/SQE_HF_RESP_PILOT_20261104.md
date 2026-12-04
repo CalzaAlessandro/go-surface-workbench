@@ -1,7 +1,7 @@
 # First SQE calibration to GO HF–RESP references
 
 This is a bounded research fit, not a new validated Amber charge preset.
-Job 1468879 completed the numerical calibration; no new QM ran in that job.
+Job17 completed the numerical calibration; no new QM ran in that job.
 
 ## Reference, model and split
 
@@ -53,7 +53,7 @@ direct ESP/RESP-regularized objectives without tuning on the evaluation set.
 
 ## Expanded reference campaign
 
-Array 1468993 adds 55 starting contexts: 27 C24 and 28 C54. It varies OH/EPX
+Array job19 adds 55 starting contexts: 27 C24 and 28 C54. It varies OH/EPX
 loading, CAB, COOH/COO, two acids, mixed protonation and near/far combinations,
 plus EPH/EPT with hydroxyls. All 55 starting graphs are connected, radical-free,
 have exact requested group counts and a complete residual π matching, and pass

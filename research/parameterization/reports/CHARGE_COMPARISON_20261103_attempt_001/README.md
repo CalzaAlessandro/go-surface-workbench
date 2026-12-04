@@ -140,14 +140,14 @@ potential residuals does not select a charge/Lennard-Jones pair.
 <a id="recupero-e-provenienza"></a>
 ## Recovery and provenance
 
-Job 1452975 completed the complementary synthesis. Actual fits that had already
+Job09 completed the complementary synthesis. Actual fits that had already
 finished were recovered, checking artifact hashes and MK logs;
 Gaussian, SQM, and Antechamber were not rerun. The new shared fit
 uses RESP from an identified AmberClassic source, with increased capacity for
 atom copies across different molecules and orientations. The solver is unchanged;
 comparison with the earlier pilot using the installed RESP passes within 10⁻⁶ e.
 
-Job 1453077 recovered the DFT–RESP fits for C54_pristine_parent_reference and
+Job10 recovered the DFT–RESP fits for C54_pristine_parent_reference and
 C54_EPX_EPX_near_trans. The espgen header expands the point count beyond
 99,999: both the Python parser and the Fortran reader required a read operation
 that would not truncate the additional digit. The change to the separate executable
@@ -170,8 +170,8 @@ The synthesis and report code is preserved in the respective attempt
 directories, together with the input manifests and executable checks.
 
 At the last check on 3 November, C54_single_basal_EPX_control
-(1406363_3) was still running, after approximately 3 days and 11 hours, against
-the five-day limit. Job 1453111 waits for its completion and will attempt
+(job05_3) was still running, after approximately 3 days and 11 hours, against
+the five-day limit. Job11 waits for its completion and will attempt
 postprocessing only after checking the QM artifacts. The dependency is
 afterany: even if the parent fails, the scientific checks remain mandatory.
 

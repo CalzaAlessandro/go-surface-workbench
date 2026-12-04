@@ -1,5 +1,6 @@
 """System AmberTools AM1-BCC worker; standard library only, no charge substitute."""
 from __future__ import annotations
+import os
 import argparse
 import csv
 from datetime import datetime, timezone
@@ -493,7 +494,7 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--model',required=True); p.add_argument('--output-dir',required=True)
     p.add_argument('--antechamber',default='antechamber'); p.add_argument('--slurm',action='store_true')
-    p.add_argument('--partition',default='ciamician_cpu'); p.add_argument('--dependency')
+    p.add_argument('--partition',default=os.environ.get('GO_SLURM_PARTITION')); p.add_argument('--dependency')
     p.add_argument('--charge-policy',choices=('strict','constrained-rounding'),default='strict')
     args=p.parse_args(argv)
     if not args.slurm:
@@ -505,7 +506,7 @@ def main(argv=None):
     command=['python','-m','go_param.alternatives','--model',str(Path(args.model).resolve()),'--output-dir',str(output),'--antechamber',args.antechamber,'--charge-policy',args.charge_policy]
     with worker.open('x') as h:
         h.write('#!/bin/bash -l\nset -eo pipefail\nmodule load amber/25\nset -u\nexport OMP_NUM_THREADS=1\nexport PYTHONPATH='+shlex.quote(str(root/'src'))+'\n'+shlex.join(command)+'\n')
-    cmd=['sbatch','--parsable','--partition',args.partition,'--nodes=1','--ntasks=1','--cpus-per-task=1','--mem=4G','--time=02:00:00','--job-name=GO-AM1BCC','--output',str(worker)+'.out','--error',str(worker)+'.err']
+    cmd=['sbatch','--parsable',*(['--partition',args.partition] if args.partition else []),'--nodes=1','--ntasks=1','--cpus-per-task=1','--mem=4G','--time=02:00:00','--job-name=GO-AM1BCC','--output',str(worker)+'.out','--error',str(worker)+'.err']
     if args.dependency:cmd+=['--dependency',args.dependency]
     receipt=subprocess.run(cmd+[str(worker)],capture_output=True,text=True,check=True)
     write_json(worker.with_suffix('.receipt.json'),{'status':'SUBMITTED','job_id':receipt.stdout.strip(),'command':cmd+[str(worker)]})

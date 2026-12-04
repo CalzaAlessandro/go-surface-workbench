@@ -118,7 +118,7 @@ availability = [
 save('METHOD_AVAILABILITY.json', availability)
 save('SUMMARY.json', {
     'created_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    'NAGL_job_id': '1469240', 'BCC_ABCG2_job_id': '1469241',
+    'NAGL_job_id': 'job36', 'BCC_ABCG2_job_id': 'job37',
     'NAGL_technical_successes': 16, 'native_BCC_covered': 12, 'native_ABCG2_covered': 12,
     'matched_subsets': {'C24_7': seven, 'matched_C24_5': five},
     'aggregate_scores': aggregate,

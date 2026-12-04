@@ -81,7 +81,7 @@ for mode in ('C16_only', 'C16_plus_loading'):
 table('matched_scores.csv', matched); table('coverage.csv', support)
 table('fitted_class_charges.csv', class_rows)
 assumptions = read(ROOT / 'reports/RESP_ASSUMPTIONS_20261105_attempt_001/summary.json')
-save('SUMMARY.json', {'job_id': '1469243', 'native_Amber_RESP_fits': complete['fits'],
+save('SUMMARY.json', {'job_id': 'job38', 'native_Amber_RESP_fits': complete['fits'],
                     'raw_grids_verified': complete['raw_grids_verified'],
                     'previous_L0_reproduction_max_diff_e': reproduction,
                     'coverage': support, 'matched_scores': matched,
@@ -113,7 +113,7 @@ chart = ''.join(f'<div class="barrow"><span>{r["method"]}</span><span class="tra
 style = '''<style>:root{--foreground:#202831;--muted:#596575;--border:#d6dce4;--chart-1:#356f9b}*{box-sizing:border-box}html,body{background:transparent}body{font:15px/1.5 system-ui;color:var(--foreground);margin:0}main{max-width:1050px;margin:auto;padding:22px}h1{font-size:25px}h2{font-size:19px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}th,td{border-bottom:1px solid var(--border);padding:8px;text-align:left;vertical-align:top}a{color:var(--chart-1)}.muted,small{color:var(--muted)}.barrow{display:grid;grid-template-columns:50px 1fr 60px;gap:10px;align-items:center;margin:10px 0}.track{height:14px;background:#e9edf2}.bar{display:block;height:14px;background:var(--chart-1)}code{overflow-wrap:anywhere}@media(max-width:600px){main{padding:12px}table{font-size:12px}th,td{padding:7px 4px}}</style>'''
 report = '<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + style + '''<main>
 <h1>GO: primo fit RESP per intorni e audit delle ipotesi</h1>
-<p>5 novembre 2026 · quattro fit Amber RESP reali, job 1469243 · nessuna modifica delle librerie di produzione.</p>
+<p>5 novembre 2026 · quattro fit Amber RESP reali, job job38 · nessuna modifica delle librerie di produzione.</p>
 <p><strong>Risultato:</strong> questa prima versione L1, dipendente dai primi vicini, non migliora L0 sui pochi contesti comuni di verifica. La copertura è ancora limitata. Non è un confronto del preset GAFF2–AIM completo, né una bocciatura di tutte le possibili descrizioni dell'intorno.</p>
 <h2>Cosa abbiamo fittato</h2>
 <table><thead><tr><th>Candidato</th><th>Modelli training</th><th>Variabili di carica</th><th>Gradi liberi</th></tr></thead><tbody>''' + fit_rows + '''</tbody></table>

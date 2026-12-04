@@ -56,15 +56,15 @@ electrostatic reference data. No large dataset or code is adopted unexamined.
 
 ## Executed status
 
-- Gaussian runtime job 1469071: 21 intended positive cases pass, one deliberate
+- Gaussian runtime job31: 21 intended positive cases pass, one deliberate
   SCF-density negative control rejected. CCSD analytic vs finite-field dipole
   differs by 0.000034 D; field-step difference 0.0000064 D. Water is a runtime
   control, not validation of GO chemistry or a CCSD(T) ground-state guarantee.
-- End-to-end job 1469072: three accepted density/property outputs, native Amber
+- End-to-end job32: three accepted density/property outputs, native Amber
   espgen, 17,719 matching grid points per method and all three pairwise comparisons.
-- GO controls array 1469073: 8 existing fixed geometries × 6 levels (HF/6-31G*,
+- GO controls array job33: 8 existing fixed geometries × 6 levels (HF/6-31G*,
   current DFT/Pople plus four DFT/basis controls). First two tasks running.
-- Chemical anchors array 1469076: 6 molecules × 9 property levels after geometry
+- Chemical anchors array job34: 6 molecules × 9 property levels after geometry
   gates; two anchors also have gated CCSD(T) two-step finite-field controls.
 - All real jobs use 5-day limits, 16 CPU/64 GB per task, maximum 2 tasks per
   array. Original whole-sheet/expanded RESP jobs continue unchanged.

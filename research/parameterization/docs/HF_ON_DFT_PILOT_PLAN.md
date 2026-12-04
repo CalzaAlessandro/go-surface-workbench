@@ -25,7 +25,7 @@ transfer/charge-LJ validation.
 
 Execution record: the 11 focused tests were observed RED before implementation,
 then GREEN; the full research suite passed 218 tests. Seven short electronic
-probes were submitted together as array 1408585, maximum two simultaneous
+probes were submitted together as array job08, maximum two simultaneous
 tasks, instead of serially deferring the six non-pristine controls. This tests
 the chemical-context scope at low additional cost and does not run new
 optimizations or charge fits. Source inputs remain frozen per campaign.

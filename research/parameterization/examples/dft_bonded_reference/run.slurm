@@ -1,6 +1,6 @@
 #!/bin/bash -l
 #SBATCH --job-name=GO-DFT-bonded
-#SBATCH --partition=ciamician_cpu
+#SBATCH --partition=cluster-partition
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=8G

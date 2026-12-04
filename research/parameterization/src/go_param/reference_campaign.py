@@ -120,7 +120,7 @@ def run_model(root,index):
             else:
                 r=finite_field_dipole(energies,operator_sign=1)
                 r.update(origin_angstrom=[0,0,0],ionic_dipole_origin_dependent=model['formal_charge']!=0,
-                         runtime_sign_probe_job='1469071',step_test_passed=r['max_step_difference_debye']<.005)
+                         runtime_sign_probe_job='job31',step_test_passed=r['max_step_difference_debye']<.005)
                 write_json(field_root/'FINITE_FIELD_DIPOLE.json',r)
     compare_properties(directory,model,results)
     write_json(directory/'COMPARISON_STATUS.json',{'model_id':model['model_id'],'methods':results,

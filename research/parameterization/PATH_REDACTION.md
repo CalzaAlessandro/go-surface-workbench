@@ -88,8 +88,7 @@ Job numbers, node, partition and queue-policy names and a numeric user id were r
 neutral labels (`job01`, `node-a`, `cluster-partition`, `cluster-qos`) in the report and the raw
 scheduler records below; the same label denotes the same job or node in all of them. States, elapsed
 times and exit codes are unchanged, and `status_payload.py` now reads its directory and job
-numbers from the environment. Job numbers quoted in the text of other documents are
-unchanged. Where a file also appears in a table above, the values here supersede the one
+numbers from the environment. Where a file also appears in a table above, the values here supersede the one
 listed there as "after".
 
 | file | SHA-256 before | SHA-256 after |
@@ -103,3 +102,57 @@ listed there as "after".
 | `reports/CORRECTED_SHEETS_CHARGE_CONTROL_20261103_attempt_001/SCHEDULER_STATUS.json` | `3ff3a1de23c2725ee4c6c57b5475aecb090ee3e2953acb46c7d7865ff14a0446` | `a5e34e7827e24e8e3992db88bd0b6a7cdde7944ac91ffc676314beac9119d561` |
 | `reports/QM_SQE_UPDATE_20261104_attempt_001/REPORT.html` | `bbad8133d324bd55ffa8a35c0b6f2d26e0723e751a66b28bc11c9d680ab55f10` | `8fe7ead0f4aab3c8b46344f27c1aa745441a2010b6e0e3fcfcba7f8120ef8547` |
 | `reports/QM_SQE_UPDATE_20261104_attempt_001/build_report.py` | `f203f4a164fda6c419acd85ab15e256adc340eaa76eba7cd85ff266ae5fa40c7` | `5441aa0b378170433c537e3fb9f69ec139ccbed948bdd9d4ba3768585190b5bf` |
+
+### Remaining documents, scripts and fixtures
+
+The same labels were then applied to the job numbers quoted in all other tracked documents,
+scripts and test fixtures, and partition and queue-policy names were removed from the scripts;
+the two submission helpers now use `GO_SLURM_PARTITION` or the scheduler's default partition.
+Paths in this table are from the repository root. Where a file also appears in a table
+above, the values here supersede it.
+
+| file | SHA-256 before | SHA-256 after |
+|---|---|---|
+| `docs/ALIGNMENT.md` | `4fdd09b5b5b63c3372cb35f893e4e613b3801647e9e3473b8b04eae3df3687cb` | `c44429111e8bc49e77e916aa73494acb8043597fe3a14937b53e934c40ea1a77` |
+| `docs/WORK_STATUS.md` | `b4de705d5dd4673aced80a5b9e33c5dd510be33c353df6ec24e5187cecec893f` | `3df25e62ed8080a5b20af127b3f5df5651832ae8bb47d4b5372db7c6fcab5498` |
+| `research/parameterization/README.md` | `9aa057faa33b7bedd80cb4b30e5866ab62b557ef67e27caff6883698a2880065` | `46574819d09a42b793d2bf183fd2c13880f03e30ac3a4e3d52abdc36924b36f5` |
+| `research/parameterization/docs/ENVIRONMENT_RESP_PILOT_20261105.md` | `e49614731b9b3ef6ace74faf031244cd02abbc63b2b4e395cd267c299225ac14` | `d73ce59e97462b593e45f73f800c1f74ec94501f70e3852cfd45a485f48af45c` |
+| `research/parameterization/docs/HF_ON_DFT_PILOT_PLAN.md` | `ee00bbb2b7f8e1ae55ea7065d8f9aeeee41dcc5b940725ceed0c83897496d255` | `4486360b6836c00bbda8eb1675bbbe63b7a0f1e33c20dbb58fbac8d1cfd36ee4` |
+| `research/parameterization/docs/INTERIM_RESULTS.md` | `0c1af8ef56ee67046dc65b2f8dc75abe260d1590b7b1cdc97116c051f5d297af` | `b13b38e3a76d8605907c9732b959819147fe941d54b85adb4d4fbfc6954748c8` |
+| `research/parameterization/docs/QM_REFERENCE_VALIDATION_PLAN_20261104.md` | `a6f9bf2142960f3b4c34f96226cb7ff5666f772ed41a6908722be5c09366f7d3` | `628accce414b9b25422acd7ff712a6b82e3b0fb1968e87574e372ff8aa8f049d` |
+| `research/parameterization/docs/QM_SQE_EXPERIMENTS_20261103.md` | `ddc606019006fb8cde229be9b4b80e2911519fa1c6ddf58270f0775ce1f17f1b` | `369b6ad1fa0bf94b4e3e4170e6cce8dd7da1c4940952577753e96c488191a6ce` |
+| `research/parameterization/docs/SQE_HF_RESP_PILOT_20261104.md` | `249cd885ae6e9bdbd1ab9b89d38875e196e61e4263f6a675bc53f8eccde092b5` | `88cf671127c80cab7fad968eae968c0e8ef6156e6309bbc961f30b42906f83a4` |
+| `research/parameterization/examples/dft_bonded_reference/run.slurm` | `6ac608a81944325d5c4cb7bd4f010d868d074baab1fb8e244fc84dde28d16236` | `868330aede3ce3c5ae2411c6a21cc62a84a6f1aa2fd7c9a55e9e716daacf4005` |
+| `research/parameterization/experiments/qm_reference_20261104/prepare_campaign.py` | `c9cda2c20a405444df268d916c9659fa20977f1d6eb26deca72d6844689da7f6` | `4853d18565e56758c57a00e455babf35d577c624ce0ac607bea2b1a75586dfdb` |
+| `research/parameterization/reports/AMBERGO_QM_BENCHMARK_20261104_attempt_001/REPORT.html` | `e1bd1ba7f4b121e3784e3c25dd63c7c2a2aadf419024ddf6d15f025bd4b96293` | `57ccbf18d55308cb3fd59ab00f9117921dbbf3bcd362a68fe9ea538720661bf3` |
+| `research/parameterization/reports/AMBERGO_QM_BENCHMARK_20261104_attempt_001/SUMMARY.json` | `cbea5badfe8715c8f1a0f745cd63c7bf9cdabab087db52e05cc7213bf1f22f64` | `f66293534329cf8d56f1e3d346d2ef4531470f11d7323d2f8f13dc4a09d3944b` |
+| `research/parameterization/reports/AMBERGO_QM_BENCHMARK_20261104_attempt_001/build_report.py` | `343a6796e4f1cc6a867b9cc1f940334338277148121ea7f5cd94ed2b13327e78` | `17f32943e85714b3b700fc9f04199f7480dbb6b5dfda72f697de89043850c7d5` |
+| `research/parameterization/reports/AMBERGO_QM_BENCHMARK_20261104_attempt_001/comparison.html` | `e72963ca0ac8a65b9ab09264c2a7df90d060a5c3283cb3b34c226735399e7566` | `c2d2824b2aed008aff57e05de0baf3474c8c31b25665ed6d1f48f1cf12be83ce` |
+| `research/parameterization/reports/CAMPAIGN_STATUS.json` | `3685de5224248c5945001b12cf81ff5b58944c631c90fd258795c04bc615fb26` | `fc941f75e4cce0e1018d995fc1ae35c55f11a8a923c428f339bf03e8da52a51c` |
+| `research/parameterization/reports/CHARGE_COMPARISON_20261103_attempt_001/README.md` | `d83f66cb8579805c4610aeafefa8da5a21ef45a87accc18cf6d69d56d284f0f6` | `d25d23b86a7ed599a20862a37d575ccece49ac8b7de918bd8444d2c66d9f3db3` |
+| `research/parameterization/reports/CHARGE_COMPARISON_20261103_attempt_001/RESP_AMBER_REPORT.html` | `77f32d7c29b5dccc4e7ee1ce86569db967fd80e2a4edddd3ba37389a402aa4d7` | `f734c99535b359929c47dfcce56a5a149d83be3ce4b7df58fb6f8d6f54e471ec` |
+| `research/parameterization/reports/CHARGE_COMPARISON_20261103_attempt_001/build_html_report.py` | `a9e2c9b7aff168aea7cfbeb86296aa493250eec31dda34dbeec495c66e3a3f1f` | `9fa4e437ef813d0979fe040338b88f8853c559feb1897921a1c7666b07c5cecd` |
+| `research/parameterization/reports/CHARGE_CONTROLS_UPDATE_20261103_attempt_001/REPORT.html` | `1bcd126f66910add1b59062bf995d8c32dc9d2071ff7f49e0049cdd7c22cc070` | `8e56ba750abe37b48dccab91893a5e512d8fdd6f939d6cb04cfb642d87141450` |
+| `research/parameterization/reports/CHARGE_CONTROLS_UPDATE_20261103_attempt_001/build_report.py` | `a596838b42151838bca6d5508e63dd3d8a635ebb949eed9704a9e4ea678030ee` | `5b68d419c563e39df5a019ededba1847bfb33b4a09263970c8ab24a8d82f7829` |
+| `research/parameterization/reports/CORRECTED_SHEETS_CHARGE_CONTROL_20261103_attempt_001/REPORT.html` | `aeaa0de41533af7c2d51ead7eb48bf73fe6d10176afdde1ea5e3728e960e855b` | `a2dbf6c27abcfe4dc53721cccd7cc11d274cabbff3afdb90c5b837394ccc6dbf` |
+| `research/parameterization/reports/CORRECTED_SHEETS_CHARGE_CONTROL_20261103_attempt_001/build_report.py` | `59da70b069ac62e2b4f818a97d9e651cf5317d574735aa44aaf9dfa012ef4dca` | `ed9492643195d733c6f57a0d581b915f4ada1a4b74771462a581669bfaeee92d` |
+| `research/parameterization/reports/DIRECT_QM_ESP_LITERATURE_20261104_attempt_001/REPORT.html` | `c711cfece58df3429ba1decac7f416a92af305ccdbdfd8c7d47222195975f8df` | `fa954d3acb45fb40f3f16f906f6366be0074a74891ab4514314fab24b40e0799` |
+| `research/parameterization/reports/DIRECT_QM_ESP_LITERATURE_20261104_attempt_001/SUMMARY.json` | `230d8fce610e54cb4039fee6d2d09eae4b78611c300904f54619687fa121f7b6` | `0cf402a9d13a5f55dadbc7d9810bbd99056f6b49d9a7255819a5c00e51bb09b7` |
+| `research/parameterization/reports/DIRECT_QM_ESP_LITERATURE_20261104_attempt_001/build_report.py` | `c255d2f20c2a4fd5eb1d584b38940bb7bfac509d1193498002166c9ea271c546` | `3720a638bacd28799eaff45d3f1bbaf04448aad7e544a26f8b1b5a46a1c6e4ab` |
+| `research/parameterization/reports/ENVIRONMENT_RESP_20261105_attempt_001/REPORT.html` | `cad68afa8ea299956ebde7ef96d8cd428de2fb6161b5133249852e8fdbb28729` | `7cbcf9f3863559dee7ee36ff37ae95894e6831224045dfbe9c029b28facdd246` |
+| `research/parameterization/reports/ENVIRONMENT_RESP_20261105_attempt_001/SUMMARY.json` | `8a422d74bd68e8ad1fb30b4f4c289ecdb1d26b64b2ed5af3db80744351c7da89` | `2c208cc9aeae69e74254fb18c3c7790a738f928bf0dfe8ed808d4d3aa75462bb` |
+| `research/parameterization/reports/ENVIRONMENT_RESP_20261105_attempt_001/build_report.py` | `fb6b9d5f05f0da7ece92c47f38f02b2c7e15d541aae65b1505a4a838c71b5cd3` | `7a7c4a7f97a5b6207619dff7e9239b06299d741f5702209537c175eb29ebbff9` |
+| `research/parameterization/reports/ESPALOMA_CONTROL_20261103_attempt_001/REPORT.html` | `5915e72985441d7f063ca85232e240b336994c69c289c6ec5ca11fd30da93061` | `028eb718267297026e0c32796b866fb74b3bf17bd90775d254f0e75b28a7d9bd` |
+| `research/parameterization/reports/ESPALOMA_CONTROL_20261103_attempt_001/create_report.py` | `e130559179c4a9609fb2f60022045f74651aef5dd2f871e854abd2b153dbd9d1` | `fdbf2df6adcb8902de409bc3e5031fa002389cca768e5a040423185bd1ad9c4c` |
+| `research/parameterization/reports/ESPALOMA_CONTROL_20261103_attempt_001/run.slurm` | `2be3e9d09a88882a7f7f49dd6b1d148c162e51095805676560fc32bf6c8e4a42` | `10f10bf74859a5353028e79ab299c2040289ab7bab8e97e03bafa275aeebf880` |
+| `research/parameterization/reports/EXPANDED_BCC_NAGL_COMPARISON_20261105_attempt_001/SUMMARY.json` | `6b3c4005dcdfb0a8f1ee567dcc84852ce6007515b1e0ba77c305b776ee194bdc` | `85f3ee5ed395b88b4a07f36367aae9725c2053833fb828ce214f5b293c2a6a26` |
+| `research/parameterization/reports/EXPANDED_BCC_NAGL_COMPARISON_20261105_attempt_001/build_report.py` | `6fe8cb8faee4d29312fba6f8a49f382fbb8b52c8f0640d85b2eb758e8da97d9a` | `6c0769b5c26312cf43247a8966ba42166ec304acc0c87370ff3ad7382c95435e` |
+| `research/parameterization/reports/QM_REFERENCE_VALIDATION_20261104_attempt_001/REPORT.html` | `23b17ed299410dd2505a80f8eaa2e4384f98086627f787c6b6062a68a6fe94a6` | `c7719c4941da9f3d4250252518b01c27eca9ecba02d2761f70dc96bfc05c62c7` |
+| `research/parameterization/reports/QM_REFERENCE_VALIDATION_20261104_attempt_001/SUMMARY.json` | `214e630e8c1a2282ffae726d0061bed1f191f6085b40e98b33737276003336d9` | `22616659eea1829770a878669a6dae689ec61bb8a3313e2216c89594b4fb0691` |
+| `research/parameterization/reports/QM_REFERENCE_VALIDATION_20261104_attempt_001/build_report.py` | `ca6cd76255e042f34ad577eca98dccf99cb7813952432ce236dee6216374f459` | `a55a81b620a0d6730e9efdfd9923affd07ad32788ebb0d0ba71eb86033505446` |
+| `research/parameterization/reports/RESP_context_DFT_sixteen_controls_20261101_attempt_001/README.md` | `c4610431369a14d3495aca91d527d740b9164a41637443dbe2057f7906e6a6a4` | `829b590a371be2f52549ae94ab269cad5288f2743d45c684bbcf655f9436054d` |
+| `research/parameterization/reports/dft_bonded_reference_QA_20261030.json` | `172968580f78d5a647c7b06df1a75b537e757b186b8422383871865676a4a20e` | `a5c131ea366dfe90af97e698ae097e9d1cac401388179860834e9508186e0cf6` |
+| `research/parameterization/src/go_param/alternatives.py` | `06b5954152d21e397f50d7f6b5cd844fd8163afbbb630dee27746697b74677bf` | `21d757888cf6606ee08bd939a9cb1fc7dd5c4b52f3347f94dd28344d98bb890b` |
+| `research/parameterization/src/go_param/pipeline.py` | `b6642e90febcc8062bf19c3b9c1a600eadb144fb35e1aa53e1c88798e0208258` | `e02c9b76d5f1025b9569a8f104a5a2798dd70cd172a6ae3d11e7de14c2a6a952` |
+| `research/parameterization/src/go_param/reference_campaign.py` | `a4fe17f689667fce36d322b4a36a3ff9867a67e8956b06b59c7bd554dc70e375` | `acc34daf3aeb07c595241e35177cb9a67a3d8810408f4bf28782b9ae34f715eb` |
+| `research/parameterization/tests/fixtures/reference_qm/PROVENANCE.json` | `455ae76af48605e3ace6c3e088d7229a20e557c981fe45039cee4db79bfacdfa` | `5351cab06f7dfeab487aec31c6e4d2702b1989fa9ff008b5d0f0d8eb57f26443` |

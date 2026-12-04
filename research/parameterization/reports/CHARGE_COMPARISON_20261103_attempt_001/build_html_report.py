@@ -136,8 +136,8 @@ __KEY_CHARGES__
 </details>
 
 <details><summary>Stato dei job, recuperi e limiti</summary>
-<p>Sintesi 1452975 e recupero C₅₄ 1453077 completati, con artefatti verificati. Due C₅₄ DFT–RESP recuperati: parent pristine e coppia EPX vicina trans. Sono stati mantenuti tutti i punti ESP, circa 120.000–123.000 per orientazione, correggendo la lettura dell’header oltre cinque cifre in Python e in un eseguibile RESP separato. La regressione sul pilot coincide alla precisione di output; le equazioni del fit non sono cambiate.</p>
-<p>Al controllo del 3 novembre il job 1406363_3, C54_single_basal_EPX_control, era ancora in esecuzione da circa 3 giorni e 11 ore, con limite di 5 giorni. Il postprocessing 1453111 attende la conclusione del padre. La dipendenza afterany non sostituisce i controlli sui risultati QM.</p>
+<p>Sintesi job09 e recupero C₅₄ job10 completati, con artefatti verificati. Due C₅₄ DFT–RESP recuperati: parent pristine e coppia EPX vicina trans. Sono stati mantenuti tutti i punti ESP, circa 120.000–123.000 per orientazione, correggendo la lettura dell’header oltre cinque cifre in Python e in un eseguibile RESP separato. La regressione sul pilot coincide alla precisione di output; le equazioni del fit non sono cambiate.</p>
+<p>Al controllo del 3 novembre il job job05_3, C54_single_basal_EPX_control, era ancora in esecuzione da circa 3 giorni e 11 ore, con limite di 5 giorni. Il postprocessing job11 attende la conclusione del padre. La dipendenza afterany non sostituisce i controlli sui risultati QM.</p>
 <p>Le somme delle cariche dei gruppi nei riferimenti RESP atomici non sono vincolate come in L0. Non sono una misura univoca di trasferimento elettronico. I dipoli ricostruiti dalle cariche non sono errori rispetto a un dipolo QM indipendente. Mancano ancora verifica in solvente, adsorbimento e selezione della coppia cariche–LJ.</p>
 </details>
 

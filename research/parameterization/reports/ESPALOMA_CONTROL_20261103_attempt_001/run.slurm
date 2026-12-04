@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=GO-Espaloma-control
-#SBATCH --partition=ciamician_cpu
+#SBATCH --partition=cluster-partition
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2

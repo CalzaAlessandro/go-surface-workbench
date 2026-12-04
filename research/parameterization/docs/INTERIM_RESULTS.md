@@ -44,6 +44,6 @@ Amber executable/source bundle is included in this repository.
 All eight original ωB97X-D references finished; seven pass preliminary
 identity/connectivity/frequency/stability gates. Pyrene epoxide retains its
 connectivity failure. The 39-model initial mixed/edge panel is prepared, with
-eight selected DFT calculations submitted as job 1401678 (two running, six
+eight selected DFT calculations submitted as job01 (two running, six
 pending at the latest check). This is not completion of the new panel or a
 final parameter set.

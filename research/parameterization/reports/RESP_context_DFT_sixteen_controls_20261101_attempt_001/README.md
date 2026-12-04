@@ -1,6 +1,6 @@
 # Sixteen completed DFT–RESP comparison controls (7 pyrene C16 + 9 coronene C24)
 
-All 16 accepted-parent controls (7 pyrene $\text{C}_{16}$ + 9 coronene $\text{C}_{24}$, including the recovered `C24_OH_OH_near_trans` job `1408584`) completed gas-phase $\omega\text{B97X-D/6-311++G(d,p)}$ geometry optimization, harmonic frequency verification, external wavefunction stability verification, three-orientation rigid Merz–Kollman ESP evaluation, and Amber `resp` fitting.
+All 16 accepted-parent controls (7 pyrene $\text{C}_{16}$ + 9 coronene $\text{C}_{24}$, including the recovered `C24_OH_OH_near_trans` job `job07`) completed gas-phase $\omega\text{B97X-D/6-311++G(d,p)}$ geometry optimization, harmonic frequency verification, external wavefunction stability verification, three-orientation rigid Merz–Kollman ESP evaluation, and Amber `resp` fitting.
 
 - **Pyrene ($\text{C}_{16}$) source snapshot**: `../../calculations/dft_resp_final_context_snapshot_attempt_001` (SHA-256 `84a8a6024b0e23dbec09bb34a4b5cff6aeb18b0e7b85200b8531e0f1c06c5b29`)
 - **Coronene ($\text{C}_{24}$) source snapshot**: `../../calculations/c24_completed_context_snapshot_20261101_attempt_001` (SHA-256 `21c8e0288509b2ca22b6672451d87531e0f98c35baeac0c3529ba90275acea0d`, 72 verified files)

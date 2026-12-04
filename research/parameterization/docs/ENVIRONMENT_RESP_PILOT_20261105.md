@@ -73,7 +73,7 @@ sources remain PARAMETERIZATION; mirror reviewed source/docs/reports in WORKBENC
 - First-neighbor coverage before fitting: training on seven C16 models covers
   2/9 original C24 contexts. Adding two new loading references covers 4/9.
   These counts are physical models, not atoms or rigid orientations.
-- Four actual Amber RESP fits submitted as job 1469243: L0/L1 on C16 only,
+- Four actual Amber RESP fits submitted as job38: L0/L1 on C16 only,
   then L0/L1 on C16 plus the two explicitly declared new loading controls.
 - Ruling: all16 joint fit omitted because 1641 atom copies exceed the existing
   1024-center executable. The nine-model expanded training has 837 copies;

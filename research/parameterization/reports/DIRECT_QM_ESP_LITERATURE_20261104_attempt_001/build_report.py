@@ -44,7 +44,7 @@ def main():
         mix_cases.append({'model_id':mid,'HF_RESP':by_context[mid,'DFT','molecular_HF_RESP'],
                          'BCC':by_context[mid,'DFT','BCC_integer_charge_control'],
                          'mixture':by_context[mid,'DFT','RESP_BCC_50_50_diagnostic']})
-    summary={'generated_at_utc':datetime.now(timezone.utc).isoformat(),'source_job_id':'1469066',
+    summary={'generated_at_utc':datetime.now(timezone.utc).isoformat(),'source_job_id':'job30',
              'QM_grids_verified':54,'physical_contexts':9,'matched_C24_for_mixing':held,
              'mixing_diagnostic_DFT':mix_cases,
              'mixture_worse_than_HF_RESP_C24':sum(r['mixture']>r['HF_RESP'] for r in mix_cases),
@@ -106,7 +106,7 @@ def main():
         coverage_rows.append(f'<tr><td>{candidate}</td><td>{scored}/9</td><td>{explanation}</td></tr>')
     text=f'''<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{css}<title>GO · QM diretto, RESP/BCC e letteratura</title></head><body><main>
     <h1>Cariche GO: confronto con il potenziale QM diretto</h1>
-    <p class="note">Postanalisi completata, job 1469066. Nessun nuovo QM o fit di carica. Nessuna libreria di produzione modificata.</p>
+    <p class="note">Postanalisi completata, job job30. Nessun nuovo QM o fit di carica. Nessuna libreria di produzione modificata.</p>
     <h2>Quale riferimento è scientificamente difendibile?</h2>
     <p><strong>Raccomandazione: usare proprietà elettroniche QM dirette come riferimento primario, verificando il livello DFT; poi validare separatamente il modello a cariche fisse in acqua.</strong> RESP è un metodo di fit e può utilizzare un potenziale DFT. Il livello HF/6-31G* è il riferimento convenzionale del ramo Amber, non una verità universale per GO.</p>
     <div class="scroll"><table><thead><tr><th>Domanda</th><th>Riferimento appropriato</th><th>Limite da rispettare</th></tr></thead><tbody>
@@ -134,7 +134,7 @@ def main():
     <h2>Quanto possiamo concludere</h2><p>Il controllo non indica che RESP sia intrinsecamente errato per GO. Mostra che la sua rappresentazione molecolare conserva un buon accordo con questo secondo potenziale QM nei contesti studiati. Il quadro resta limitato da scelta del funzionale/base, stabilità/spin e frammenti finiti. Nei carbossili i due esempi C16 sono diagnostici di training e non entrano nella mediana C24; nel COO− il termine di monopolo può inoltre rendere piccolo il RRMS relativo senza garantire ogni dettaglio locale.</p>
     <p>Il gas-phase QM testa la fedeltà elettronica. Le cariche fisse per acqua sono parametri efficaci: la nota sovrapolarizzazione HF/6-31G* può contribuire al comportamento in fase condensata. Un modello con migliore ESP nel vuoto deve ancora essere verificato con LJ e solvente coerenti, interazioni con sonde e osservabili indipendenti. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10867846/">Discussione sul riferimento QM e sulla polarizzazione</a>.</p>
     <h2>Dati e riproducibilità</h2><p><a href="SUMMARY.json">Riepilogo</a> · <a href="context_scores.csv">Score per contesto</a> · <a href="orientation_scores.csv">Griglie/orientazioni</a> · <a href="QM_SOURCE_EVIDENCE.json">54 sorgenti QM verificate</a> · <a href="LITERATURE_COVERAGE.json">Copertura letteratura</a> · <a href="BCC_CHARGE_POLICIES.json">Correzione BCC dichiarata</a> · <a href="REPORT_MANIFEST.json">Checksum</a>.</p>
-    <p class="note">La prima postanalisi 1469054 si è fermata per un percorso BCC incompleto; il recupero 1469060 e l’estensione 1469066 usano la snapshot verificata. Gli input e i log precedenti restano conservati. Nessun calcolo elettronico è stato ripetuto per questa analisi.</p></main></body></html>'''
+    <p class="note">La prima postanalisi job28 si è fermata per un percorso BCC incompleto; il recupero job29 e l’estensione job30 usano la snapshot verificata. Gli input e i log precedenti restano conservati. Nessun calcolo elettronico è stato ripetuto per questa analisi.</p></main></body></html>'''
     (HERE/'REPORT.html').write_text(text)
     save(HERE/'REPORT_MANIFEST.json',{'generated_at_utc':summary['generated_at_utc'],
         'files_SHA256':{p.name:sha(p) for p in HERE.iterdir() if p.is_file() and p.name!='REPORT_MANIFEST.json'},

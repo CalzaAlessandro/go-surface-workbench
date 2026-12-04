@@ -79,18 +79,18 @@ and dimensions remain independent of the selected complete force-field bundle.
 
 ## Execution update, 2026-11-04
 
-- Whole-sheet array 1468875 exhausted memory during MPI startup, before SCF.
+- Whole-sheet array job16 exhausted memory during MPI startup, before SCF.
   It provides no electronic conclusion. Inputs and failure logs are preserved.
-- Recovery array 1468880 changes resources only: 32 MPI ranks, 1024 GB/node,
-  24000 MB/rank, explicit `ciamician_cpu_caps` QoS, five days, two trials at a
+- Recovery array job18 changes resources only: 32 MPI ranks, 1024 GB/node,
+  24000 MB/rank, explicit `cluster-qos` QoS, five days, two trials at a
   time. Both low-spin sheets have entered actual SCF iterations. Convergence,
   spin comparison and population analysis remain pending.
-- SQE fit 1468879 completed. Seven C16 training contexts transfer to seven
+- SQE fit job17 completed. Seven C16 training contexts transfer to seven
   supported C24 contexts; EPH/EPT remain explicitly unsupported in that split.
   Default settings were declared before observing C24. SQE improves the current
   library but does not outperform the recalibrated fixed-block L0 on matched
   held-out HF ESP. All16 fitting is separately labelled in-sample.
-- Expanded array 1468993 contains 55 unique starting contexts (27 C24, 28 C54),
+- Expanded array job19 contains 55 unique starting contexts (27 C24, 28 C54),
   four simultaneous tasks, five days each. Functional-group counts include
   OH/EPX loading series, CAB, COOH/COO, multiple acids, mixed protonation and
   EPH/EPT controls. Near/far placement uses minimum C–C graph distance.

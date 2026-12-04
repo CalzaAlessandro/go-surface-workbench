@@ -5,6 +5,7 @@ AmberTools remain external software. Every invocation uses a new output path.
 """
 from __future__ import annotations
 
+import os
 import argparse
 import copy
 import csv
@@ -155,7 +156,7 @@ def main(argv=None):
     parser.add_argument('--slurm', action='store_true')
     parser.add_argument('--rhf-diagnostic', action='store_true',
                         help='Explicit unstable-RHF diagnostic control; only the exact RHF -> UHF instability alone may bypass rejection')
-    parser.add_argument('--partition', default='ciamician_cpu')
+    parser.add_argument('--partition', default=os.environ.get('GO_SLURM_PARTITION'))
     parser.add_argument('--time', default='02:00:00')
     parser.add_argument('--dependency')
     parser.add_argument('--modules', nargs='*', default=['gaussian/16', 'amber/25'])
@@ -189,7 +190,7 @@ def main(argv=None):
         worker.parent.mkdir(parents=True, exist_ok=True)
         with worker.open('x') as handle:
             handle.write('\n'.join(body)+'\n')
-        cmd = ['sbatch', '--parsable', '--partition', args.partition, '--nodes=1', '--ntasks=1',
+        cmd = ['sbatch', '--parsable', *(['--partition', args.partition] if args.partition else []), '--nodes=1', '--ntasks=1',
                '--cpus-per-task', str(args.cpus), '--mem', f'{args.mem_gb+2}G', f'--time={args.time}',
                '--job-name=GO-RESP', '--output', str(worker)+'.out', '--error', str(worker)+'.err']
         if args.dependency:
