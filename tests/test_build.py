@@ -242,7 +242,7 @@ def test_electron_parity_is_explicit_without_altering_requested_composition():
 
 
 def test_mixed_sheet_has_unambiguous_native_fragment_residues():
-    from go_builder.ff import assign_current_fragments
+    from go_builder.ff_v3 import assign_gaff2_v3
 
     m = build_sheet(
         {
@@ -255,7 +255,7 @@ def test_mixed_sheet_has_unambiguous_native_fragment_residues():
     original_ids = [a["id"] for a in m["atoms"]]
     native = [a for a in m["atoms"] if a["resname"] == "GGG"]
     assert len({a["resid"] for a in native}) == len(native)
-    assigned = assign_current_fragments(m)
+    assigned = assign_gaff2_v3(m)
     assert [a["id"] for a in assigned["atoms"]] == original_ids
     assert all(a["charge"] is not None and a["atom_type"] for a in assigned["atoms"])
 

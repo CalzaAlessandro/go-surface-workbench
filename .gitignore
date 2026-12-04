@@ -37,3 +37,4 @@ validation/
 research/parameterization/references/system_forcefield_sources/*.dat
 research/parameterization/references/system_forcefield_sources/frcmod.ff*
 research/parameterization/references/system_forcefield_sources/leaprc.*
+/resources/reference/current/

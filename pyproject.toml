@@ -26,7 +26,6 @@ packages = ["src/go_builder"]
 "resources/reference/gaff2_v3" = "go_builder/_resources/reference/gaff2_v3"
 "resources/reference/gaff2_v3.1" = "go_builder/_resources/reference/gaff2_v3.1"
 "resources/reference/gaff2_v3.2" = "go_builder/_resources/reference/gaff2_v3.2"
-"resources/reference/current" = "go_builder/_resources/reference/current"
 "resources/reference/gaff2_v3.0.1" = "go_builder/_resources/reference/gaff2_v3.0.1"
 "resources/reference/gaff2_v3.1.1" = "go_builder/_resources/reference/gaff2_v3.1.1"
 "resources/reference/gaff2_v3.2.1" = "go_builder/_resources/reference/gaff2_v3.2.1"
@@ -36,6 +35,7 @@ packages = ["src/go_builder"]
 "resources/reference/SOURCES.json" = "go_builder/_resources/reference/SOURCES.json"
 
 [tool.hatch.build.targets.sdist]
+exclude = ["/resources/reference/current"]
 only-include = [
     "/src",
     "/resources/reference",

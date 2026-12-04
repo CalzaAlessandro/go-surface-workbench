@@ -18,7 +18,6 @@ import parmed as pmd
 import pytest
 
 from go_builder.build import build_sheet
-from go_builder.ff import DEFAULT_REFERENCE
 from go_builder.ff_v3 import (
     DEFAULT_V3_REFERENCE,
     V3_RESIDUE_NAMES,
@@ -383,14 +382,6 @@ def test_l0_v2_dual_regime_conservation_and_invariance():
 def test_custom_charges_and_combinations(tmp_path):
     anionic = build_sheet({"nx": 5, "ny": 5, "seed": 31, "groups": {"OH": 2, "COO": 1}})
 
-    # Combo: gaff2_v3 + current_lib
-    q_cur, meta_cur = compute_current_lib_role_charges(anionic)
-    assert abs(float(q_cur.sum()) - (-1.0)) < 1e-6
-    assert meta_cur["charge_model"] == "current_lib"
-    assigned_combo = assign_gaff2_v3(anionic, charge_model="current_lib")
-    assert assigned_combo["metadata"]["force_field"]["custom_combination"] is True
-    assert assigned_combo["metadata"]["force_field"]["tier"] == "custom_combination"
-
     # Custom JSON charges_e + provenance
     n = len(anionic["atoms"])
     custom_vec = [0.0] * n
@@ -479,7 +470,7 @@ def test_custom_charges_and_combinations(tmp_path):
     res_tpl = prepare_amber(
         anionic,
         tmp_path / "tpl_ok",
-        preset="gaff2_current",
+        preset="gaff2_v3",
         parameter_templates=tpl,
         run=False,
     )
@@ -558,7 +549,7 @@ def test_l0_v2_rejects_sp3_only_anion_fallback():
         compute_l0_v2_charges(sp3_only, roles)
 
 
-def test_prepare_amber_defaults_and_backward_compatibility(tmp_path):
+def test_prepare_amber_defaults(tmp_path):
     sheet = build_sheet({"nx": 5, "ny": 5, "seed": 41, "groups": {"OH": 2, "epoxide": 1, "COOH": 1}})
 
     default = prepare_amber(sheet, tmp_path / "development", run=True)
@@ -573,9 +564,29 @@ def test_prepare_amber_defaults_and_backward_compatibility(tmp_path):
     assert len(list((out_v3 / "v3_libraries").glob("*_gaff2_v3.lib"))) == 18
     assert (out_v3 / "PROVENANCE.json").is_file()
 
+def test_prepare_amber_legacy_requires_explicit_directory(tmp_path):
+    sheet = build_sheet({"nx": 5, "ny": 5, "seed": 41})
+    with pytest.raises(ValueError, match="explicit reference_dir"):
+        prepare_amber(sheet, tmp_path / "missing", preset="gaff2_current")
+    assert not (tmp_path / "missing").exists()
+    with pytest.raises(ValueError, match="explicit legacy charge library"):
+        assign_gaff2_v3(sheet, charge_model="current_lib")
+
+
+def test_legacy_combinations(tmp_path, legacy_reference):
+    anionic = build_sheet({"nx": 5, "ny": 5, "seed": 31, "groups": {"OH": 2, "COO": 1}})
+    # Combo: gaff2_v3 + current_lib
+    q_cur, meta_cur = compute_current_lib_role_charges(anionic, reference_dir=legacy_reference)
+    assert abs(float(q_cur.sum()) - (-1.0)) < 1e-6
+    assert meta_cur["charge_model"] == "current_lib"
+    assigned_combo = assign_gaff2_v3(anionic, charge_model="current_lib", current_reference_dir=legacy_reference)
+    assert assigned_combo["metadata"]["force_field"]["custom_combination"] is True
+    assert assigned_combo["metadata"]["force_field"]["tier"] == "custom_combination"
+
+    sheet = build_sheet({"nx": 5, "ny": 5, "seed": 41, "groups": {"OH": 2, "epoxide": 1, "COOH": 1}})
     # Passing reference_dir without explicit preset preserves legacy gaff2_current behavior
     out_cur = tmp_path / "amber_cur"
-    res_cur = prepare_amber(sheet, out_cur, reference_dir=DEFAULT_REFERENCE, run=False)
+    res_cur = prepare_amber(sheet, out_cur, reference_dir=legacy_reference, run=False)
     assert res_cur["preset"] == "gaff2_current"
     assert res_cur["charge_model"] == "current_lib"
     assert res_cur["custom_combination"] is False
@@ -584,7 +595,7 @@ def test_prepare_amber_defaults_and_backward_compatibility(tmp_path):
 
     # Cross combo: gaff2_current + l0_v2
     out_combo = tmp_path / "amber_combo"
-    res_combo = prepare_amber(sheet, out_combo, preset="gaff2_current", charge_model="l0_v2", run=False)
+    res_combo = prepare_amber(sheet, out_combo, preset="gaff2_current", charge_model="l0_v2", reference_dir=legacy_reference, run=False)
     assert res_combo["preset"] == "gaff2_current"
     assert res_combo["charge_model"] == "L0_v2c_a030"
     assert res_combo["custom_combination"] is True
@@ -1933,7 +1944,6 @@ def test_astra_v10_reversed_dihedral_nrexcl_concurrency_dup14_and_v3_fc_guards(t
 
 def test_astra_v11_roundtrip_exclusions_combrule_box_and_pkg_resource_priority(tmp_path, monkeypatch):
     from go_builder.charges import _resolve_reference_root
-    from go_builder.ff import _resolve_current_reference
     from go_builder.ff_v3 import _resolve_reference_dir
     from go_builder.topology import _verify_parameter_roundtrip
 
@@ -2006,22 +2016,19 @@ def test_astra_v11_roundtrip_exclusions_combrule_box_and_pkg_resource_priority(t
 
     # MINOR 1: Package-local _resources/reference takes precedence over ancestor resources/reference
     import go_builder.charges as chg_mod
-    import go_builder.ff as ff_mod
     import go_builder.ff_v3 as v3_mod
 
     pkg_dir = tmp_path / "a/b/site/go_builder"
     pkg_dir.mkdir(parents=True)
-    for sub in ("gaff2_v3", "gaff2_v3.1", "current", "old", "opls"):
+    for sub in ("gaff2_v3", "gaff2_v3.1", "old", "opls"):
         (pkg_dir / "_resources/reference" / sub).mkdir(parents=True, exist_ok=True)
         (tmp_path / "a/resources/reference" / sub).mkdir(parents=True, exist_ok=True)
     fake_init = pkg_dir / "dummy.py"
     fake_init.write_text("", encoding="utf-8")
     monkeypatch.setattr(v3_mod, "__file__", str(fake_init))
-    monkeypatch.setattr(ff_mod, "__file__", str(fake_init))
     monkeypatch.setattr(chg_mod, "__file__", str(fake_init))
     assert "_resources" in str(_resolve_reference_dir("gaff2_v3"))
     assert "_resources" in str(_resolve_reference_dir("gaff2_v3.1"))
-    assert "_resources" in str(_resolve_current_reference())
     assert "_resources" in str(_resolve_reference_root())
 
 

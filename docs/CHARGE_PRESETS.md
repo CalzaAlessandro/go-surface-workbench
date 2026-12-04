@@ -17,17 +17,16 @@ The source catalog is `resources/charge_presets.json` (`schema_version: 3`). It
 records charge family, coupled parameter expectations, provenance, and readiness.
 **`resp-l0-v2` (`gaff2_v3`, `L0_v2c_a030` under `resources/reference/gaff2_v3`) is
 then the validated and only recommended AMBER CLI default** (`03_prepare_amber.py`
-/ `--preset gaff2_v3`), while **`resp-current` (`gaff2_current` under
-`resources/reference/current`)** is **deprecated** (known bonded/charge defects)
-and kept untouched only for archival backwards compatibility (`--preset gaff2_current`
-or implicit `--reference-dir` without `--preset`). Expert per-atom external overrides
+/ `--preset gaff2_v3`). The deprecated `resp-current` (`gaff2_current`, known
+bonded/charge defects) requires an external library directory (`--reference-dir`).
+Expert per-atom external overrides
 are supported via `--charge-model custom --charges-json` and logged with file
 hashes in `PROVENANCE.json`.
 
 | ID | Charge model | Status (2026-11-21) |
 |---|---|---|
 | `resp-l0-v2` | RBI (`L0_v2c_a030`: fixed roles when `N_COO == 0`, `exp(-0.30 * d_graph)` sp² delocalization `d_max = 10`, `delta_sheet = -0.345574 e` when `N_COO > 0`) | **Validated at that date, with the bonded terms of `gaff2_v3`** (`18.85%` `strict40`, `15.35%` `C54_all_14`, `17.05%` `C54_neutral_9`, `8.85%` `C54_anionic_5` HF/6-31G\* MK ESP RRMS; physical `CBD`: `COO_C = +0.835809`, `COO_O = -0.799783`, `COO_anchor = +0.109331 e`) |
-| `resp-current` | Legacy user RESP-derived fragment libraries (`resources/reference/current`) | **Deprecated archival baseline** (kept only for `--preset gaff2_current` regression compatibility; `32.15%` `strict40`, `28.79%` `C54_all_14`, `32.48%` `C54_neutral_9`, `18.43%` `C54_anionic_5` ESP RRMS) |
+| `resp-current` | Legacy external fragment libraries | **Deprecated archival baseline** (kept only for `--preset gaff2_current` regression compatibility; `32.15%` `strict40`, `28.79%` `C54_all_14`, `32.48%` `C54_neutral_9`, `18.43%` `C54_anionic_5` ESP RRMS) |
 | `resp-go-new` | Block 1/2 drafts that preceded RBI (`L0_strict40`, `Local_BCC_ESP`, `SQE_*`) | **Blocked archival baselines** superseded by RBI; known pathologies preserved below |
 | `gaff2-aim` | Published environment-averaged DDEC6 plus AIM LJ | Audited on native periodic `GO_18`/`GO_30` sheets; generic finite-GO mapping unsupported |
 | `opls-hiergo` | Published HierGO/OPLS model | Audited (`6/58` unpatched, `36/58` with `Generating_OPLS_top.docx` analogs); lacks `COO-` (`-0.36 e`), `EPH`/`EPT` |
@@ -86,7 +85,7 @@ same HF/6-31G\* MK ESP grids), Block 2 evaluated RBI (`L0_v2c_a030`) alongside
 | `Local_BCC_ESP_strict40` | Graph bond-increment (`strict40`) | `14.68%` | **Blocked**: rank-deficient normal matrix (`35/36`, `cond = 4.26e+18`); unphysical `COO_anchor = +0.839..+0.923 e` |
 | `SQE_ESP_direct_strict40` | Static SQE fitted to ESP (`strict40`) | `16.02%` | **Blocked**: ill-conditioned (`augmented_rank = 24`, singular values `0.010..0.058`) and unphysical `role_theta_map` weights (`-7.69..+3.32 eV`) |
 | `L0_strict40_closed` | Early fixed role library (`strict40`) | `16.55%` (`18.06%` / `16.31%`) | **Blocked**: severe `-COO-` charge pathology (`COO_C = +1.716076`, `COO_O = -1.030563`, `COO_anchor = -0.654951 e`) |
-| `resp-current` (`current_lib`) | Legacy library (`resources/reference/current`) | `28.79%` (`32.48%` / `18.43%`) | **Retained backwards-compatible legacy preset** (`strict40 = 32.15%`) |
+| `resp-current` (`current_lib`) | Legacy external library | `28.79%` (`32.48%` / `18.43%`) | **Retained backwards-compatible legacy preset** (`strict40 = 32.15%`) |
 | `GAFF2_ABCG2` | AmberTools 25 ABCG2 control | `39.53%` (`55.32%` / `8.69%`) | Comparison control (`strict40 n=37 = 37.54%`); good on anionic C54 (`8.69%`) and dense-OH forces (`C54_OH6 12.70`), but poor on neutral C54 ESP (`55.32%`) and worse on `C54_OH4` forces (`24.37` vs `18.37` for `gaff2_v3` + RBI) |
 | `SQE_L0_strict40` | Static SQE fitted to early role charges + RESP | `46.46%` | **Blocked**: degrades C54 ESP RRMS on `8/13`–`9/14` models (`53.98%` on neutral C54) |
 

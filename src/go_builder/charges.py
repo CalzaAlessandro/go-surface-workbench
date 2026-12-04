@@ -281,7 +281,7 @@ def audit_charge_sources(
 ) -> dict:
     """Write atom/motif/source audits without ranking unmatched systems.
 
-    Current and OLD directories default to bundled read-only source snapshots.
+    OLD defaults to a bundled snapshot. Legacy OFF tables require current_dir.
     current_topology is optional: select explicitly the first 494 GO residues of
     the supplied dry complex, excluding ligand residue 495. The selection and
     hash are recorded; no other topology is automatically cropped.
@@ -289,7 +289,6 @@ def audit_charge_sources(
     output_dir = Path(output_dir)
     if output_dir.exists():
         raise FileExistsError(f"{output_dir} already exists; choose another output or remove it first")
-    current_dir = Path(current_dir) if current_dir else REFERENCE / "current"
     old_dir = Path(old_dir) if old_dir else REFERENCE / "old"
     opls_dir = Path(opls_dir) if opls_dir else REFERENCE / "opls"
     rows, provenance, datasets = [], [], {}
@@ -317,8 +316,8 @@ def audit_charge_sources(
             "selection": selection,
         }
 
-    paths = sorted(current_dir.glob("*.lib"))
-    if not paths:
+    paths = sorted(Path(current_dir).glob("*.lib")) if current_dir is not None else []
+    if current_dir is not None and not paths:
         raise ValueError(f"No OFF libraries in {current_dir}")
     for path in paths:
         if path.name.endswith("_gaff2.lib"):
@@ -394,7 +393,7 @@ def audit_charge_sources(
         "ranking": None,
         "datasets": datasets,
         "current_charge_method": {
-            "origin": "User: standard Amber parameterization of separate GO fragments",
+            "origin": None,
             "qm_method": None,
             "basis": None,
             "charge_fit": None,

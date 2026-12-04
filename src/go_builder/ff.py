@@ -18,19 +18,6 @@ from .model import junction_error_message, reject_unparameterized_groups
 FRAGMENTS = ("GGG", "GRT", "HYD", "EPX", "EPH", "EPT", "CBX", "CBD", "CAB")
 
 
-def _resolve_current_reference() -> Path:
-    pkg_candidate = Path(__file__).resolve().parent / "_resources/reference/current"
-    if pkg_candidate.exists():
-        return pkg_candidate
-    repo_candidate = Path(__file__).resolve().parents[2] / "resources/reference/current"
-    if repo_candidate.exists():
-        return repo_candidate
-    return pkg_candidate
-
-
-DEFAULT_REFERENCE = _resolve_current_reference()
-
-
 def _sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -189,7 +176,9 @@ def assign_current_fragments(model, reference_dir=None, *, parameter_templates=N
     ):
         raise ValueError(junction_error_message(model))
     reject_unparameterized_groups(model)
-    reference_dir = Path(reference_dir or DEFAULT_REFERENCE)
+    if reference_dir is None:
+        raise ValueError("Legacy fragment assignment requires an explicit reference_dir")
+    reference_dir = Path(reference_dir)
     grouped = {}
     for atom in model["atoms"]:
         grouped.setdefault((atom["resid"], atom["resname"]), []).append(atom)

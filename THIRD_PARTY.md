@@ -29,14 +29,6 @@ This is a published reference preset, not a validated generic assignment to
 arbitrary finite GO sheets. Its charge and AIM Lennard-Jones coefficients
 remain paired and unchanged.
 
-## Current parameter libraries
-
-The files under `resources/reference/current/` are user-supplied Amber/GAFF2
-libraries and parameter files copied for the workbench. Their origin and
-copy-time SHA-256 values are recorded in `resources/reference/SOURCES.json`.
-Their individual license and redistribution status have not been established
-here; do not assume they are covered by a project license.
-
 ## Older GO and rGO example files
 
 The files under `resources/reference/old/` (`gox.*`, `rgo.*`) are user-supplied

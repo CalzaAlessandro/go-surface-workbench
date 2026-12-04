@@ -27,7 +27,7 @@ from .advisory import (
     validate_template_request,
     write_implicit_solvent_templates,
 )
-from .ff import DEFAULT_REFERENCE, assign_current_fragments, normalize_libraries
+from .ff import assign_current_fragments, normalize_libraries
 from .ff_v3 import (
     BOND_RULE_PRESETS,
     EDGE_PRESETS,
@@ -365,7 +365,9 @@ def prepare_amber(
             }
         (output_dir / frcmod_name).write_bytes(bundle["frcmod_bytes"])
     else:
-        cur_dir = Path(reference_dir or DEFAULT_REFERENCE)
+        if reference_dir is None:
+            raise ValueError("gaff2_current requires an explicit reference_dir (--reference-dir)")
+        cur_dir = Path(reference_dir)
         frcmod_name = "GO_gaff2.frcmod"
         source_frcmod = cur_dir / frcmod_name
         if not source_frcmod.is_file():

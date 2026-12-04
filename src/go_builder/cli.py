@@ -46,7 +46,7 @@ STAGES = (
 CHARGE_MODEL_CHOICES = ("auto", "rbi", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom")
 CHARGE_MODEL_HELP = (
     "Charges: auto (those of the preset), rbi (one charge per chemical role; l0_v2, l0_v2_v31 and l0_v2_v32 are "
-    "older names of it), current_lib (deprecated fragment libraries) or custom (with --charges-json)"
+    "older names of it), current_lib (deprecated fragment libraries, with --reference-dir) or custom (with --charges-json)"
 )
 
 
@@ -557,7 +557,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             default=None,
             help=(
                 "AMBER development default: gaff2_v3.0.1. Edge extensions: gaff2_v3.1.1 and gaff2_v3.2.1. "
-                "Use --run or --direct-periodic for averaged impropers. gaff2_v4-candidate (one bond length per bond) is under test. Earlier presets stay usable, but their energy depends on atom order."
+                "Use --run or --direct-periodic for averaged impropers. gaff2_v4-candidate (one bond length per bond) is under test. Earlier presets stay usable, but their energy depends on atom order. The deprecated gaff2_current needs --reference-dir."
             ),
         )
         parser.add_argument(

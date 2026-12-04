@@ -42,7 +42,7 @@
       "charge_method": "RESP (user-reported HF/6-31G* fragment protocol)",
       "mode": "fixed_library",
       "status": "legacy_deprecated_retained_for_compatibility_only",
-      "source": "resources/reference/current",
+      "source": "external legacy fragment libraries",
       "paired_parameters": "existing GO_gaff2.frcmod; deprecated archival baseline retained for backwards compatibility"
     },
     {

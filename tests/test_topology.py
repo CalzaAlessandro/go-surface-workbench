@@ -6,9 +6,6 @@ import pytest
 
 from go_builder.topology import export_gromacs, gbsa_readiness, import_amber, prepare_amber
 
-REFERENCE = Path(__file__).resolve().parents[1] / "resources/reference/current"
-
-
 def graph():
     return {
         "schema_version": 1,
@@ -46,10 +43,10 @@ def graph():
     }
 
 
-def test_leap_uses_every_explicit_bond_no_distance_and_preserves_source(tmp_path):
+def test_leap_uses_every_explicit_bond_no_distance_and_preserves_source(tmp_path, legacy_reference):
     model = graph()
     original = deepcopy(model)
-    result = prepare_amber(model, tmp_path / "amber", reference_dir=REFERENCE)
+    result = prepare_amber(model, tmp_path / "amber", reference_dir=legacy_reference)
     leap = Path(result["leap_input"]).read_text()
     assert "bondbydistance" not in leap.lower()
     assert "bond mol.1.CH mol.1.HC" in leap
@@ -59,18 +56,18 @@ def test_leap_uses_every_explicit_bond_no_distance_and_preserves_source(tmp_path
     assert not result["parameterized"]
     assert model == original
     with pytest.raises(FileExistsError):
-        prepare_amber(model, tmp_path / "amber", reference_dir=REFERENCE)
+        prepare_amber(model, tmp_path / "amber", reference_dir=legacy_reference)
 
 
-def test_nonzero_images_amber_gate_and_periodic_solvent_distinction(tmp_path):
+def test_nonzero_images_amber_gate_and_periodic_solvent_distinction(tmp_path, legacy_reference):
     model = graph()
     model["pbc"] = [True, True, True]
     model["cell"] = [[30, 0, 0], [0, 30, 0], [0, 0, 30]]
     assert "periodic" not in " ".join(gbsa_readiness(model)["blockers"]).lower()
-    prepare_amber(model, tmp_path / "finite_in_box", reference_dir=REFERENCE)
+    prepare_amber(model, tmp_path / "finite_in_box", reference_dir=legacy_reference)
     model["bonds"][0]["image"] = [1, 0, 0]
     with pytest.raises(ValueError, match="periodic|image|winding"):
-        prepare_amber(model, tmp_path / "winding", reference_dir=REFERENCE)
+        prepare_amber(model, tmp_path / "winding", reference_dir=legacy_reference)
     assert any("periodic" in x.lower() for x in gbsa_readiness(model)["blockers"])
 
 
@@ -150,14 +147,14 @@ def test_import_and_gromacs_roundtrip_preserve_parameterization(tmp_path):
         export_gromacs(top, crd, tmp_path / "converted")
 
 
-def test_leap_bond_order_uses_current_documented_string(tmp_path):
+def test_leap_bond_order_uses_current_documented_string(tmp_path, legacy_reference):
     model = graph()
     model["bonds"][0]["order"] = 1.5
-    result = prepare_amber(model, tmp_path / "aromatic", reference_dir=REFERENCE)
+    result = prepare_amber(model, tmp_path / "aromatic", reference_dir=legacy_reference)
     assert 'bond mol.1.CH mol.1.HC "A"' in Path(result["leap_input"]).read_text()
 
 
-def test_leap_canonical_order_records_stable_ids_for_interleaved_residues(tmp_path):
+def test_leap_canonical_order_records_stable_ids_for_interleaved_residues(tmp_path, legacy_reference):
     import json
 
     model = graph()
@@ -167,7 +164,7 @@ def test_leap_canonical_order_records_stable_ids_for_interleaved_residues(tmp_pa
     h.update(id=50, resid=20)
     model["atoms"] = [model["atoms"][0], c, model["atoms"][1], h]
     model["bonds"].append({"a": 40, "b": 50, "image": [0, 0, 0], "order": 1})
-    result = prepare_amber(model, tmp_path / "interleaved", reference_dir=REFERENCE)
+    result = prepare_amber(model, tmp_path / "interleaved", reference_dir=legacy_reference)
     assigned = json.loads(Path(result["assigned_model"]).read_text())
     assert [a["id"] for a in assigned["atoms"]] == [10, 30, 40, 50]
     assert result["atom_mapping"] == {"1": 10, "2": 30, "3": 40, "4": 50}
@@ -246,7 +243,7 @@ def test_actual_mixed_sheet_fragment_assignment_and_stable_amber_order(tmp_path)
             "groups": {"OH": 4, "epoxide": 3, "carbonyl": 2, "COOH": 2, "COO": 2},
         }
     )
-    result = prepare_amber(model, tmp_path / "mixed", reference_dir=REFERENCE)
+    result = prepare_amber(model, tmp_path / "mixed")
     assigned = json.loads(Path(result["assigned_model"]).read_text())
     assert len(assigned["atoms"]) == len(model["atoms"])
     assert set(result["atom_mapping"].values()) == {a["id"] for a in model["atoms"]}
@@ -278,7 +275,7 @@ def test_gbsa_compresses_masks_and_rejects_covalent_binding_partition():
     assert not gbsa_readiness(model)["binding_ready"]
 
 
-def test_external_missing_parameter_error_cannot_be_reported_as_parameterized(tmp_path):
+def test_external_missing_parameter_error_cannot_be_reported_as_parameterized(tmp_path, legacy_reference):
     import json
 
     tleap = tmp_path / "tleap_missing_terms"
@@ -286,7 +283,7 @@ def test_external_missing_parameter_error_cannot_be_reported_as_parameterized(tm
     tleap.chmod(0o755)
     out = tmp_path / "failed"
     with pytest.raises(ValueError, match="parameterization failed"):
-        prepare_amber(graph(), out, reference_dir=REFERENCE, run=True, tleap=str(tleap))
+        prepare_amber(graph(), out, reference_dir=legacy_reference, run=True, tleap=str(tleap))
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["status"] == "failed"
     assert not manifest["parameterized"]
@@ -294,12 +291,12 @@ def test_external_missing_parameter_error_cannot_be_reported_as_parameterized(tm
     assert "cx - n3" in (out / "tleap.log").read_text()
 
 
-def test_preparing_new_inputs_invalidates_prior_parameterized_claim(tmp_path):
+def test_preparing_new_inputs_invalidates_prior_parameterized_claim(tmp_path, legacy_reference):
     model = graph()
     model["metadata"]["parameterized"] = True
     for atom in model["atoms"]:
         atom.update(charge=0.0, atom_type="ca", gb_radius=1.7, gb_screen=0.72)
-    out = prepare_amber(model, tmp_path / "new_assignment", reference_dir=REFERENCE)
+    out = prepare_amber(model, tmp_path / "new_assignment", reference_dir=legacy_reference)
     assert not out["parameterized"]
     assert not out["gbsa"]["ready"]
 
@@ -308,7 +305,7 @@ def test_preparing_new_inputs_invalidates_prior_parameterized_claim(tmp_path):
 def test_supplied_old_amber_topologies_roundtrip_without_refitting(name, tmp_path):
     import parmed as pmd
 
-    old = REFERENCE.parent / "old"
+    old = Path(__file__).resolve().parents[1] / "resources/reference/old"
     top = old / f"{name}.parm7"
     crd = old / f"{name}.rst7"
     if not top.exists() or not crd.exists():
@@ -325,7 +322,7 @@ def test_supplied_old_amber_topologies_roundtrip_without_refitting(name, tmp_pat
     assert out["roundtrip_verified"]["torsion_terms"] >= len(original.dihedrals)
 
 
-def test_full_priority1_and_priority2_sheet_prepare_amber_mapping(tmp_path):
+def test_full_priority1_and_priority2_sheet_prepare_amber_mapping(tmp_path, legacy_reference):
     import json
 
     from go_builder.build import build_sheet
@@ -351,7 +348,7 @@ def test_full_priority1_and_priority2_sheet_prepare_amber_mapping(tmp_path):
     assert rep["passed"] is True
     assert rep["clash_count"] == 0
 
-    result = prepare_amber(model, tmp_path / "amber_p1_p2", reference_dir=REFERENCE)
+    result = prepare_amber(model, tmp_path / "amber_p1_p2", reference_dir=legacy_reference)
     assert result["status"] == "inputs_prepared"
     assigned = json.loads(Path(result["assigned_model"]).read_text())
     assert len(assigned["atoms"]) == len(model["atoms"])
@@ -392,7 +389,7 @@ def test_full_priority1_and_priority2_sheet_prepare_amber_mapping(tmp_path):
         assert atom["charge"] == pytest.approx(chg)
 
 
-def test_leap_emits_add_atom_types_for_v3_and_current_custom_types(tmp_path):
+def test_leap_emits_add_atom_types_for_v3_custom_types(tmp_path):
     from go_builder.build import build_sheet
 
     model = build_sheet(
@@ -415,8 +412,19 @@ def test_leap_emits_add_atom_types_for_v3_and_current_custom_types(tmp_path):
     ):
         assert f'"{tname}"' in leap_v3
 
+def test_leap_emits_add_atom_types_for_current_custom_types(tmp_path, legacy_reference):
+    from go_builder.build import build_sheet
+
+    model = build_sheet(
+        {
+            "nx": 8,
+            "ny": 8,
+            "seed": 17,
+            "groups": {"OH": 4, "epoxide": 3, "carbonyl": 2, "COOH": 2, "COO": 2},
+        }
+    )
     res_cur = prepare_amber(
-        model, tmp_path / "cur_leap", preset="gaff2_current", reference_dir=REFERENCE, run=False
+        model, tmp_path / "cur_leap", preset="gaff2_current", reference_dir=legacy_reference, run=False
     )
     leap_cur = Path(res_cur["leap_input"]).read_text()
     assert leap_cur.index("addAtomTypes {") < leap_cur.index("loadAmberParams GO_gaff2.frcmod")

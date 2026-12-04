@@ -46,7 +46,6 @@ def _resolve_reference_dir(subpath: str) -> Path:
 DEFAULT_V3_REFERENCE = _resolve_reference_dir("gaff2_v3")
 DEFAULT_V31_REFERENCE = _resolve_reference_dir("gaff2_v3.1")
 DEFAULT_V32_REFERENCE = _resolve_reference_dir("gaff2_v3.2")
-DEFAULT_CURRENT_REFERENCE = _resolve_reference_dir("current")
 
 EPX_COLOR_TYPES = ("gx", "gy", "gz", "ge")
 RES_COLORS_EPX = ("EPX", "EP2", "EP3", "EP4")
@@ -271,7 +270,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "status": "legacy_deprecated",
         "description": (
             "Deprecated legacy 10-type GO_gaff2.frcmod + fragment library charges "
-            "(known defects on COO-/COOH; retained only for backwards compatibility)."
+            "(known defects on COO-/COOH; requires an explicit external reference directory)."
         ),
     },
 }
@@ -1190,9 +1189,11 @@ def compute_current_lib_role_charges(
     *,
     reference_dir: str | Path | None = None,
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """Compute legacy fixed-library charges directly from resources/reference/current/*_gaff2.lib."""
+    """Compute legacy fixed-library charges from explicitly supplied OFF files."""
     roles = _validate_roles_arg(model, roles)
-    cur_dir = Path(reference_dir or DEFAULT_CURRENT_REFERENCE).resolve()
+    if reference_dir is None:
+        raise ValueError("current_lib requires an explicit legacy charge library directory")
+    cur_dir = Path(reference_dir).resolve()
     libs = {
         name: load_fragment_library(cur_dir / f"{name}_gaff2.lib", name)
         for name in CURRENT_FRAGMENTS

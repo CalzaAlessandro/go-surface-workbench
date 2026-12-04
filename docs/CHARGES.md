@@ -6,16 +6,11 @@ GO CURRENT, the two OLD systems and the HierGO table do not describe the same
 composition, protonation, connectivity or total charge. Differences in partial
 charges, even large ones, do not by themselves measure the accuracy of a parameterization.
 
-The provenance reported by the user for CURRENT is standard Amber parameterization
-of separate GO fragments. The original QM method, basis set, fitting scheme, RESP
-equivalences, geometries and constraints remain to be recovered. HF/6-31G*, RESP
-or AM1-BCC are not retroactively attributed to the available tables.
-
 <a id="sorgenti-e-risultati-dellaudit"></a>
 ## Audit sources and results
 
 `CURRENT` includes only the nine `*_gaff2.lib` files in the
-`resources/reference/current` copy. The nine `*_amber.lib` files in the same folder
+directory passed through `--current-dir` or `current_dir`. The nine `*_amber.lib` files in the same folder
 are a separate family, `BUNDLED_LEGACY_AMBER`; `EHH.lib` is
 `BUNDLED_AUXILIARY`. Sharing a folder does not imply that all files contain
 parameters currently in use.
@@ -60,7 +55,7 @@ report = audit_charge_sources(
 
 API: `audit_charge_sources(output_dir, *, current_dir=None, old_dir=None,
 opls_dir=None, current_topology=None, current_go_residue_count=494)`.
-The default source directories are the copies under `resources/reference`.
+OLD and HierGO default to copies under `resources/reference`. Pass `current_dir` to include external legacy OFF tables.
 The compiled CURRENT topology is optional; when supplied, selection
 of the first N residues must be checked against the provided system.
 
