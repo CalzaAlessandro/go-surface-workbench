@@ -1,6 +1,5 @@
 """Decomposition views change residue boundaries only."""
 
-import numpy as np
 import pytest
 from parmed.amber import AmberParm
 
@@ -136,3 +135,16 @@ def test_identical_components_are_placed_from_the_masks(sheet):
         residue_offsets(topologies, folder / "pick.toml")
     masks = {"receptor": f":1-{n}", "ligand": f":{n + 1}-{2 * n}", "complex": f":1-{2 * n}", "ligands": [f":{n + 1}-{2 * n}"]}
     assert residue_offsets(topologies, folder / "pick.toml", masks) == [0, 0, n]
+
+
+def test_built_in_labels_cannot_collide_with_an_untouched_residue(sheet):
+    from parmed import load_file
+
+    folder, _ = sheet
+    structure = load_file(str(folder / "sheet.prmtop"))
+    next(r for r in structure.residues if r.name == "GRT").name = "COO"
+    structure.remake_parm()
+    structure.save(str(folder / "clash.prmtop"))
+    with pytest.raises(ValueError, match="already names of other residues"):
+        write_view(folder / "clash.prmtop", folder / "clash_view.prmtop")
+    assert not (folder / "clash_view.prmtop").exists()

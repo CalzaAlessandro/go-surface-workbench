@@ -184,6 +184,13 @@ def atom_groups(structure, *, template=None, defaults=None, amino_acids=None, of
                     labels[a.idx] = str(rule["label"])
                     matched_rules.add(number)
     unused = [data["group"][i]["label"] for i in range(len(data.get("group", []))) if i not in matched_rules]
+    new = {labels[a.idx] for r in structure.residues for a in r.atoms if labels[a.idx] != r.name}
+    kept = {r.name for r in structure.residues if all(labels[a.idx] == r.name for a in r.atoms)}
+    if new & kept:
+        raise ValueError(
+            f"Group label(s) {sorted(new & kept)} are already names of other residues of this topology: "
+            "residue masks would select both. Rename those residues or choose other labels"
+        )
     return labels, unused
 
 

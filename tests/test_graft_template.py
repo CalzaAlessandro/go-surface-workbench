@@ -75,3 +75,15 @@ def test_protein_charges_never_cover_the_grafted_atom(step, tmp_path):
         assert not filled
     else:
         assert filled and not filled & {"N", "H", "CA", "HA"}
+
+
+def test_unknown_formal_charges_are_refused(grafted, tmp_path):
+    unknown = {**grafted, "metadata": {**grafted["metadata"], "formal_charges_unknown": True}}
+    with pytest.raises(ValueError, match="formal charges of this model are unknown"):
+        write_graft_template(unknown, tmp_path / "u")
+    assert not (tmp_path / "u").exists()
+
+
+def test_checklist_names_improper_centres(grafted, tmp_path):
+    write_graft_template(grafted, tmp_path / "t")
+    assert "IMPROPER CENTRES" in (tmp_path / "t" / "terms_to_cover.txt").read_text()

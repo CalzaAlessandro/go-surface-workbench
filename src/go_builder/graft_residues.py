@@ -118,8 +118,13 @@ def _hydrogen_names(code, named, hydrogens_of):
         found = sorted(hydrogens_of.get(parent, ()))
         if not found:
             continue
-        if name == "N":
-            labels = ["H"] if len(found) == 1 else [f"H{i}" for i in range(1, len(found) + 1)]
+        if name == "N":  # the Amber library names of the NHE cap and of N-terminal proline differ
+            if code == "NHE":
+                labels = ["HN1", "HN2", "HN3"][: len(found)]
+            elif code == "PRO" and len(found) == 2:
+                labels = ["H2", "H3"]
+            else:
+                labels = ["H"] if len(found) == 1 else [f"H{i}" for i in range(1, len(found) + 1)]
         else:
             suffix = name[1:]
             if len(found) == 1:

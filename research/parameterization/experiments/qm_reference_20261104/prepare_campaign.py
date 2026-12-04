@@ -1,4 +1,5 @@
 """Freeze isolated comparison inputs. Run once; refuses existing directories."""
+import os
 import hashlib,json,pathlib,shutil
 from rdkit import Chem
 from rdkit.Chem import AllChem,rdMolDescriptors
@@ -27,11 +28,11 @@ def campaign(name,cases,models,*,cpus,mem,concurrency,geometry_inputs=False):
             d=root/'fixed_inputs'/m['model_id'];d.mkdir(parents=True)
             for key in case['methods']:(d/(key+'.com')).write_text(make_sp_input(m,key,cpus=cpus,mem_gb=mem-10 if mem>10 else mem-2))
     dump(root/'CASES.json',cases)
+    site_directives=''.join(f'#SBATCH --{key}={os.environ[name]}\n'  # site queue settings are optional
+                            for key,name in (('partition','GO_SLURM_PARTITION'),('qos','GO_SLURM_QOS')) if os.environ.get(name))
     (root/'run.slurm').write_text(f'''#!/bin/bash -l
 #SBATCH --job-name=GO-QM-method-validation
-#SBATCH --partition=cluster-partition
-#SBATCH --qos=cluster-qos
-#SBATCH --nodes=1
+{site_directives}#SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task={cpus}
 #SBATCH --mem={mem}G

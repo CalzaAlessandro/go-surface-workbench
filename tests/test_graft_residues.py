@@ -75,3 +75,35 @@ def test_reserved_residue_names_are_refused_for_supplied_molecules():
     with pytest.raises(ValueError, match="reserved"):
         _fallback_code({"metadata": {"residue_name": "HYD"}})
     assert _fallback_code({"metadata": {"residue_name": "dye"}}) == "DYE"
+
+
+def test_pdb_of_a_grafted_sheet_keeps_every_residue_contiguous(tmp_path):
+    from parmed import load_file
+
+    from go_builder.model import write_pdb
+
+    model, _, _ = graft({"peptide": "Met-Lys-Ala"})
+    write_pdb(model, tmp_path / "g.pdb", allow_undercoordinated=True)
+    residues = load_file(str(tmp_path / "g.pdb")).residues
+    assert len(residues) == len({(a["resid"], a["resname"]) for a in model["atoms"]})
+    assert [r.name for r in residues if r.name in ("MET", "LYS", "ALA")] == ["MET", "LYS", "ALA"]
+    assert sum(r.name == "OPN" for r in residues) == 1
+    lines = (tmp_path / "g.pdb").read_text().splitlines()
+    serials = [int(line[6:11]) for line in lines if line.startswith("HETATM")]
+    assert serials == list(range(1, len(model["atoms"]) + 1))
+    pairs = {(int(line[6:11]), int(line[k : k + 5])) for line in lines if line.startswith("CONECT")
+             for k in range(11, len(line), 5)}  # fmt: skip
+    assert len(pairs) == 2 * len(model["bonds"])
+    position = {int(line[6:11]): tuple(float(line[k : k + 8]) for k in (30, 38, 46)) for line in lines if line.startswith("HETATM")}
+    by_xyz = {tuple(round(v, 3) for v in a["position"]): a["id"] for a in model["atoms"]}
+    bonded = {frozenset((b["a"], b["b"])) for b in model["bonds"]}
+    assert all(frozenset((by_xyz[position[i]], by_xyz[position[j]])) in bonded for i, j in pairs)
+
+
+def test_terminal_hydrogen_names_follow_the_protein_library():
+    _, _, residues = graft({"peptide": "Met-Ala", "c_term": "amide"})
+    cap = next(atoms for name, atoms in residues if name == "NHE")
+    assert sorted(cap) == ["HN1", "HN2", "N"]
+    _, _, residues = graft({"peptide": "Pro-Lys-Ala", "attach": 2})
+    proline = next(atoms for name, atoms in residues if name == "PRO")
+    assert {"H2", "H3"} <= set(proline) and "H1" not in proline

@@ -141,6 +141,12 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
               and "fragment_atom_mapping" in e]  # fmt: skip
     if not events:
         raise ValueError("The model has no grafted molecule; the packaged presets can be used directly")
+    if model.get("metadata", {}).get("formal_charges_unknown"):
+        raise ValueError(
+            "The formal charges of this model are unknown (imported topology), so neither the sheet "
+            "assignment nor the charge budget can be set up. Build the sheet with go.py, or set "
+            "formal_charge on every atom and remove metadata.formal_charges_unknown"
+        )
     assigned = _ASSIGN[preset](_reference_sheet(model, events))
     covered = {a["id"]: a for a in assigned["atoms"]}
     junction = {i for e in events for i in (e["attacked_carbon_id"], e["retained_carbon_id"], e["oxygen_id"],
@@ -183,7 +189,14 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
     # terms that cross from the preset's atoms into the blank region are the ones nobody else provides
     crossing = lambda quad: bool(set(quad) & blank) and bool(set(quad) - blank)
     lines = ["Terms that touch a blank atom. 'CROSS' terms join preset atoms to the part you fill in.", ""]
-    for title, found in (("BONDS", bonds), ("ANGLES", angles), ("TORSIONS", sorted(torsions))):
+    # three-coordinate centres touching a blank atom: planar ones usually need an improper (centre third)
+    impropers = []
+    for centre in sorted(neighbours):
+        if len(neighbours[centre]) == 3 and {centre, *neighbours[centre]} & blank:
+            i, j, k = sorted(neighbours[centre])
+            impropers.append((i, j, centre, k))
+    for title, found in (("BONDS", bonds), ("ANGLES", angles), ("TORSIONS", sorted(torsions)),
+                         ("IMPROPER CENTRES to check (centre listed third)", impropers)):
         lines.append(f"{title} ({len(found)}, {sum(map(crossing, found))} crossing)")
         lines += [("CROSS " if crossing(t) else "      ") + " - ".join(map(label, t)) for t in found]
         lines.append("")

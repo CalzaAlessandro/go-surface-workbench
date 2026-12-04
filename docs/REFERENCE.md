@@ -505,6 +505,10 @@ C-terminal amide). Built-in reagents have their own code (`PEG`, `PEI`, `PBC`, `
 The anchored amino acid keeps its usual name although its nitrogen is a secondary
 amine: the standard protein library does not describe it.
 
+PDB files of grafted models list the atoms grouped by residue (serial numbers then
+differ from the JSON atom ids). Sheets without grafts keep the model order, in which the
+atoms of a sheet residue need not be adjacent: select residues on MOL2 or topology files.
+
 ### Parameter template for a grafted sheet
 
 ```bash
@@ -518,9 +522,11 @@ of the amino-acid residues that the library describes: whole residues away from 
 and, for a residue grafted through its alpha amine, everything but `N`, `H`, `CA` and `HA`.
 A residue grafted through a side chain stays blank. Junction and grafted atoms stay blank.
 Fill types and charges, write the missing terms into `junction.frcmod`
-(`terms_to_cover.txt` lists them), set `provenance`, then pass the file to
+(`terms_to_cover.txt` lists bonds, angles, torsions and the three-coordinate centres to
+check for impropers), set `provenance`, then pass the file to
 `03_prepare_amber.py --parameter-templates` (with `--output-dir`, and `--run` to call LEaP). Protein atom types need their parameters in
-`junction.frcmod`. Nothing blank is guessed.
+`junction.frcmod`. Nothing blank is guessed. The model needs known formal charges, so an
+imported Amber topology is refused.
 
 See [functionalization references](../docs/FUNCTIONALIZATION_LITERATURE.md).
 The anti-addition mechanism represents the design choice implemented in this workbench.
@@ -706,7 +712,9 @@ Amino acids stay whole
 unless `--amino-acids backbone_sidechain`. Your own `[[group]]` rules (by residue name or
 number and atom names) override them. Atoms of a group that are not contiguous appear as
 several residues with the same name: add the rows listed in `*_groups.csv`. A covalent
-graft is part of the receptor and appears only as per-residue terms.
+graft is part of the receptor and appears only as per-residue terms. A view is refused
+when a new group label is already the name of a residue that keeps its name, since a
+residue mask would then select both.
 
 ## Charge Derivation: Audits & Validation
 

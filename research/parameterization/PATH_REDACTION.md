@@ -123,7 +123,7 @@ above, the values here supersede it.
 | `research/parameterization/docs/QM_SQE_EXPERIMENTS_20261103.md` | `ddc606019006fb8cde229be9b4b80e2911519fa1c6ddf58270f0775ce1f17f1b` | `369b6ad1fa0bf94b4e3e4170e6cce8dd7da1c4940952577753e96c488191a6ce` |
 | `research/parameterization/docs/SQE_HF_RESP_PILOT_20261104.md` | `249cd885ae6e9bdbd1ab9b89d38875e196e61e4263f6a675bc53f8eccde092b5` | `88cf671127c80cab7fad968eae968c0e8ef6156e6309bbc961f30b42906f83a4` |
 | `research/parameterization/examples/dft_bonded_reference/run.slurm` | `6ac608a81944325d5c4cb7bd4f010d868d074baab1fb8e244fc84dde28d16236` | `868330aede3ce3c5ae2411c6a21cc62a84a6f1aa2fd7c9a55e9e716daacf4005` |
-| `research/parameterization/experiments/qm_reference_20261104/prepare_campaign.py` | `c9cda2c20a405444df268d916c9659fa20977f1d6eb26deca72d6844689da7f6` | `4853d18565e56758c57a00e455babf35d577c624ce0ac607bea2b1a75586dfdb` |
+| `research/parameterization/experiments/qm_reference_20261104/prepare_campaign.py` | `c9cda2c20a405444df268d916c9659fa20977f1d6eb26deca72d6844689da7f6` | `aa5338a349b4d97ed3feafb0eda461173cc542478e22096297eabc8f599db67b` |
 | `research/parameterization/reports/AMBERGO_QM_BENCHMARK_20261104_attempt_001/REPORT.html` | `e1bd1ba7f4b121e3784e3c25dd63c7c2a2aadf419024ddf6d15f025bd4b96293` | `57ccbf18d55308cb3fd59ab00f9117921dbbf3bcd362a68fe9ea538720661bf3` |
 | `research/parameterization/reports/AMBERGO_QM_BENCHMARK_20261104_attempt_001/SUMMARY.json` | `cbea5badfe8715c8f1a0f745cd63c7bf9cdabab087db52e05cc7213bf1f22f64` | `f66293534329cf8d56f1e3d346d2ef4531470f11d7323d2f8f13dc4a09d3944b` |
 | `research/parameterization/reports/AMBERGO_QM_BENCHMARK_20261104_attempt_001/build_report.py` | `343a6796e4f1cc6a867b9cc1f940334338277148121ea7f5cd94ed2b13327e78` | `17f32943e85714b3b700fc9f04199f7480dbb6b5dfda72f697de89043850c7d5` |
@@ -156,3 +156,6 @@ above, the values here supersede it.
 | `research/parameterization/src/go_param/pipeline.py` | `b6642e90febcc8062bf19c3b9c1a600eadb144fb35e1aa53e1c88798e0208258` | `e02c9b76d5f1025b9569a8f104a5a2798dd70cd172a6ae3d11e7de14c2a6a952` |
 | `research/parameterization/src/go_param/reference_campaign.py` | `a4fe17f689667fce36d322b4a36a3ff9867a67e8956b06b59c7bd554dc70e375` | `acc34daf3aeb07c595241e35177cb9a67a3d8810408f4bf28782b9ae34f715eb` |
 | `research/parameterization/tests/fixtures/reference_qm/PROVENANCE.json` | `455ae76af48605e3ace6c3e088d7229a20e557c981fe45039cee4db79bfacdfa` | `5351cab06f7dfeab487aec31c6e4d2702b1989fa9ff008b5d0f0d8eb57f26443` |
+
+`prepare_campaign.py` was edited afterwards so that the queue directives are written only when
+`GO_SLURM_PARTITION` or `GO_SLURM_QOS` are set; the value above is that of the published file.

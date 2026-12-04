@@ -1,7 +1,7 @@
 # Software and Force-Field Validation Status
 
 ## Automated Regression Suite
-- Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04): **686 passed** with AmberTools 24 on the path (tests that need external programs are skipped without them), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset.
+- Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **690 passed, 1 skipped** with AmberTools 24 on the path (the skipped test compares energies with OpenMM and passed when OpenMM was added); **674 passed, 17 skipped** without AmberTools (tests that need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset.
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
 
 ## Core Amber Force-Field Validation (`gaff2_v3` + `L0_v2`)
@@ -30,12 +30,13 @@
 
 ## Parameter coverage for neighbouring groups (2026-12-04)
 - Every bond, angle and torsion centre between any two lattice carbon types is present in `gaff2_v3`, `gaff2_v3.1` and `gaff2_v3.2` (regression test).
-- No missing term on about 800 built sheets (all group pairs, pore and vacancy rims, dense epoxides) and on about 2000 small molecules with two neighbouring edge groups. This checks that parameters exist, not that they are accurate for those neighbours.
+- No missing term on about 800 built sheets (all group pairs, pore and vacancy rims, dense epoxides) and on about 2000 small molecules with two neighbouring edge groups. This checks that parameters exist, not that they are accurate for those neighbours. The sweep scripts and their structures are not part of the repository; the tests cover representative combinations.
 - Grafted junctions are outside the presets.
 
 ## Provisional Edge Lactol (`gaff2_v3.2`)
 - `gaff2_v3.1` verbatim plus seven lactol types; sheets without a lactol get the same types and charges as with `gaff2_v3.1` (charge rounding only).
 - Fitted on two model compounds (benzo- and pyreno-fused): role charges to `HF/6-31G*` ESP (relative RMS `14-16%`), bonds and angles to `ωB97X-D/6-311++G(d,p)` forces and Hessians (regularisation chosen on the same two folds), three hydroxyl torsions to the benzo relaxed scan.
+- The QM inputs and fitting scripts behind these numbers are not part of the repository (`PROVENANCE.json` records hashes of the source files).
 - Relaxed hydroxyl scans (25 points each): `0.02 kcal/mol` RMS on the fitted benzo compound, `0.13` on the pyreno compound (`GAFF2` with the same charges: `1.27` and `1.32`).
 - The torsion transfer to the pyreno compound is not a blind test: that compound also informed the charges and the bond/angle terms.
 - Not tested: neighbouring oxygen groups against QM, mixed lactol/carboxylate charges, water interaction energies, ring pucker, dynamics. Use it as a provisional preset.

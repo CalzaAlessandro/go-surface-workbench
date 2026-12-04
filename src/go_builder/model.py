@@ -1264,7 +1264,17 @@ def write_pdb(model: dict, path, *, allow_undercoordinated: bool = False) -> Non
     if any(a["id"] > 99999 or a.get("resid", 1) > 9999 for a in model["atoms"]):
         raise ValueError("PDB identifier range exceeded; use JSON")
     lines = ["REMARK Unrelaxed constructed graph; authoritative connectivity is in JSON.\n"]
-    for atom in model["atoms"]:
+    ordered, serial = model["atoms"], {a["id"]: a["id"] for a in model["atoms"]}
+    if any("fragment_atom_mapping" in event for event in model.get("metadata", {}).get("events", [])):
+        # Grafting leaves residues interleaved in the atom list; PDB readers would split them.
+        # Group by residue as the MOL2 and topology writers do; serials follow the file order.
+        first: dict = {}
+        for atom in ordered:
+            first.setdefault((atom.get("resid", 1), atom.get("resname", "GO")), len(first))
+        ordered = sorted(ordered, key=lambda a: first[(a.get("resid", 1), a.get("resname", "GO"))])
+        serial = {a["id"]: number for number, a in enumerate(ordered, 1)}
+        lines.append("REMARK Atoms grouped by residue; serial numbers are not the JSON atom ids.\n")
+    for atom in ordered:
         x, y, z = atom["position"]
         if any(not (-999.999 <= float(v) <= 9999.999) for v in (x, y, z)):
             raise ValueError("PDB coordinate range exceeded")
@@ -1282,13 +1292,13 @@ def write_pdb(model: dict, path, *, allow_undercoordinated: bool = False) -> Non
         else:
             pdb_name = f"{raw_name:<4.4s}"
         lines.append(
-            f"HETATM{atom['id']:5d} {pdb_name} "
+            f"HETATM{serial[atom['id']]:5d} {pdb_name} "
             f"{atom.get('resname', 'GO'):>3.3s} A{atom.get('resid', 1):4d}    "
             f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {atom['element']:>2s}{q_str}\n"
         )
     conect_adj: dict[int, list[int]] = {}
     for bond in model["bonds"]:
-        a_id, b_id = int(bond["a"]), int(bond["b"])
+        a_id, b_id = serial[bond["a"]], serial[bond["b"]]
         conect_adj.setdefault(a_id, []).append(b_id)
         conect_adj.setdefault(b_id, []).append(a_id)
     for src_id in sorted(conect_adj):
