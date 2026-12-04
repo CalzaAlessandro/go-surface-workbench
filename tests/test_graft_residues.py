@@ -107,3 +107,17 @@ def test_terminal_hydrogen_names_follow_the_protein_library():
     _, _, residues = graft({"peptide": "Pro-Lys-Ala", "attach": 2})
     proline = next(atoms for name, atoms in residues if name == "PRO")
     assert {"H2", "H3"} <= set(proline) and "H1" not in proline
+
+
+@pytest.mark.parametrize("step", [{"amino_acid": "GLY"}, {"peptide": "Gly-Ala"}])
+def test_pdb_readers_do_not_join_neighbouring_grafts(tmp_path, step):
+    from parmed import load_file
+
+    from go_builder.model import write_pdb
+
+    model = build_sheet({"nx": 12, "ny": 12, "groups": {"epoxide": 6, "OH": 4}, "seed": 3, "clar": False,
+                         "functionalize": [{"count": 2, **step}]})  # fmt: skip
+    write_pdb(model, tmp_path / "two.pdb", allow_undercoordinated=True)
+    structure = load_file(str(tmp_path / "two.pdb"))
+    assert len(structure.bonds) == len(model["bonds"])
+    assert len(structure.residues) == len({(a["resid"], a["resname"]) for a in model["atoms"]})

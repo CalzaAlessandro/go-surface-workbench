@@ -150,7 +150,7 @@ def test_v3_bundle_integrity_and_tamper_detection(tmp_path):
 def test_force_field_preset_resolution_and_listing():
     presets = list_force_field_presets()
     names = [p["name"] for p in presets]
-    assert names == ["gaff2_v3", "gaff2_v3.1", "gaff2_current"]
+    assert names == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", "gaff2_current"]
     assert presets[0]["default"] is True
     assert all(preset["default"] is False for preset in presets[1:])
     for alias in ("gaff2_v3.1", "gaff2-go-1.1", "v3.1"):
@@ -843,7 +843,7 @@ def test_cli_list_presets_and_openmm_script(tmp_path):
     assert res_json.returncode == 0, res_json.stderr
     payload = json.loads(res_json.stdout)
     assert payload["status"] == "AVAILABLE_FORCE_FIELD_PRESETS"
-    assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_current"]
+    assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", "gaff2_current"]
 
     prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
     inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"

@@ -11,7 +11,8 @@ A graft is split into chemically meaningful residues so that per-residue analyse
 
 Residue names carry no parameters: grafts still need charges and bonded terms. The
 anchored amino acid keeps its usual name (as AMBER does for terminal variants), although
-its nitrogen is a secondary amine and its charges are not those of the standard library.
+its nitrogen is bonded to the sheet (a secondary amine, tertiary for proline) and its charges
+are not those of the standard library.
 """
 
 from __future__ import annotations

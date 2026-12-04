@@ -1265,7 +1265,9 @@ def write_pdb(model: dict, path, *, allow_undercoordinated: bool = False) -> Non
         raise ValueError("PDB identifier range exceeded; use JSON")
     lines = ["REMARK Unrelaxed constructed graph; authoritative connectivity is in JSON.\n"]
     ordered, serial = model["atoms"], {a["id"]: a["id"] for a in model["atoms"]}
-    if any("fragment_atom_mapping" in event for event in model.get("metadata", {}).get("events", [])):
+    grafts = [e for e in model.get("metadata", {}).get("events", []) if "fragment_atom_mapping" in e]
+    molecule: dict = {}
+    if grafts:
         # Grafting leaves residues interleaved in the atom list; PDB readers would split them.
         # Group by residue as the MOL2 and topology writers do; serials follow the file order.
         first: dict = {}
@@ -1274,7 +1276,16 @@ def write_pdb(model: dict, path, *, allow_undercoordinated: bool = False) -> Non
         ordered = sorted(ordered, key=lambda a: first[(a.get("resid", 1), a.get("resname", "GO"))])
         serial = {a["id"]: number for number, a in enumerate(ordered, 1)}
         lines.append("REMARK Atoms grouped by residue; serial numbers are not the JSON atom ids.\n")
-    for atom in ordered:
+        for number, event in enumerate(grafts):
+            for atom_id in event["fragment_atom_mapping"].values():
+                if atom_id != event.get("transferred_hydrogen_id"):  # now part of the sheet junction
+                    molecule[atom_id] = number
+    previous = None
+    for position, atom in enumerate(ordered):
+        # TER between grafted molecules: readers otherwise join neighbouring amino acids by a peptide bond
+        if position and molecule.get(atom["id"]) != previous:
+            lines.append("TER\n")
+        previous = molecule.get(atom["id"])
         x, y, z = atom["position"]
         if any(not (-999.999 <= float(v) <= 9999.999) for v in (x, y, z)):
             raise ValueError("PDB coordinate range exceeded")

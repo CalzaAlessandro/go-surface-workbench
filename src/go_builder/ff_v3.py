@@ -218,7 +218,7 @@ def resolve_force_field_preset(name: str | None) -> str:
 
 def list_force_field_presets() -> list[dict[str, Any]]:
     """Return metadata records for packaged AMBER GO force-field presets."""
-    return [dict(FORCE_FIELD_PRESETS[k]) for k in ("gaff2_v3", "gaff2_v3.1", "gaff2_current")]
+    return [dict(FORCE_FIELD_PRESETS[k]) for k in ("gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", "gaff2_current")]
 
 
 def _verify_bundle_common(

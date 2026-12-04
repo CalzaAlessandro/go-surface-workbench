@@ -1,11 +1,18 @@
 """Decomposition views change residue boundaries only."""
 
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from parmed.amber import AmberParm
 
 from go_builder.build import build_sheet
 from go_builder.decomposition import residue_offsets, translate_mask, write_template, write_view
 from go_builder.periodic_topology import build_v3_parmed_structure
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="module")
@@ -148,3 +155,15 @@ def test_built_in_labels_cannot_collide_with_an_untouched_residue(sheet):
     with pytest.raises(ValueError, match="already names of other residues"):
         write_view(folder / "clash.prmtop", folder / "clash_view.prmtop")
     assert not (folder / "clash_view.prmtop").exists()
+
+
+def test_cli_keeps_an_empty_strip_mask(sheet, tmp_path):
+    folder, _ = sheet
+    count = len(AmberParm(str(folder / "sheet.prmtop")).residues)
+    (tmp_path / "masks.json").write_text(json.dumps({"receptor": f":1-{count}", "ligand": None, "strip": None}))
+    run = subprocess.run([sys.executable, str(ROOT / "go.py"), "decompose", "--topology", str(folder / "sheet.prmtop"),
+                          "--masks", str(tmp_path / "masks.json"), "--output-dir", str(tmp_path / "view")],
+                         capture_output=True, text=True)  # fmt: skip
+    assert run.returncode == 0, run.stderr[-800:]
+    written = json.loads((tmp_path / "view" / "masks_decomp.json").read_text())
+    assert written["strip"] is None and written["receptor"].startswith(":1-")

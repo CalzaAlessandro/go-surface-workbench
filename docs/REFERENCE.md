@@ -502,11 +502,13 @@ and peptides get one residue per amino acid with the usual codes and PDB atom na
 (`HIE`/`HID`/`HIP`, `ASH`, `GLH`, `LYN`, `CYM` follow the built protonation; `NHE` is a
 C-terminal amide). Built-in reagents have their own code (`PEG`, `PEI`, `PBC`, `BCD`,
 `EDA`, ...); a supplied molecule uses `metadata.residue_name` of its fragment, or `MOL`.
-The anchored amino acid keeps its usual name although its nitrogen is a secondary
-amine: the standard protein library does not describe it.
+The anchored amino acid keeps its usual name although its nitrogen is bonded to the
+sheet (a secondary amine, tertiary for proline): the standard protein library does not
+describe it.
 
 PDB files of grafted models list the atoms grouped by residue (serial numbers then
-differ from the JSON atom ids). Sheets without grafts keep the model order, in which the
+differ from the JSON atom ids), with a `TER` record between grafted molecules so that
+readers do not join neighbouring amino acids by a peptide bond. Sheets without grafts keep the model order, in which the
 atoms of a sheet residue need not be adjacent: select residues on MOL2 or topology files.
 
 ### Parameter template for a grafted sheet

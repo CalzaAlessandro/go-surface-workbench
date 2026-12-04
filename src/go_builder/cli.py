@@ -2448,8 +2448,12 @@ def _decompose(args):
               "note": "Analysis only: same atoms, order and energies; sum the rows of a group using the group maps."}
     if masks:
         first = views[0]["ranges"]  # the complex topology comes first
-        translated = {k: translate_mask(v, first) if isinstance(v, str) else [translate_mask(m, first) for m in v]
-                      for k, v in masks.items()}
+        def translate(value):
+            if value is None:  # e.g. no solvent to strip
+                return None
+            return translate_mask(value, first) if isinstance(value, str) else [translate(m) for m in value]
+
+        translated = {k: translate(v) for k, v in masks.items()}
         target = args.output_dir / "masks_decomp.json"
         target.write_text(json.dumps(translated, indent=2) + "\n")
         result["masks"] = str(target)
