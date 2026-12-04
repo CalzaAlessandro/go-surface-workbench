@@ -717,8 +717,8 @@ unless `--amino-acids backbone_sidechain`. Your own `[[group]]` rules (by residu
 number and atom names) override them. Atoms of a group that are not contiguous appear as
 several residues with the same name: add the rows listed in `*_groups.csv`. A covalent
 graft is part of the receptor and appears only as per-residue terms. A view is refused
-when a new group label is already the name of a residue that keeps its name, since a
-residue mask would then select both.
+when a new group label is already a residue name of the input topology, even one that
+the same template renames, so that a residue mask can never select other atoms too.
 
 ## Charge Derivation: Audits & Validation
 

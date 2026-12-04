@@ -140,3 +140,16 @@ def test_pdb_never_cuts_a_hydrogen_off_its_residue(tmp_path, move_hydrogen_back)
     structure = load_file(str(tmp_path / "p.pdb"))
     assert len(structure.residues) == len({(a["resid"], a["resname"]) for a in model["atoms"]})
     assert len(structure.bonds) == len(model["bonds"])
+
+
+def test_side_chain_grafted_peptide_is_listed_in_sequence_order(tmp_path):
+    from go_builder.model import write_pdb
+
+    model, _, residues = graft({"peptide": "Met-Ser-Ala", "attach": 2})
+    assert [name for name, _ in residues] == ["MET", "SER", "ALA"]
+    write_pdb(model, tmp_path / "s.pdb", allow_undercoordinated=True)
+    names = [line[17:20] for line in (tmp_path / "s.pdb").read_text().splitlines() if line.startswith("HETATM")]
+    order = [name for k, name in enumerate(names) if k == 0 or name != names[k - 1]]
+    assert order[-3:] == ["MET", "SER", "ALA"]
+    openmm = pytest.importorskip("openmm.app")
+    assert openmm.PDBFile(str(tmp_path / "s.pdb")).topology.getNumBonds() == len(model["bonds"])

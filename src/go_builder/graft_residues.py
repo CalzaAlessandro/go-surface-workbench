@@ -277,7 +277,20 @@ def assign_graft_residues(model, event, fragment, first_resid) -> int:
         for i, name in names.items():
             atoms[i]["name"] = name
         _keep_oxt_after_o(model, residue)
+    _sequence_order(model, inside)
     return used
+
+
+def _sequence_order(model, inside):
+    """List the residues of one graft in sequence order, whichever of them is bonded to the sheet.
+
+    Writers emit residues as they first appear; readers join consecutive amino acids by a
+    peptide bond. Only the places already taken by this graft are permuted.
+    """
+    order = model["atoms"]
+    slots = [k for k, atom in enumerate(order) if atom["id"] in inside]
+    for slot, atom in zip(slots, sorted((order[k] for k in slots), key=lambda a: a["resid"]), strict=True):
+        order[slot] = atom
 
 
 def _keep_oxt_after_o(model, residue):

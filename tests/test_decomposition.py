@@ -185,3 +185,17 @@ def test_no_built_in_label_is_a_solvent_or_ion_name():
 
     labels = {label for table in decomposition.GO_GROUPS.values() for label in table} | {"OPNC", "OPNO", "BB", "SC"}
     assert not labels & decomposition._SOLVENT_AND_IONS
+
+
+def test_hydroxyl_hydrogen_left_in_the_graft_residue_still_joins_the_junction():
+    import parmed as pmd
+
+    from go_builder.decomposition import atom_groups
+
+    structure = pmd.Structure()  # layout written before 0.3.0: the H of the opened epoxide sits in the graft residue
+    for name, z, residue, number in (("CY", 6, "OPN", 1), ("OE", 8, "OPN", 1), ("N1", 7, "NUC", 2), ("H1", 1, "NUC", 2)):
+        structure.add_atom(pmd.Atom(name=name, atomic_number=z), residue, number)
+    atoms = structure.atoms
+    structure.bonds.extend([pmd.Bond(atoms[0], atoms[1]), pmd.Bond(atoms[0], atoms[2]), pmd.Bond(atoms[1], atoms[3])])
+    labels, _ = atom_groups(structure)
+    assert labels == ["OPNC", "OPNO", "NUC", "OPNO"]

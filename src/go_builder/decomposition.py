@@ -162,6 +162,14 @@ def atom_groups(structure, *, template=None, defaults=None, amino_acids=None, of
                 if a.atomic_number == 1:
                     anchor = next((parents[b.idx] for b in a.bond_partners if b.idx in parents), a.name)
                 labels[a.idx] = "BB" if _BACKBONE.match(anchor) else "SC"
+    if defaults:  # before 0.3.0 the hydroxyl hydrogen of an opened epoxide stayed in the graft residue
+        for residue in structure.residues:
+            if residue.name != "OPN" or residue.idx in protected:
+                continue
+            for oxygen in (a for a in residue.atoms if a.atomic_number == 8):
+                for h in oxygen.bond_partners:
+                    if h.atomic_number == 1 and h.residue.idx != residue.idx:
+                        labels[h.idx] = "OPNO"
     matched_rules = set()
     solvent_names = _SOLVENT_AND_IONS | {structure.residues[i].name for i in protected}
     for number, rule in enumerate(data.get("group", [])):
