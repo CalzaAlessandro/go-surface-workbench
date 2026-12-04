@@ -314,8 +314,10 @@ you simulate, not of the synthesis: which amine reacts stays your choice
 - **The grafted nitrogen stays neutral at every pH** (a secondary amine for a
   primary amine donor, tertiary for proline or another secondary donor; an amino
   acid grafted through its alpha amine therefore carries its carboxylate and
-  side chain only). No measured pKa was found for an amine grafted on GO. To
-  change it: `--junction protonated` or `protonate_junction = true` forces the
+  side chain only). No measured pKa was found for an amine grafted on GO, so
+  neutrality is a modelling choice: protonation near pH 7 is not excluded, and it
+  may differ between grafts. Run the protonated state as a sensitivity check when
+  results depend on the charge. To change it: `--junction protonated` or `protonate_junction = true` forces the
   ammonium, and `junction_pka = X` (config key) lets it follow the pH with your
   own value.
 - Amino acids, peptides and built-in reagents are titrated at every other

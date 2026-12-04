@@ -25,7 +25,8 @@ Sources
 
 The grafted nitrogen stays neutral at every pH unless it is forced
 (protonate_junction) or given a pKa (junction_pka): no measured pKa was found for
-an amine grafted on graphene oxide.
+an amine grafted on graphene oxide. Neutrality is a modelling choice; protonation
+near neutral pH is not excluded.
 """
 
 from __future__ import annotations
@@ -68,7 +69,7 @@ _GENERIC = {
 _VICINAL_STRONG = (9.82, "N-(2-hydroxyethyl)ethylenediamine, first, W")
 _VICINAL_WEAK = (6.83, "N-(2-hydroxyethyl)ethylenediamine, second, W")
 _VICINAL_BOTH = (3.58, "diethylenetriamine, central N, W")
-_JUNCTION_NEUTRAL = "neutral: no measured pKa for a nitrogen grafted on GO"
+_JUNCTION_NEUTRAL = "neutral by choice: no measured pKa for a nitrogen grafted on GO, protonation not excluded"
 # (pH, fraction of amines protonated) for branched PEI, source CH.
 _PEI_TITRATION = (
     (2.49, 0.93), (2.55, 0.855), (2.60, 0.81), (2.80, 0.75), (3.00, 0.71), (3.25, 0.675),
