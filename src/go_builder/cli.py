@@ -2434,7 +2434,8 @@ def _decompose(args):
     names = [path.stem for path in args.topology]
     if len(set(names)) != len(names):
         raise ValueError("Topology file names must differ: the views are named after them")
-    offsets = residue_offsets(args.topology, args.template)
+    masks = json.loads(args.masks.read_text()) if args.masks else None
+    offsets = residue_offsets(args.topology, args.template, masks)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     views = [
         write_view(
@@ -2445,8 +2446,7 @@ def _decompose(args):
     ]
     result = {"status": "DECOMPOSITION_VIEWS_WRITTEN", "views": views,
               "note": "Analysis only: same atoms, order and energies; sum the rows of a group using the group maps."}
-    if args.masks:
-        masks = json.loads(args.masks.read_text())
+    if masks:
         first = views[0]["ranges"]  # the complex topology comes first
         translated = {k: translate_mask(v, first) if isinstance(v, str) else [translate_mask(m, first) for m in v]
                       for k, v in masks.items()}

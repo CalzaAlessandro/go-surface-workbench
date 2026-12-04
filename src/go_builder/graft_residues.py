@@ -194,7 +194,7 @@ def _adjacency(fragment):
 # names with a meaning of their own in the presets, the protein library or water and ion models
 _RESERVED = frozenset(
     "GGG GRT HYD CAB CBX CBD EPX EP2 EP3 EP4 EPH EH2 EH3 EH4 EPT ET2 ET3 ET4 PHN ETH EF1 EF2 LA6 LC6 LA5 LC5 "
-    "LL5 OPN NHE ACE NME WAT HOH LIG".split()
+    "LL5 OPN NHE ACE NME WAT HOH SOL SPC TP3 OPC NA CL MG CA LIG".split()
 ) | frozenset(_SIDE_CHAINS) | frozenset("HIE HID HIP ASH GLH LYN CYM CYX".split())
 
 

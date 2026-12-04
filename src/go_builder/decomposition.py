@@ -46,7 +46,7 @@ GO_GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
     "LL5": {"LLC": ("CI", "CJ", "CL", "HL", "C8", "H9", "HA"), "LOR": ("OS",), "LLH": ("OL", "HO")},
 }  # fmt: skip
 _SOLVENT_AND_IONS = frozenset(
-    "WAT HOH TIP3 TP3 SPC OPC OPC3 T4P T5P Na+ Cl- K+ Li+ Rb+ Cs+ F- Br- I- MG Mg2+ CA Ca2+ Zn2+ NA CL".split()
+    "WAT HOH SOL TIP3 TP3 SPC OPC OPC3 T4P T5P Na+ Cl- K+ Li+ Rb+ Cs+ F- Br- I- MG Mg2+ CA Ca2+ Zn2+ NA CL".split()
 )
 # graft residues split by the chemistry of each atom
 GRAFT_RESIDUES = ("OPN", "PEG", "PEI", "BCD", "PBC", "ALK", "DAM", "EDA", "DET", "DMN", "QDM", "BUA", "OCA",
@@ -113,8 +113,19 @@ def _read_template(path):
 
 
 def _protected_residues(structure):
-    """Indices of solvent and ion residues: masks such as ``:WAT`` must keep finding them."""
+    """Indices of solvent and ion residues: masks such as ``:WAT`` must keep finding them.
+
+    Recognised by name, by position after the last solute residue, and by structure (a free
+    water molecule or a free single atom), whatever the residue is called.
+    """
     protected = {r.idx for r in structure.residues if r.name in _SOLVENT_AND_IONS}
+    for residue in structure.residues:
+        atoms = [a for a in residue.atoms if a.atomic_number > 0]
+        inside = {a.idx for a in residue.atoms}
+        free = all(b.idx in inside for a in residue.atoms for b in a.bond_partners)
+        if free and (sorted(a.atomic_number for a in atoms) == [1, 1, 8]
+                     or (len(residue.atoms) == 1 and not residue.atoms[0].bond_partners)):  # fmt: skip
+            protected.add(residue.idx)
     pointers = getattr(structure, "parm_data", {}).get("SOLVENT_POINTERS")
     if pointers:  # first entry: last solute residue
         protected |= set(range(pointers[0], len(structure.residues)))
@@ -151,7 +162,12 @@ def atom_groups(structure, *, template=None, defaults=None, amino_acids=None, of
                     anchor = next((parents[b.idx] for b in a.bond_partners if b.idx in parents), a.name)
                 labels[a.idx] = "BB" if _BACKBONE.match(anchor) else "SC"
     matched_rules = set()
+    solvent_names = _SOLVENT_AND_IONS | {structure.residues[i].name for i in protected}
     for number, rule in enumerate(data.get("group", [])):
+        if str(rule["label"]) in solvent_names:
+            raise ValueError(
+                f"Group label {rule['label']!r} is a solvent or ion name: stripping masks would catch solute atoms"
+            )
         names = set(rule.get("atoms", []))
         for index, residue in enumerate(structure.residues, 1):
             if "residue" in rule and residue.name != rule["residue"]:
@@ -171,11 +187,26 @@ def atom_groups(structure, *, template=None, defaults=None, amino_acids=None, of
     return labels, unused
 
 
-def residue_offsets(topologies, template):
+def _mask_start(masks, path):
+    """First complex residue of a component, from `complex` masks and its file name; else None."""
+    stem = Path(path).stem.lower()
+    numbered = re.fullmatch(r"lig(?:and)?_0*([0-9]+)", stem)
+    if numbered and 0 < int(numbered.group(1)) <= len(masks.get("ligands", [])):
+        mask = masks["ligands"][int(numbered.group(1)) - 1]
+    else:
+        key = {"rec": "receptor", "receptor": "receptor", "lig": "ligand", "ligand": "ligand"}.get(stem)
+        mask = masks.get(key) if key else None
+    found = re.fullmatch(r":([0-9]+)(?:-[0-9]+)?", mask or "")
+    return int(found.group(1)) if found else None
+
+
+def residue_offsets(topologies, template, masks=None):
     """Shift that turns each topology's residue numbers into those of the first one (the complex).
 
     Template rules written with ``residues = [numbers]`` refer to the first topology; without
-    such rules every shift is zero.
+    such rules every shift is zero. A component is placed from the `complex` masks when its
+    file name says what it is (``rec``, ``lig``, ``lig_001``), otherwise by finding its
+    residue sequence in the complex, which must then occur exactly once.
     """
     if not any("residues" in rule for rule in _read_template(template).get("group", [])):
         return [0] * len(topologies)
@@ -185,10 +216,16 @@ def residue_offsets(topologies, template):
     whole, offsets = signatures[0], [0]
     for path, part in zip(topologies[1:], signatures[1:]):
         found = [k for k in range(len(whole) - len(part) + 1) if whole[k : k + len(part)] == part]
+        start = _mask_start(masks, path) if masks else None
+        if start is not None:
+            if start - 1 not in found:
+                raise ValueError(f"masks place {Path(path).name} at residue {start}, where the complex differs")
+            found = [start - 1]
         if len(found) != 1:
             raise ValueError(
                 f"Cannot place {Path(path).name} inside {Path(topologies[0]).name} "
-                f"({len(found)} matching residue blocks): select groups by residue name instead of number"
+                f"({len(found)} matching residue blocks): pass --masks with files named rec, lig or lig_001, "
+                "or select groups by residue name instead of number"
             )
         offsets.append(found[0])
     return offsets

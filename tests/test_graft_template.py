@@ -54,6 +54,8 @@ def test_models_without_grafts_are_refused(tmp_path):
     [
         {"peptide": "Met-Lys-Ala", "attach": 2, "protonate_junction": True},
         {"amino_acid": "LYS", "attach": "side_chain"},
+        {"amino_acid": "PRO", "protonate_junction": True},
+        {"peptide": "Pro-Ala"},
         {"peptide": "Met-Lys-Ala"},
     ],
 )

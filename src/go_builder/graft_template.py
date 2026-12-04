@@ -69,7 +69,7 @@ def _protein_library(amber_home):
     return units
 
 
-def _library_unit(units, name, names, anchored_at):
+def _library_unit(units, name, names, anchored_at, near=frozenset()):
     """The standard unit describing one built residue, and the atom names to leave blank; else None.
 
     Only residues whose chemistry the library really has are matched: a residue grafted
@@ -79,7 +79,7 @@ def _library_unit(units, name, names, anchored_at):
     if anchored_at is not None:
         if anchored_at != "N":
             return None
-        skip = _ANCHOR_REFIT
+        skip = _ANCHOR_REFIT | near  # near: whatever the amine touches, e.g. CD of proline
     c_terminal = "OXT" in names
     n_terminal = anchored_at is None and bool(names & {"H1", "H2", "H3"}) and name != "NHE"
     if c_terminal and n_terminal:
@@ -90,10 +90,19 @@ def _library_unit(units, name, names, anchored_at):
     return unit, skip
 
 
-def _prefill_protein(entries, atoms, events, amber_home):
+def _near_amine(atoms, neighbours, donor):
+    """Names of the donor, its neighbours in the same residue and their hydrogens."""
+    inside = lambda i: atoms[i]["resid"] == atoms[donor]["resid"]
+    first = {donor} | {j for j in neighbours[donor] if inside(j)}
+    hydrogens = {h for j in first for h in neighbours[j] if inside(h) and atoms[h]["element"] == "H"}
+    return frozenset(atoms[i]["name"] for i in first | hydrogens)
+
+
+def _prefill_protein(entries, atoms, events, neighbours, amber_home):
     """ff14SB charges (identical in ff19SB) for amino-acid residues the library describes."""
     units = _protein_library(amber_home)
     anchored = {atoms[e["attachment_id"]]["resid"]: atoms[e["attachment_id"]]["name"] for e in events}
+    near = {atoms[e["attachment_id"]]["resid"]: _near_amine(atoms, neighbours, e["attachment_id"]) for e in events}
     residues: dict[int, list] = {}
     for atom in atoms.values():
         if atom["resname"] in _PROTEIN_NAMES:
@@ -101,7 +110,9 @@ def _prefill_protein(entries, atoms, events, amber_home):
     filled = 0
     for resid, members in residues.items():
         name = members[0]["resname"]
-        found = _library_unit(units, name, {a["name"] for a in members}, anchored.get(resid))
+        found = _library_unit(
+            units, name, {a["name"] for a in members}, anchored.get(resid), near.get(resid, frozenset())
+        )
         if found is None:
             continue
         unit, skip = found
@@ -149,7 +160,8 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
             entry.update(atom_type=covered[atom["id"]]["atom_type"], charge=covered[atom["id"]]["charge"],
                          source=f"{preset} on the hydroxyl reference sheet")  # fmt: skip
         entries[atom["id"]] = entry
-    protein = _prefill_protein(entries, atoms, events, amber_home) if amber_home else 0
+    neighbours = {i: [j for j, _, _ in found] for i, found in adjacency(model).items()}
+    protein = _prefill_protein(entries, atoms, events, neighbours, amber_home) if amber_home else 0
 
     output_dir.mkdir(parents=True)
     frcmod = output_dir / "junction.frcmod"
@@ -157,7 +169,6 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
                       "DIHE\n\nIMPROPER\n\nNONBON\n\n", encoding="utf-8")  # fmt: skip
 
     blank = {i for i, e in entries.items() if e["atom_type"] is None}
-    neighbours = {i: [j for j, _, _ in found] for i, found in adjacency(model).items()}
     label = lambda i: f"{atoms[i]['resname']}{atoms[i]['resid']}.{atoms[i]['name']}" + (
         f"({entries[i]['atom_type']})" if entries[i]["atom_type"] else "")  # fmt: skip
     bonds = sorted({tuple(sorted((i, j))) for i in blank for j in neighbours[i]})
@@ -183,7 +194,7 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
     template = {
         "how_to": "Give every atom an atom_type and a charge, write the terms into junction.frcmod, set "
                   "provenance, then run: go.py amber --model MODEL --preset " + preset
-                  + " --parameter-templates template.json --output-dir OUTPUT --run",  # fmt: skip
+                  + " --parameter-templates template.json --output-dir OUTPUT --run (uv run python go.py ...)",  # fmt: skip
         "provenance": "",
         "frcmod": str(frcmod.resolve()),
         "charge_budget": {"model_formal_charge": target, "prefilled_sum": round(filled, 6),

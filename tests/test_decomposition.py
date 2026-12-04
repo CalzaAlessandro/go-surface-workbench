@@ -96,3 +96,43 @@ def test_solvent_residues_cannot_be_renamed(sheet):
     (folder / "water.toml").write_text('[[group]]\nlabel = "OWW"\nresidue = "WAT"\n')
     with pytest.raises(ValueError, match="solvent or ion"):
         write_view(folder / "wet.prmtop", folder / "wet_view.prmtop", template=folder / "water.toml")
+
+
+@pytest.mark.parametrize("rule", ['label = "WAT"\nresidues = [2]', 'label = "SOL"\nresidue = "EPX"', 'label = "NA"\nresidue = "EPX"'])
+def test_solvent_names_cannot_be_given_to_solute_groups(sheet, rule):
+    folder, _ = sheet
+    path = folder / "steal.toml"
+    path.write_text(f"[[group]]\n{rule}\n")
+    with pytest.raises(ValueError, match="solvent or ion name"):
+        write_view(folder / "sheet.prmtop", folder / "steal.prmtop", template=path)
+
+
+def test_water_is_recognised_whatever_it_is_called():
+    import parmed as pmd
+
+    from go_builder.decomposition import _protected_residues
+
+    structure = pmd.Structure()
+    for name, z in (("O", 8), ("H1", 1), ("H2", 1)):
+        structure.add_atom(pmd.Atom(name=name, atomic_number=z), "XYZ", 1)
+    structure.add_atom(pmd.Atom(name="Q", atomic_number=11), "ION", 2)
+    structure.bonds.extend([pmd.Bond(structure.atoms[0], structure.atoms[1]), pmd.Bond(structure.atoms[0], structure.atoms[2])])
+    assert _protected_residues(structure) == {0, 1}
+
+
+def test_identical_components_are_placed_from_the_masks(sheet):
+    folder, _ = sheet
+    from parmed import load_file
+
+    part = load_file(str(folder / "sheet.prmtop"))
+    double = part + part
+    double.save(str(folder / "compl.prmtop"))
+    part.save(str(folder / "rec.prmtop"))
+    part.save(str(folder / "lig.prmtop"))
+    n = len(part.residues)
+    (folder / "pick.toml").write_text('[[group]]\nlabel = "PICK"\nresidues = [1]\n')
+    topologies = [folder / "compl.prmtop", folder / "rec.prmtop", folder / "lig.prmtop"]
+    with pytest.raises(ValueError, match="2 matching"):
+        residue_offsets(topologies, folder / "pick.toml")
+    masks = {"receptor": f":1-{n}", "ligand": f":{n + 1}-{2 * n}", "complex": f":1-{2 * n}", "ligands": [f":{n + 1}-{2 * n}"]}
+    assert residue_offsets(topologies, folder / "pick.toml", masks) == [0, 0, n]
