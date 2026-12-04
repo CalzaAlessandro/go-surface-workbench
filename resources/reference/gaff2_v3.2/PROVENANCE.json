@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "preset_id": "gaff2_v3.2",
+  "version": "3.2.0",
+  "tier": "provisional_extension",
+  "status": "provisional_edge_lactol",
+  "charge_model": "GO_RBI_v32_local",
+  "bonded_model": "gaff2_v3.1 verbatim plus edge-lactol types k1-k7",
+  "supported_residues": [
+    "GGG",
+    "GRT",
+    "HYD",
+    "CAB",
+    "CBX",
+    "CBD",
+    "EPX",
+    "EP2",
+    "EP3",
+    "EP4",
+    "EPH",
+    "EH2",
+    "EH3",
+    "EH4",
+    "EPT",
+    "ET2",
+    "ET3",
+    "ET4",
+    "PHN",
+    "ETH",
+    "EF1",
+    "EF2",
+    "LA6",
+    "LC6",
+    "LA5",
+    "LC5",
+    "LL5"
+  ],
+  "conventions": {
+    "vdw_combining_rule": "Lorentz-Berthelot (arithmetic sigma, geometric epsilon)",
+    "nonbonded_exclusions": "1-2 and 1-3 excluded",
+    "scee_14": 1.2,
+    "scnb_14": 2.0,
+    "lj_source": "gaff2.dat MOD4 identical to GAFF2",
+    "amber_namespace_collisions": 0,
+    "amber_namespace_audited_types": 294
+  },
+  "lactol": {
+    "gaff2_parents": {
+      "k1": "c3",
+      "k2": "h2",
+      "k3": "oh",
+      "k4": "ho",
+      "k5": "os",
+      "k6": "c3",
+      "k7": "h1"
+    },
+    "qm_bonded": "wB97XD/6-311++G(d,p) optimisation, Hessian and relaxed H-O-C-O scans (gas phase)",
+    "qm_charges": "HF/6-31G* Merz-Kollman ESP",
+    "models": "benzo- and pyreno-fused cyclic hemiacetals (two compounds)",
+    "fit": "role charges; bonds and angles on force and Hessian; three H-O-C-X torsions on the benzo scan",
+    "esp_rrms": {
+      "lol_benzo5_a": 0.1422,
+      "lol_pyreno5_a": 0.1615
+    },
+    "scan_rmse_kcal_mol": {
+      "lol_benzo5_a": 0.024,
+      "lol_pyreno5_a": 0.132
+    },
+    "scan_points": {
+      "lol_benzo5_a": [
+        25,
+        25
+      ],
+      "lol_pyreno5_a": [
+        20,
+        25
+      ]
+    },
+    "angles_added_for_sheet_environments": 19,
+    "not_tested": [
+      "neighbouring oxygen groups",
+      "water interaction energies",
+      "ring pucker",
+      "dynamics"
+    ]
+  },
+  "unsupported": [
+    "lactols outside a five-membered edge ring",
+    "aldehydes",
+    "acyclic esters",
+    "aliphatic ethers",
+    "unparameterized covalent junctions"
+  ],
+  "source_sha256": {
+    "gaff2_v3.1/PROVENANCE.json": "1cc822d7acfef7c08cef18a91668dcb85805c4460544f22d3fd609c0c0682be5",
+    "GO_lactol_M3.frcmod": "dc9986ecf3b8f46e2b9e8f30ead01d14fa4efd31aa7c8f02c5a843a7f1ba0e86",
+    "lactol_charges.json": "6304697aeb8c5b2023a95fb783746e55f84411f3753c5ced48c8ceeb23aa4da3"
+  },
+  "files": {
+    "CAB_gaff2_v3.2.lib": {
+      "sha256": "98d130a28b3717be334a66790de35dba678a1684fc7407f9238e61323ec26d57",
+      "bytes": 1281
+    },
+    "CBD_gaff2_v3.2.lib": {
+      "sha256": "02048cbfe695a6dfbf7532332bb7ce6f6d13532039fec6bdbd7d46603c10f54b",
+      "bytes": 1526
+    },
+    "CBX_gaff2_v3.2.lib": {
+      "sha256": "275768ff6b7cb6b8657df33b58bf866655f1a481cbfc6a034cdc879e8150963c",
+      "bytes": 1651
+    },
+    "EF1_gaff2_v3.2.lib": {
+      "sha256": "b45a348d06182fa0a37f96044025dbc24e4b2cd9cfc41e3ddc8039196bd2bc08",
+      "bytes": 1525
+    },
+    "EF2_gaff2_v3.2.lib": {
+      "sha256": "1be0643a0adfb580e06552037f9e29ab525bf36ae0b38399c83a23fb2e696bef",
+      "bytes": 1654
+    },
+    "EH2_gaff2_v3.2.lib": {
+      "sha256": "20140a00a22b92920b43d0b2a35b6bc4931bb544f3e7ace854602dc6052e6dc6",
+      "bytes": 1531
+    },
+    "EH3_gaff2_v3.2.lib": {
+      "sha256": "de82b82e304cf51f71a0d1579bd215bb358bd3bdc66e652c34312624c5d56937",
+      "bytes": 1531
+    },
+    "EH4_gaff2_v3.2.lib": {
+      "sha256": "ca429694f7765f1f1ab73324b19034b6bdd2d28afdcf7b135af914ed1abf0ab1",
+      "bytes": 1531
+    },
+    "EP2_gaff2_v3.2.lib": {
+      "sha256": "933c516fefcebdb42318d8dfc9f89c3ce00d54c32f8cfbc1edd360f3d6c8991b",
+      "bytes": 1409
+    },
+    "EP3_gaff2_v3.2.lib": {
+      "sha256": "aa35dacba2cc0c3cf21abea7d19f61a3bffd8aed66f16366062cb007123f47b5",
+      "bytes": 1409
+    },
+    "EP4_gaff2_v3.2.lib": {
+      "sha256": "df5045475c5f7cd0ca302722899e49c93a3906e76d7d9fab8de51caacbefded0",
+      "bytes": 1409
+    },
+    "EPH_gaff2_v3.2.lib": {
+      "sha256": "49a51ca8b3c5f0ec04b1ce4e27706b149d58b9a6dd7494f3ebf86f27489c43a4",
+      "bytes": 1531
+    },
+    "EPT_gaff2_v3.2.lib": {
+      "sha256": "43841d31e815d7562c06a89930681a3ad0699d98dffe90cfb29400f6cd8d4d06",
+      "bytes": 1654
+    },
+    "EPX_gaff2_v3.2.lib": {
+      "sha256": "3a97c32ac2eb74435eaca9ba79a89fe0b0c715db5363b32345cd3356203a5f8b",
+      "bytes": 1409
+    },
+    "ET2_gaff2_v3.2.lib": {
+      "sha256": "aa6a8a8327e08ebce16e5a32b8a8d24e57f5cb1c75a3f038e7d5eca1cbaf04b2",
+      "bytes": 1654
+    },
+    "ET3_gaff2_v3.2.lib": {
+      "sha256": "779f559219ddece9970880bc0b907ca155207b2c6b1b33ae9d1b8b809cbbbd42",
+      "bytes": 1654
+    },
+    "ET4_gaff2_v3.2.lib": {
+      "sha256": "114e37c3fc9d68af8b3426ab8b41bc428a22bc9dcb692fe212705a5bb41567b9",
+      "bytes": 1654
+    },
+    "ETH_gaff2_v3.2.lib": {
+      "sha256": "73faa685d30890e31451207395a16da0f22936ee9551ce78f4180c542495588b",
+      "bytes": 1403
+    },
+    "GGG_gaff2_v3.2.lib": {
+      "sha256": "aa8782018720a9cf341b59a34354420cae97d6af02fd095ea40c761eda482f03",
+      "bytes": 1088
+    },
+    "GO_gaff2_v3.2.frcmod": {
+      "sha256": "c145ca268ea21e8556d20716b011c62fc030948cb75005941b130bf51139ed5a",
+      "bytes": 68206
+    },
+    "GO_gaff2_v3.2_ffbonded.itp": {
+      "sha256": "54024a9926ebcf692bb9a9b5d0268b3460171c44c0b14111ffc5be8a47333053",
+      "bytes": 112998
+    },
+    "GO_gaff2_v3.2_ffnonbonded.itp": {
+      "sha256": "967b5dd690cc3379062e1e1e8531533db8e6c7440d7dcb5bb743a045b451279d",
+      "bytes": 3015
+    },
+    "GO_gaff2_v3.2_lammps.inc": {
+      "sha256": "e46c5696f57a97236aae376b1ca1c695946149d12e05e813ec27c5aa752a1631",
+      "bytes": 3439
+    },
+    "GO_gaff2_v3.2_openmm.xml": {
+      "sha256": "4a1f8a5e40f5ae95ca8377ed628f62ef7f31215f5ac29b58dc7746b282ec145d",
+      "bytes": 186402
+    },
+    "GRT_gaff2_v3.2.lib": {
+      "sha256": "5f2abeb3c79f4ebea2aa3b8007bdf3b7600fae1f994e597e40ddc2a85481dec1",
+      "bytes": 1281
+    },
+    "HYD_gaff2_v3.2.lib": {
+      "sha256": "9c1eb3cd18707d17b46941131112d324459f46ca91335385213dae3b42b91994",
+      "bytes": 1402
+    },
+    "L0_v2_v32_charges.json": {
+      "sha256": "24dddd0afcb05b65dc2e49de3ed215b7a0955d0ef259a3cc8646c4bb6dca5ba7",
+      "bytes": 2751
+    },
+    "LA5_gaff2_v3.2.lib": {
+      "sha256": "5d724fa873ea62529950e776ddf3e5de6c7a4179a9a55c290f27ada5c780a136",
+      "bytes": 1894
+    },
+    "LA6_gaff2_v3.2.lib": {
+      "sha256": "275c58bd1131553c5964f235236f25533cc4aea8f0ec56e31c78bd14616e074f",
+      "bytes": 1648
+    },
+    "LC5_gaff2_v3.2.lib": {
+      "sha256": "dce888cf94d2240318acbbf84028536fccb455bbdda13750f928f27181e4d069",
+      "bytes": 2023
+    },
+    "LC6_gaff2_v3.2.lib": {
+      "sha256": "f532bc1432673184a67b272c7aeae61bb841fb401da16c7b9b4985d789e8512d",
+      "bytes": 1776
+    },
+    "LL5_gaff2_v3.2.lib": {
+      "sha256": "63a3d4d2b6a855085bd5f18132fde18e4cf86544e0d7e265de01f89c5658dd50",
+      "bytes": 2215
+    },
+    "PHN_gaff2_v3.2.lib": {
+      "sha256": "ba2003e5bf460f3c3d34547d88b45d34d81e7b134e1be39353d28aa1b6205d7d",
+      "bytes": 1407
+    },
+    "leaprc.go_gaff2_v3.2": {
+      "sha256": "9e35e202aeca235d64ea0eedd0bf2452e6a73c4fbdbd73010ae855a07da655b0",
+      "bytes": 1662
+    }
+  }
+}

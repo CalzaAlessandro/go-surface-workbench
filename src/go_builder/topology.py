@@ -29,14 +29,17 @@ from .advisory import (
 )
 from .ff import DEFAULT_REFERENCE, assign_current_fragments, normalize_libraries
 from .ff_v3 import (
+    EDGE_PRESETS,
     RES_COLORS_EPX,
     assign_gaff2_v3,
     assign_gaff2_v31,
+    assign_gaff2_v32,
     compute_l0_v2_charges,
     load_custom_charges,
     resolve_force_field_preset,
     verify_v3_bundle,
     verify_v31_bundle,
+    verify_v32_bundle,
 )
 
 ENGINE_SOURCES = [
@@ -92,8 +95,20 @@ _V31_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
     **_V31_EXTRA_LEAP_ATOM_TYPES,
 }
 
-_CUSTOM_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
+_V32_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
     **_V31_LEAP_ATOM_TYPES,
+    # gaff2_v3.2 7 additive edge-lactol atom types
+    "k1": ("C", "sp3"),
+    "k2": ("H", "sp3"),
+    "k3": ("O", "sp3"),
+    "k4": ("H", "sp3"),
+    "k5": ("O", "sp3"),
+    "k6": ("C", "sp3"),
+    "k7": ("H", "sp3"),
+}
+
+_CUSTOM_LEAP_ATOM_TYPES: dict[str, tuple[str, str]] = {
+    **_V32_LEAP_ATOM_TYPES,
     # legacy gaff2_current non-standard GAFF2 types
     "c6": ("C", "sp3"),
     "op": ("O", "sp3"),
@@ -261,13 +276,16 @@ def prepare_amber(
     if run and executable is None:
         raise ValueError(f"tleap executable unavailable: {tleap}")
 
-    if resolved_preset in ("gaff2_v3", "gaff2_v3.1"):
-        is_v31 = resolved_preset == "gaff2_v3.1"
-        bundle = verify_v31_bundle(reference_dir) if is_v31 else verify_v3_bundle(reference_dir)
-        frcmod_name = "GO_gaff2_v3.1.frcmod" if is_v31 else "GO_gaff2_v3.frcmod"
+    if resolved_preset in ("gaff2_v3", *EDGE_PRESETS):
+        verify_fn, assign_fn = {
+            "gaff2_v3": (verify_v3_bundle, assign_gaff2_v3),
+            "gaff2_v3.1": (verify_v31_bundle, assign_gaff2_v31),
+            "gaff2_v3.2": (verify_v32_bundle, assign_gaff2_v32),
+        }[resolved_preset]
+        bundle = verify_fn(reference_dir)
+        frcmod_name = f"GO_{resolved_preset}.frcmod"
         frcmod_sha = bundle["frcmod_sha256"]
-        assign_fn = assign_gaff2_v31 if is_v31 else assign_gaff2_v3
-        lib_suffix = "_gaff2_v3.1.lib" if is_v31 else "_gaff2_v3.lib"
+        lib_suffix = f"_{resolved_preset}.lib"
         assigned = assign_fn(
             model,
             reference_dir=reference_dir,
@@ -277,7 +295,7 @@ def prepare_amber(
             parameter_templates=parameter_templates,
         )
         output_dir.mkdir(parents=True)
-        v3_lib_out = output_dir / ("v31_libraries" if is_v31 else "v3_libraries")
+        v3_lib_out = output_dir / (resolved_preset.removeprefix("gaff2_").replace(".", "") + "_libraries")
         v3_lib_out.mkdir(parents=True)
         audit = {}
         ref_dir = Path(bundle["reference_dir"])
@@ -379,6 +397,8 @@ def prepare_amber(
         leap_type_keys = sorted(_V30_LEAP_ATOM_TYPES)
     elif resolved_preset == "gaff2_v3.1":
         leap_type_keys = sorted(_V31_LEAP_ATOM_TYPES)
+    elif resolved_preset == "gaff2_v3.2":
+        leap_type_keys = sorted(_V32_LEAP_ATOM_TYPES)
     else:
         leap_type_keys = sorted(
             {a["atom_type"] for a in assigned["atoms"] if a["atom_type"] in _CUSTOM_LEAP_ATOM_TYPES}

@@ -18,7 +18,12 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
     o_over_c = float(chemistry.get("o_over_c") or 0.0)
     lines = []
     edge = sorted({g for g in groups if g in EDGE_EXTENSION_GROUPS})
-    if edge:
+    if "lactol" in groups:
+        lines.append(
+            "Preset         : gaff2_v3.2 (needed for lactol; its lactol terms are provisional, fitted "
+            "on two model compounds)"
+        )
+    elif edge:
         lines.append(
             f"Preset         : gaff2_v3.1 (needed for {', '.join(edge)}; narrower validation than gaff2_v3)"
         )
@@ -38,12 +43,6 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
         )
     if mode in ("island", "irregular_island"):
         lines.append("  Caution      : grouped oxygen groups carry larger charge errors than dispersed ones")
-    blocked = sorted({g for g in groups if g == "lactol"})
-    if blocked:
-        lines.append(
-            f"  Caution      : {' and '.join(blocked)} groups have no force-field parameters yet; "
-            "export is blocked"
-        )
     if "carbonyl" in groups:
         lines.append("  Caution      : carbonyl-bearing sheets showed poor electrostatic potentials in our QM tests")
     kekule = chemistry.get("qm_diagnostics", {}).get("sp2_sublattice_imbalance")

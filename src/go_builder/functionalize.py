@@ -26,6 +26,7 @@ from .build import (
     _SpatialGrid,
 )
 from .errors import PlacementError
+from .graft_residues import assign_graft_residues
 from .model import adjacency, canonical_bond, electronic_summary, validate_model
 
 REACTIONS = ("graft", "hydrolysis")
@@ -1287,8 +1288,9 @@ def _graft(model, recipe, seed, report_seed, cycle, product_geometry):
             used.append(component)
             placed[which] += 1
             protons_added[which] += protonate
-            out["metadata"]["events"][-1]["fragment_label"] = component["label"]
-            next_resid += 1
+            event = out["metadata"]["events"][-1]
+            event["fragment_label"] = component["label"]
+            next_resid += assign_graft_residues(out, event, shape, next_resid)
         elif explicit_sites:
             raise PlacementError(
                 f"No collision-free anti opening found for epoxide group {group_id}",

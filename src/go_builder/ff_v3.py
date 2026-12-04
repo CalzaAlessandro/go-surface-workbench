@@ -45,6 +45,7 @@ def _resolve_reference_dir(subpath: str) -> Path:
 
 DEFAULT_V3_REFERENCE = _resolve_reference_dir("gaff2_v3")
 DEFAULT_V31_REFERENCE = _resolve_reference_dir("gaff2_v3.1")
+DEFAULT_V32_REFERENCE = _resolve_reference_dir("gaff2_v3.2")
 DEFAULT_CURRENT_REFERENCE = _resolve_reference_dir("current")
 
 EPX_COLOR_TYPES = ("gx", "gy", "gz", "ge")
@@ -65,6 +66,9 @@ V3_RESIDUE_NAMES = (
 )
 V31_EXTRA_RESIDUE_NAMES = ("PHN", "ETH", "EF1", "EF2", "LA6", "LC6", "LA5", "LC5")
 V31_RESIDUE_NAMES = (*V3_RESIDUE_NAMES, *V31_EXTRA_RESIDUE_NAMES)
+V32_RESIDUE_NAMES = (*V31_RESIDUE_NAMES, "LL5")
+# Presets that share the additive edge-motif perception and charge model.
+EDGE_PRESETS = ("gaff2_v3.1", "gaff2_v3.2")
 
 FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
     "gaff2_v3": {
@@ -99,6 +103,23 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
             "edge lactones LAC) over frozen GAFF2-GO 1.0 + GO-RBI v3.1_local charges."
         ),
     },
+    "gaff2_v3.2": {
+        "name": "gaff2_v3.2",
+        "preset_id": "gaff2_v3.2",
+        "version": "3.2.0",
+        "tier": "provisional_extension",
+        "default": False,
+        "charge_model": "l0_v2_v32",
+        "frcmod_filename": "GO_gaff2_v3.2.frcmod",
+        "bonded_model": (
+            "GAFF2 + GO_gaff2_v3.2.frcmod (37 lowercase GO-only types: frozen v3.1 + additive edge lactol)"
+        ),
+        "status": "provisional_edge_lactol",
+        "description": (
+            "gaff2_v3.1 plus the edge lactol (cyclic hemiacetal). The lactol terms are provisional: "
+            "fitted on two model compounds, not tested next to other oxygen groups or in dynamics."
+        ),
+    },
     "gaff2_current": {
         "name": "gaff2_current",
         "preset_id": "gaff2_current",
@@ -130,6 +151,10 @@ _PRESET_ALIASES = {
     "v3.1": "gaff2_v3.1",
     "gaff2_go_1.1": "gaff2_v3.1",
     "gaff2-go-1.1": "gaff2_v3.1",
+    "gaff2_v3.2": "gaff2_v3.2",
+    "gaff2-v3.2": "gaff2_v3.2",
+    "gaff2_v3_2": "gaff2_v3.2",
+    "v3.2": "gaff2_v3.2",
     "gaff2_current": "gaff2_current",
     "gaff2-current": "gaff2_current",
     "current": "gaff2_current",
@@ -308,13 +333,36 @@ def verify_v31_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]
     )
 
 
-def _check_v3_preconditions(model: dict[str, Any]) -> None:
+
+def verify_v32_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
+    """Verify presence and SHA-256 checksums of every file in resources/reference/gaff2_v3.2."""
+    ref_dir = Path(reference_dir or DEFAULT_V32_REFERENCE).resolve()
+    required_files = {
+        "GO_gaff2_v3.2.frcmod",
+        "L0_v2_v32_charges.json",
+        "leaprc.go_gaff2_v3.2",
+        "GO_gaff2_v3.2_ffnonbonded.itp",
+        "GO_gaff2_v3.2_ffbonded.itp",
+        "GO_gaff2_v3.2_openmm.xml",
+        "GO_gaff2_v3.2_lammps.inc",
+    } | {f"{res}_gaff2_v3.2.lib" for res in V32_RESIDUE_NAMES}
+    return _verify_bundle_common(
+        ref_dir,
+        label="gaff2_v3.2",
+        required_files=required_files,
+        frcmod_name="GO_gaff2_v3.2.frcmod",
+        charges_name="L0_v2_v32_charges.json",
+        lib_suffix="_gaff2_v3.2.lib",
+    )
+
+def _check_v3_preconditions(model: dict[str, Any], *, allow_lactol: bool = False) -> None:
     metadata = model.get("metadata", {})
     if metadata.get("requires_parameterization") or any(
         a.get("metadata", {}).get("junction") for a in model.get("atoms", [])
     ):
         raise ValueError(junction_error_message(model))
-    reject_unparameterized_groups(model)
+    if not allow_lactol:
+        reject_unparameterized_groups(model)
     atoms = model.get("atoms", [])
     if not atoms:
         raise ValueError("Model contains no atoms")
@@ -845,7 +893,7 @@ def _compute_dual_regime_l0_charges(
 
     # The archived mixed P3 + carboxylate predictor includes its own anchor.
     # The frozen P1+2 charge model starts at distance one.
-    min_distance = 0 if close_six_decimals and any(r in V31_NEW_ROLES for r in roles) else 1
+    min_distance = 0 if close_six_decimals and any(r in V31_NEW_ROLES + V32_LACTOL_ROLES for r in roles) else 1
     anchor_targets: list[tuple[int, list[tuple[int, float]], float]] = []
     if abs(delta_sheet) > 0.0 and n_coo > 0:
         m_mat = np.zeros((n_atoms, 4), dtype=float)
@@ -1266,6 +1314,18 @@ V31_NEW_ROLES = (
     "lactone_H",
 )
 V31_ALL_ROLES = set(_ROLE_TO_CURRENT_LIB_KEY) | set(V31_NEW_ROLES)
+V32_LACTOL_ROLES = (
+    "lactol_C_ipso_an",
+    "lactol_C_ipso_CH2",
+    "lactol_C_an",
+    "lactol_H_an",
+    "lactol_O_H",
+    "lactol_HO",
+    "lactol_O_ring",
+    "lactol_CH2",
+    "lactol_H_CH2",
+)
+V32_ALL_ROLES = V31_ALL_ROLES | set(V32_LACTOL_ROLES)
 
 
 def _shortest_path_excluding(
@@ -1291,9 +1351,11 @@ def _shortest_path_excluding(
 
 def _perceive_v31_graph(
     model: dict[str, Any],
+    *,
+    lactol: bool = False,
 ) -> tuple[list[str], list[tuple[int, str, list[tuple[int, str]]]], list[str], dict[int, int]]:
-    """Additive Priority 1+2+3 (PHN/ETH/LAC) perception invariant to ordering & Kekule bonds."""
-    _check_v3_preconditions(model)
+    """Additive Priority 1+2+3 (PHN/ETH/LAC, and the edge lactol for v3.2) graph perception."""
+    _check_v3_preconditions(model, allow_lactol=lactol)
     atoms = model["atoms"]
     n = len(atoms)
     id2i = {a["id"]: i for i, a in enumerate(atoms)}
@@ -1405,6 +1467,55 @@ def _perceive_v31_graph(
                 "c_ring": c_ring,
                 "ring_hs": ring_hs,
             })
+
+    lactol_units: list[list[tuple[int, str]]] = []
+    if lactol:
+        for c_an in range(n):
+            if el[c_an] != "C" or sorted(el[j] for j in adj[c_an]) != ["C", "H", "O", "O"]:
+                continue
+            oxygens = [j for j in adj[c_an] if el[j] == "O"]
+            o_h = [o for o in oxygens if sorted(el[k] for k in adj[o]) == ["C", "H"]]
+            o_ring = [o for o in oxygens if sorted(el[k] for k in adj[o]) == ["C", "C"]]
+            if len(o_h) != 1 or len(o_ring) != 1:
+                continue
+            o_h, o_ring = o_h[0], o_ring[0]
+            c_ch2 = next(k for k in adj[o_ring] if k != c_an)
+            ipso_an = next(j for j in adj[c_an] if el[j] == "C")
+            ipso_ch2 = [j for j in adj[c_ch2] if el[j] == "C"]
+            if (
+                sorted(el[k] for k in adj[c_ch2]) != ["C", "H", "H", "O"]
+                or len(ipso_ch2) != 1
+                or ipso_ch2[0] not in adj[ipso_an]
+                or any(sorted(el[k] for k in adj[c]) != ["C", "C", "C"] for c in (ipso_an, ipso_ch2[0]))
+            ):
+                raise ValueError(
+                    f"Only the edge lactol on a five-membered ring is parameterized "
+                    f"(unsupported environment at carbon {atoms[c_an]['id']})"
+                )
+            ipso_ch2 = ipso_ch2[0]
+            h_o = next(k for k in adj[o_h] if el[k] == "H")
+            h_an = next(k for k in adj[c_an] if el[k] == "H")
+            h_ch2 = sorted(k for k in adj[c_ch2] if el[k] == "H")
+            unit = [
+                (ipso_an, "CI", "lactol_C_ipso_an", "gb"),
+                (ipso_ch2, "CJ", "lactol_C_ipso_CH2", "gb"),
+                (c_an, "CL", "lactol_C_an", "k1"),
+                (o_ring, "OS", "lactol_O_ring", "k5"),
+                (c_ch2, "C8", "lactol_CH2", "k6"),
+                (h_ch2[0], "H9", "lactol_H_CH2", "k7"),
+                (h_ch2[1], "HA", "lactol_H_CH2", "k7"),
+                (o_h, "OL", "lactol_O_H", "k3"),
+                (h_o, "HO", "lactol_HO", "k4"),
+                (h_an, "HL", "lactol_H_an", "k2"),
+            ]
+            if any(member[0] in used_res for member in unit):
+                raise ValueError("Overlapping lactol/Priority-3 motif atoms are unsupported")
+            for index, _name, role, atom_type in unit:
+                assign(index, role, atom_type)
+            used_res.update(member[0] for member in unit)
+            claimed_o.update((o_h, o_ring))
+            has_p3 = True
+            lactol_units.append([(member[0], member[1]) for member in unit])
 
     epx_units_tmp: list[tuple[int, int, int, dict[int, str]]] = []
     for o_idx in range(n):
@@ -1588,6 +1699,10 @@ def _perceive_v31_graph(
         return decompose_go_v3(model, roles)
 
     # Emit clean Priority-3 residues first, then Priority 1+2 residues over remaining atoms
+    for pairs in lactol_units:
+        res_list.append((rnum, "LL5", pairs))
+        rnum += 1
+
     for lac in lac_units:
         rn = lac["resname"]
         pairs = [(lac["c_ipso"], "CI")]
@@ -1835,6 +1950,161 @@ def assign_gaff2_v31(
         "custom_combination": custom_combo,
         "name": "GAFF2 + GO_gaff2_v3.1.frcmod",
         "bonded_model": "GO_gaff2_v3.1 (30 lowercase GO-only types, additive PHN/ETH/LAC)",
+        "charge_model": charge_meta["charge_model"],
+        "charge_regime": charge_meta["regime"],
+        "charge_info": charge_meta,
+        "frcmod_sha256": bundle["frcmod_sha256"],
+        "provenance_sha256": bundle["provenance_sha256"],
+        "epoxide_colors_used": len(set(atom_color.values())),
+    }
+    return assigned
+
+
+def classify_go_v32_roles(model: dict[str, Any]) -> list[str]:
+    """Perceive all 40 Priority 1+2+3 (PHN/ETH/LAC and edge lactol) GO roles strictly from graph."""
+    roles, _, _, _ = _perceive_v31_graph(model, lactol=True)
+    return roles
+
+
+def decompose_go_v32(
+    model: dict[str, Any], roles: list[str] | None = None
+) -> tuple[list[str], list[tuple[int, str, list[tuple[int, str]]]], list[str], dict[int, int]]:
+    """Decompose GO graph into clean v3.1 residues & return (roles, res_list, v31_types, atom_color)."""
+    exp_roles, res_list, v31_types, atom_color = _perceive_v31_graph(model, lactol=True)
+    if roles is not None:
+        n_atoms = len(model.get("atoms", []))
+        if not isinstance(roles, (list, tuple)) or len(roles) != n_atoms:
+            raise ValueError(
+                f"Explicit roles sequence length does not match model atom count ({n_atoms})"
+            )
+        out = list(roles)
+        invalid = [r for r in out if not isinstance(r, str) or r not in V32_ALL_ROLES]
+        if invalid:
+            raise ValueError(f"Unsupported role name(s) in v3.2 roles argument: {invalid[:5]}")
+        for idx, (got, exp) in enumerate(zip(out, exp_roles, strict=True)):
+            if got != exp:
+                atom = model["atoms"][idx]
+                raise ValueError(
+                    f"Explicit role mismatch at atom index {idx} "
+                    f"(id={atom.get('id')}, element={atom.get('element')}): "
+                    f"got {got!r}, expected {exp!r}"
+                )
+    return exp_roles, res_list, v31_types, atom_color
+
+
+def compute_l0_v2_v32_charges(
+    model: dict[str, Any],
+    roles: list[str] | None = None,
+    *,
+    reference_dir: str | Path | None = None,
+    verified_bundle: dict[str, Any] | None = None,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Compute additive GO-RBI v3.2_local dual-regime charges (exact on Priority 1+2 + PHN/ETH/LAC and edge lactol)."""
+    info = verified_bundle if verified_bundle is not None else verify_v32_bundle(reference_dir)
+    l0_data = json.loads(info["l0_v2_bytes"].decode("utf-8"))
+    roles, _, _, _ = decompose_go_v32(model, roles)
+    merged_roles = {
+        **{k: _to_charge_float(v) for k, v in l0_data["role_charges_e"].items()},
+        **{k: _to_charge_float(v) for k, v in l0_data["v31_roles_p3_e"].items()},
+        **{k: _to_charge_float(v) for k, v in l0_data["v32_roles_lactol_e"].items()},
+    }
+    return _compute_dual_regime_l0_charges(
+        model,
+        roles,
+        l0_data,
+        info["l0_v2_sha256"],
+        role_charges=merged_roles,
+        charge_model_label="GO_RBI_v32_local",
+        close_six_decimals=True,
+    )
+
+
+def assign_gaff2_v32(
+    model: dict[str, Any],
+    *,
+    reference_dir: str | Path | None = None,
+    verified_bundle: dict[str, Any] | None = None,
+    charge_model: str = "auto",
+    custom_charges: str | Path | dict[str, Any] | list[float] | np.ndarray | None = None,
+    parameter_templates: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a deep copy with gaff2_v3.2 37-type assignments and auditable charges."""
+    assigned = deepcopy(model)
+    metadata = assigned.setdefault("metadata", {})
+    metadata["parameterized"] = False
+    if custom_charges is not None and charge_model != "custom":
+        raise ValueError(
+            f"custom_charges/charges_json requires charge_model='custom' (got {charge_model!r})"
+        )
+    if parameter_templates is not None:
+        if charge_model != "auto" or custom_charges is not None:
+            raise ValueError(
+                "parameter_templates supplies dedicated charges and cannot be combined with explicit charge_model/custom_charges overrides"
+            )
+        out = _assign_dedicated(assigned, parameter_templates)
+        for atom in out["atoms"]:
+            ameta = atom.setdefault("metadata", {})
+            ameta["charge_source"] = "dedicated_parameter_templates"
+            ameta.pop("v3_role", None)
+            ameta.pop("epoxide_color", None)
+        out.setdefault("metadata", {})["force_field"] = {
+            "preset": "gaff2_v3.2",
+            "version": FORCE_FIELD_PRESETS["gaff2_v3.2"]["version"],
+            "tier": "custom_combination",
+            "custom_combination": True,
+            "name": "GAFF2 + dedicated parameter_templates",
+            "bonded_model": "dedicated_parameter_templates",
+            "charge_model": "dedicated_parameter_templates",
+            "charge_regime": "dedicated_parameter_templates",
+            "charge_info": {
+                "charge_model": "dedicated_parameter_templates",
+                "regime": "dedicated_parameter_templates",
+                "provenance": parameter_templates.get("provenance"),
+            },
+        }
+        return out
+
+    bundle = verified_bundle if verified_bundle is not None else verify_v32_bundle(reference_dir)
+    roles, res_list, v31_types, atom_color = decompose_go_v32(assigned)
+
+    if charge_model in ("auto", "l0_v2", "L0_v2", "l0_v2_v32", "go_rbi_v32_local"):
+        q_vec, charge_meta = compute_l0_v2_v32_charges(
+            assigned, roles, verified_bundle=bundle
+        )
+        custom_combo = False
+        q_tag = "gaff2_v3.2:GO_RBI_v32_local"
+    elif charge_model == "custom":
+        if custom_charges is None:
+            raise ValueError("custom_charges is required when charge_model='custom'")
+        q_vec, charge_meta = _load_custom_charges_for_roles(custom_charges, assigned, roles)
+        custom_combo = True
+        q_tag = f"custom:{charge_meta['source']}"
+    else:
+        raise ValueError(
+            f"Unsupported charge_model {charge_model!r} for gaff2_v3.2; choose l0_v2_v32, l0_v2, or custom"
+        )
+
+    for rnum, rname, pairs in res_list:
+        for idx, aname in pairs:
+            atom = assigned["atoms"][idx]
+            atom["resid"] = rnum
+            atom["resname"] = rname
+            atom["name"] = aname
+            atom["atom_type"] = v31_types[idx]
+            atom["charge"] = float(q_vec[idx])
+            ameta = atom.setdefault("metadata", {})
+            ameta["v3_role"] = roles[idx]
+            ameta["charge_source"] = f"{q_tag}:{roles[idx]}"
+            if idx in atom_color:
+                ameta["epoxide_color"] = int(atom_color[idx])
+
+    metadata["force_field"] = {
+        "preset": "gaff2_v3.2",
+        "version": bundle["provenance"]["version"],
+        "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
+        "custom_combination": custom_combo,
+        "name": "GAFF2 + GO_gaff2_v3.2.frcmod",
+        "bonded_model": "GO_gaff2_v3.2 (37 lowercase GO-only types, additive PHN/ETH/LAC and edge lactol and edge lactol)",
         "charge_model": charge_meta["charge_model"],
         "charge_regime": charge_meta["regime"],
         "charge_info": charge_meta,

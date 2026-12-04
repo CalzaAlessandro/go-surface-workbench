@@ -358,7 +358,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             "--groups",
             type=str,
             metavar="SPEC",
-            help="Explicit group counts or percentages (e.g. OH=10,epoxide=8 or OH=15%%). Optional edge motifs (outer edges and hole rims): phenol, ether, lactone, lactol (lactol: geometry only, no force-field parameters yet).",
+            help="Explicit group counts or percentages (e.g. OH=10,epoxide=8 or OH=15%%). Optional edge motifs (outer edges and hole rims): phenol, ether, lactone, lactol (lactol: needs the provisional gaff2_v3.2 preset).",
         )
 
         react_group = parser.add_argument_group("Epoxide Reactions (after decoration)")
@@ -528,7 +528,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument(
             "--preset",
             default=None,
-            help="AMBER force-field preset (gaff2_v3, gaff2_v3.1, gaff2_current; default: gaff2_v3)",
+            help="AMBER force-field preset (gaff2_v3, gaff2_v3.1, gaff2_v3.2, gaff2_current; default: gaff2_v3)",
         )
         parser.add_argument(
             "--list-presets",
@@ -537,7 +537,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         )
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "l0_v2_v31", "current_lib", "custom"),
+            choices=("auto", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom"),
             default="auto",
             help="Charge model override (auto selects preset default)",
         )
@@ -570,7 +570,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--preset", help="Force-field preset for direct export from --model")
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "l0_v2_v31", "current_lib", "custom"),
+            choices=("auto", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom"),
             default="auto",
         )
         parser.add_argument("--charges-json", type=Path)
@@ -590,7 +590,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--cutoff-nm", type=float, default=None)
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "l0_v2_v31", "current_lib", "custom"),
+            choices=("auto", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom"),
             default="auto",
         )
         parser.add_argument("--charges-json", type=Path)
@@ -604,7 +604,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--cutoff-ang", type=float, default=None)
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "l0_v2_v31", "current_lib", "custom"),
+            choices=("auto", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom"),
             default="auto",
         )
         parser.add_argument("--charges-json", type=Path)

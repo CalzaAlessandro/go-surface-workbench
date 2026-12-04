@@ -27,9 +27,11 @@ import numpy as np
 from .ff_v3 import (
     assign_gaff2_v3,
     assign_gaff2_v31,
+    assign_gaff2_v32,
     resolve_force_field_preset,
     verify_v3_bundle,
     verify_v31_bundle,
+    verify_v32_bundle,
 )
 
 ATOMIC_NUMBERS = {"C": 6, "H": 1, "O": 8}
@@ -106,11 +108,13 @@ def load_v3_frcmod_parameters(
     """Load and verify ``GO_gaff2_v3.frcmod`` or ``GO_gaff2_v3.1.frcmod`` tables via SHA-256."""
     resolved_preset = resolve_force_field_preset(preset)
     if resolved_preset == "gaff2_current":
-        raise ValueError("Direct periodic topology builder supports gaff2_v3 and gaff2_v3.1 only")
+        raise ValueError("Direct periodic topology builder supports gaff2_v3, gaff2_v3.1 and gaff2_v3.2 only")
     if verified_bundle is not None:
         bundle = verified_bundle
     elif resolved_preset == "gaff2_v3.1":
         bundle = verify_v31_bundle(reference_dir)
+    elif resolved_preset == "gaff2_v3.2":
+        bundle = verify_v32_bundle(reference_dir)
     else:
         bundle = verify_v3_bundle(reference_dir)
     frcmod_name = Path(bundle["frcmod_path"]).name
@@ -452,13 +456,14 @@ def build_v3_parmed_structure(
 
     resolved_preset = resolve_force_field_preset(preset)
     if resolved_preset == "gaff2_current":
-        raise ValueError("Direct periodic topology builder supports gaff2_v3 and gaff2_v3.1 only")
+        raise ValueError("Direct periodic topology builder supports gaff2_v3, gaff2_v3.1 and gaff2_v3.2 only")
     cell_meta = validate_periodic_model(model, require_periodic=not allow_finite)
     frc = load_v3_frcmod_parameters(reference_dir=reference_dir, preset=resolved_preset)
     bundle = frc["bundle"]
     frcmod_name = Path(bundle["frcmod_path"]).name
-    if resolved_preset == "gaff2_v3.1":
-        assigned = assign_gaff2_v31(
+    if resolved_preset in ("gaff2_v3.1", "gaff2_v3.2"):
+        assign_edge = assign_gaff2_v31 if resolved_preset == "gaff2_v3.1" else assign_gaff2_v32
+        assigned = assign_edge(
             model,
             reference_dir=reference_dir,
             verified_bundle=bundle,
@@ -1141,7 +1146,7 @@ def export_periodic_amber(
         prov_path = _write_amber_provenance(
             out_dir,
             preset=resolved_preset,
-            frcmod_name="GO_gaff2_v3.1.frcmod" if resolved_preset == "gaff2_v3.1" else "GO_gaff2_v3.frcmod",
+            frcmod_name=f"GO_{resolved_preset}.frcmod",
             frcmod_sha256=meta["frcmod_sha256"],
             assigned=assigned,
             radii=radii,

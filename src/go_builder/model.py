@@ -1171,8 +1171,8 @@ def reject_unparameterized_groups(model: dict) -> None:
     found = [label for group, label in labels.items() if group in present]
     if found:
         raise ValueError(
-            f"{' and '.join(found)} edge groups have no validated atom types, charges or bonded "
-            "terms in gaff2_v3/v3.1 yet (pending QM validation); supply dedicated parameter templates"
+            f"{' and '.join(found)} edge groups are not covered by this preset; use the provisional "
+            "gaff2_v3.2 extension (--preset gaff2_v3.2) or supply dedicated parameter templates"
         )
 
 
