@@ -91,7 +91,7 @@ separately because the net ionic potential changes the denominator.
 | Frozen SQE fitted directly to ESP | 16.02 | 16.06 | 12.19 |
 | `HierGO_OPLS_COO_HF_ESP_extension` (charge-only ext.) | 21.56 | 22.13 | 16.62 |
 | `hiergo_opls` (5/6 neutral only; COO⁻ omitted) | — | 22.13 | not covered |
-| `current_gaff2` (user block-charge table) | 32.39 | 32.48 | 18.96 |
+| `current_gaff2` (legacy block-charge table) | 32.39 | 32.48 | 18.96 |
 | AshGC 1.0 | 74.10 | 75.29 | 25.76 |
 | EspalomaCharge 0.0.8 | 205.83 | 209.27 | 43.00 |
 | Molecular RESP fitted on these same grids: in-sample control | 8.08 | 8.28 | 1.17 |

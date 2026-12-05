@@ -635,7 +635,7 @@
     ]
   },
   "current_control": {
-    "method": "user_current_GAFF2_shared_block_control_same_zero_background",
+    "method": "legacy_current_GAFF2_shared_block_control_same_zero_background",
     "shared_role_charges_e": {
       "scaffold_C": 0.0,
       "edge_C": -0.15,

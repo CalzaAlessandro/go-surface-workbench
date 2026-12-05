@@ -47,7 +47,7 @@ def _tables(candidate):
     if candidate == 'current_gaff2':
         for role, (unit, atom) in current.items():
             lib(role, f'local_snapshot/current/{unit}_gaff2.lib', atom)
-        return table, 'user_block_charge_control', ['Local block-charge mapping; not a newly fitted RESP model.']
+        return table, 'legacy_block_charge_control', ['Local block-charge mapping; not a newly fitted RESP model.']
     if candidate == 'hiergo_opls':
         rows = _read(ROOT / 'references/hiergo_17_charge_rows.json')
         role_keys = {

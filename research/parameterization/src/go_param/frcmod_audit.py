@@ -500,7 +500,7 @@ def generate_report(root=ROOT, *, output_dir=None):
         "current_vs_previous_override_differences": differences,
         "base_comparison": _compare_installed_bases(files, root),
         "historical_parameter_provenance": {
-            "status": "user_reported_not_line_by_line_independently_verified",
+            "status": "reported_not_line_by_line_independently_verified",
             "scope": "current and OLD GAFF-related frcmod sets",
             "method": "parmchk generation followed by manual addition of missing terms using analogous parameters inspected in Amber DAT files",
             "interpretation": "Unmatched values are not presumed fabricated or QM-refitted; exact base version, analogy choice and graph context require validation.",

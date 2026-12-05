@@ -1,7 +1,7 @@
 # GO parameterization study
 
 Independent study of GO functional-group electrostatics and force fields.
-Original GO_BUILDER, user libraries, OLD parameters and existing MD campaigns
+Original GO_BUILDER, legacy libraries, OLD parameters and existing MD campaigns
 are preserved. Gaussian and AmberTools are system installations.
 
 ## Latest verified results: 2026-11-04

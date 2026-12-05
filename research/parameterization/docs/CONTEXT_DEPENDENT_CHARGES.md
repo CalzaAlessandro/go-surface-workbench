@@ -44,7 +44,7 @@ calculation on every new sheet.
 
 Any embedding study needs converged QM-region size and boundary/cap treatment.
 Do not place nearby classical charges so that artificial boundary overpolarization
-dominates the fit. If the user's current charges supply the outer environment,
+dominates the fit. If the current charges supply the outer environment,
 vary the starting scheme and region size: reproducing that imposed environment
 alone would be circular validation. An embedded RESP target must contain the
 polarized QM contribution with external-charge potential removed/handled

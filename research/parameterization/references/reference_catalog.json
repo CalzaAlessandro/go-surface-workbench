@@ -99,14 +99,6 @@
         3.0
       ],
       "transfer_status": "Source sheets retained; no automatic generic charge transfer"
-    },
-    {
-      "id": "user_thesis",
-      "path": "thesis-archive/thesis.pdf",
-      "sha256": "811aa3e886b603fabbbe8340236d3d44d3d19746df4fc1229cee303636119d73",
-      "locator": "GO parameterization and Figure 6; HF/6-31G* and RESP described in preceding parameterization protocol",
-      "local_excerpt": "thesis_GO_method_excerpt.txt",
-      "status": "methodological account; original ESP/RESP inputs not recovered"
     }
   ],
   "source_manifest": "source_manifest.json",
@@ -537,11 +529,6 @@
       "path": "stauffer2014_table_I_GO_charges.json",
       "sha256": "6327f3e2cfad6646907fd62e5bf9ad3d83b4e00230f343e2b345bc31c5d6250b",
       "bytes": 1041
-    },
-    {
-      "path": "thesis_GO_method_excerpt.txt",
-      "sha256": "2cb427d6135e7f8c87a29facf441e2f262254f07c8b1d0bda91b56b483e550f7",
-      "bytes": 2502
     },
     {
       "path": "pinto2023_SI_composition.json",

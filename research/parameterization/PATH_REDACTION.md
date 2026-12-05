@@ -1,8 +1,8 @@
 # Redaction of machine-specific paths (December 2026)
 
-Local and cluster directory layouts, an account name and the location of a local thesis
+Local and cluster directory layouts, an account name and the location of a local archive
 folder were replaced by neutral source labels (`project`, `parameterization-archive`,
-`builder-archive`, `cluster-run`, `thesis-archive`) in the files below; four scripts now
+`builder-archive`, `cluster-run`, `external-archive`) in the files below; four scripts now
 read their root from the environment. Nothing else changed. Manifests
 in this folder keep the SHA-256 recorded when they were written, that is, of the files
 before redaction; this table links those values to the files published here.
@@ -159,3 +159,37 @@ above, the values here supersede it.
 
 `prepare_campaign.py` was edited afterwards so that the queue directives are written only when
 `GO_SLURM_PARTITION` or `GO_SLURM_QOS` are set; the value above is that of the published file.
+
+## Later wording changes (December 2026)
+
+Labels and descriptions of the legacy fragment libraries were made neutral, and two entries
+and one path listing were removed. No numerical result changed. For the files below the
+first table's last column refers to the version before this change.
+
+| file | SHA-256 before | SHA-256 after |
+|---|---|---|
+| `README.md` | `46574819d09a42b793d2bf183fd2c13880f03e30ac3a4e3d52abdc36924b36f5` | `fe448479641f399770fa2c31a969d3f5e3bcd00768fa7855598cf66258dba81e` |
+| `SNAPSHOT_SCOPE.md` | `d63a9f880a2ba690b2b1e10834810424bcd864aab90e33374edc42c27c4923a8` | `425718d2061fcc8f7a2d20b1467086fbd07d21b54315b8e13aa38a4ff735d38a` |
+| `docs/ASSUMPTIONS_LITERATURE_ASSESSMENT.md` | `f2a48b5fdbb418674ec7d643a6479b9e2ae0da15daecaa936466aacbbb5247c2` | `e08e9b526f8649447723ece850da501df5f8a89b4b7b46436d53dec58f132b0b` |
+| `docs/CONTEXT_DEPENDENT_CHARGES.md` | `a2a16adc758f69221023e956feb096127f5ddaf090330013e8c1a8dd56165ec5` | `66c2b85789d66e327773f519240f9feaa5df99dbc8f16b0997455de17b04a4b3` |
+| `docs/FORCE_FIELD_CANDIDATES.md` | `470570ea7aad3f46b0be46cd1bbad931bacc83d8bc3339e840c80c0318a0832d` | `c089b56af5f4fb69faf9b242d2f9a6f60e651996fc50d20a43856668d78a51ef` |
+| `docs/FRCMOD_AUDIT.md` | `86843d9c34b8fbc73e1c7fb6b0ffdf04f7b63e26c5d04f767d8b68cbf3e77c29` | `00b1d92304248705eba324d59d2d9e2a4919ea6e168b2cf5a397b0d7f7b7c952` |
+| `docs/MODULAR_RESP_PROTOCOL.md` | `7a94bb7429b22367524b36f8439c91b1afee77a2063db7a6f51028a35de72f35` | `0784deb94e2803745eda2947853bf0251c2bab9a048a557d19175b0530dd4342` |
+| `docs/NEW_FRCMOD_CANDIDATES.md` | `e120b418916a79fa8059f673cf2a40910fc5dfe9eee84a307d5cfcb21110aa5f` | `9c3d8902001e2cf007f8e7349b8b700c651007ff604991dea02678c281de30f1` |
+| `docs/PROTOCOL.md` | `054d72318759b8c5dc4739f1a18e2fd97fc724bbb08fa851a64c3c2760429fa5` | `01f6d475c47618d9967aa0eb6d2a0f30fe9b7e82fb614f02d0336e8976417163` |
+| `docs/SQE_HF_RESP_PILOT_20261104.md` | `88cf671127c80cab7fad968eae968c0e8ef6156e6309bbc961f30b42906f83a4` | `33906c2bfcdcbdb61cbfc4d9720cfe25ec814bc783aa0b44e9207695fc2e5131` |
+| `presets/charge_presets.json` | `bf1864e334b216f705bac29d9df44942d3b77c89c1caee1e5d0ee03a8b8bcb82` | `98c5177e2ccdae93476a64f29aeaa9f8bae84f3bee897484ad23bc79518299f2` |
+| `references/reference_catalog.json` | `cc5fa291e8baef6c716b4bd5c7e046897ff5688e2dde95fa139b678eeccb128f` | `129f0279fce71e2089772730de774f8b857602416ea027bfa4f551ad16cb87f2` |
+| `reports/CAMPAIGN_STATUS.json` | `fc941f75e4cce0e1018d995fc1ae35c55f11a8a923c428f339bf03e8da52a51c` | `816502908632db1d4bbd1ef982f7376b1b0cd88e933d67f6fe96479030067145` |
+| `reports/FRCMOD_QM_EVIDENCE_20261105_attempt_001/EVIDENCE.md` | `1b60edd54df1a0e0fb61dc4db152ef6b4e440fe4a0b9f4838902c5b0ff3fbd07` | `343f7a4ee37a9d067a4378aee62e496d665072e9960a17e6e8a54a5f4c2335f7` |
+| `reports/FRCMOD_QM_EVIDENCE_20261105_attempt_001/REPORT.html` | `1f0d97cb0528f4ee63011754eac463997740943db55d4bb01962b8754dd29b50` | `68da77e4f887131db6ffad44274128a1c50464ac15289a5a460fe1f3d2c2a672` |
+| `reports/QM_SQE_UPDATE_20261104_attempt_001/CALIBRATION_COMPLETE.json` | `b428da850eff84f6bdd39b4259a59646b6e44a496bf67905c059355d286c701b` | `6f55dcf106818a1535718b550d70e0ef1f4c309321e971ab7f2400b28edd394e` |
+| `reports/frcmod_audit.json` | `e19592dcf72221e9e79da9ea7d18446cad7ee3f261e859ef2bd5d29b9bfc95ec` | `615a51e0434d12c13746685028036ab8f4934664863c0cdb335262a38cfa5e3e` |
+| `reports/modular_RESP_seven_model_diagnostic_pilot.json` | `10d45b38629441c2aef19e730b7be91b3cf3a3682b59724012719ef3f32a12c4` | `b82468d4b64a6fff90fd498d6a44df01289e76b0bfdc631a6b59bd42ee19bd5f` |
+| `reports/modular_RESP_two_model_diagnostic_pilot.json` | `d93b7269d80f3eb51c465cd55280c0888ad528dc4aacc123afffa8998da75eae` | `6cb21160a6bb86f3059e6b4e19462e8265026311f5444b4d6dd022d5a3e6060c` |
+| `reports/reference_charge_summary.csv` | `fc96e26c940c1c3874d76966dfbd22bd24df58087f47074129fb4480735a2e61` | `a910cbeb468597b879d9cc4c4ff11cfd8a5823c5d4aef5d58bb43917404ec9fb` |
+| `reports/reference_charge_summary.json` | `9c5bbbdff5c2745596b948036109d50551cf255cb32833b6e60b4d2f596eac6f` | `dee603cd9f96c89765af6dcad27ba6991baa2e3b897e05268f18b1acde82a0d3` |
+| `src/go_param/compare.py` | `27b0c0d6662a4f5e90d76890fc4a5f787d5b64cf6390239d9ac98425c1929673` | `48d5dbf347a2e1ebe744d60eb2125c8a26faee474a4e1ca257dde8842385b90f` |
+| `src/go_param/frcmod_audit.py` | `6fada3a31403d4b8d2bb2c21ff6e8e2f8749e7819fdb72c1e74e1607613c27d3` | `fc97cf2a03904fe2b94a102ea66301dce98c9bad53d49ba479582a7e9a8eb075` |
+| `src/go_param/modular.py` | `5eed6ca52083daff27efddfbf93f0b18ae1bad652f1203642bec1df0c58d7ea3` | `a6e5096388bb3d27238bb1190340d6cac1b23ec7d1d6709771cc53d24ab4861d` |
+| `tests/test_frcmod_audit.py` | `3d981ea9df4c1915fe6fd77406ed86e58e60b54f34dbe46b745f71cc00847a37` | `5d75fbec44800ddd7707ec29afdeb931c99edd64dcbce9c931024905b72d8e12` |

@@ -12,7 +12,7 @@ The 29 October interface simplification uses count and optional id; sites are ra
 
 Amber is the primary parameterized representation: current GAFF2 fragments and dedicated frcmod terms, explicit LEaP bond commands (no bondbydistance), GB radii and residue masks. Export GROMACS from the same fully parameterized topology using ParmEd. Do not pretend unparameterized new junctions or periodically winding graphs are production-ready. Provide import of existing Amber structures without re-inferring bonds.
 
-Audit current/OLD/OPLS charge sources and compare matched chemistry and finite fragment electrostatic benchmarks. The user's current charges originated from standard Amber parameterization of separate GO fragments; method, theory and RESP settings remain to be recovered, not invented. Prepare Gaussian/AmberTools reference jobs but do not claim a preferred force field without common QM reference and conformational checks. Gaussian and Amber remain system software.
+Audit current/OLD/OPLS charge sources and compare matched chemistry and finite fragment electrostatic benchmarks. The method, theory and RESP settings of the legacy fragment charges are not recorded and must not be invented. Prepare Gaussian/AmberTools reference jobs but do not claim a preferred force field without common QM reference and conformational checks. Gaussian and Amber remain system software.
 
 ## Acceptance
 

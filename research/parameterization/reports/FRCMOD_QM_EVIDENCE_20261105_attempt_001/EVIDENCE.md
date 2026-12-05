@@ -29,7 +29,7 @@ Targeted physical checks are needed before promoting a frcmod to production; it 
 - `docs/CHARGES_BONDED_LJ_COUPLING.md`: distinction of the q–LJ pair, inherited GAFF2-AIM bonded parameters, final validation not performed.
 - `docs/BONDED_QM_PROTOCOL.md`: finite ωB97X-D/6-311++G(d,p) reference, separate Opt/Freq/Stability checks, QA to be completed. Do not suggest a new undifferentiated campaign.
 - `docs/NEW_FRCMOD_CANDIDATES.md`: unfitted candidates and the `cx-cx-cx` collision outside a C–C–C triangle; context takes precedence over a simple type match.
-- `docs/FRCMOD_AUDIT.md:9,15–21,25–39,55–57`: parmchk provenance + manual analogies reported by the user; override ≠ complete FF; context-dependent zeros, continuations, and values not physically validated.
+- `docs/FRCMOD_AUDIT.md:9,15–21,25–39,55–57`: reported parmchk provenance + manual analogies; override ≠ complete FF; context-dependent zeros, continuations, and values not physically validated.
 - `docs/FORCE_FIELD_CANDIDATES.md`: complete conventions and preset scope; GAFF2-AIM for basal OH/EPX, not an already parameterized model of COOH/COO⁻ edges.
 - `parameters/comparison_sources/HOSHIN_OLD_CURRENT_20261105/README.md` and `MANIFEST.json`: byte-identical sources and Hoshin/OLD/current origin, without evidence of a new QM fit.
 - `references/go_prior_art_20261104/AmberGO_Tutorial.txt:743–772`: reduced GAFF selection for practical management/coverage; the tutorial's adjective “validated” does not replace an independent physical comparison.

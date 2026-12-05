@@ -7,8 +7,7 @@
     "stauffer2014": "https://orubel.mcmaster.ca/publications/2014/Stauffer_JCP_141_044705.pdf",
     "gopy2020": "https://github.com/Iourarum/GOPY",
     "hiergo2023": "https://github.com/IFM-molecular-simulation-group/HierGO",
-    "pinto2023": "https://github.com/arvpinto/GO_sheets",
-    "user_thesis": "thesis-archive/thesis.pdf"
+    "pinto2023": "https://github.com/arvpinto/GO_sheets"
   },
   "role_charges": [
     {
@@ -608,7 +607,7 @@
     {
       "model_id": "pyrene_COO",
       "candidate": "current_gaff2",
-      "model_kind": "user_block_charge_control",
+      "model_kind": "legacy_block_charge_control",
       "formal_charge_e": -1,
       "atoms": [
         {
@@ -3017,7 +3016,7 @@
     {
       "model_id": "pyrene_COOH",
       "candidate": "current_gaff2",
-      "model_kind": "user_block_charge_control",
+      "model_kind": "legacy_block_charge_control",
       "formal_charge_e": 0,
       "atoms": [
         {
@@ -5498,7 +5497,7 @@
     {
       "model_id": "pyrene_diol_cis",
       "candidate": "current_gaff2",
-      "model_kind": "user_block_charge_control",
+      "model_kind": "legacy_block_charge_control",
       "formal_charge_e": 0,
       "atoms": [
         {
@@ -8005,7 +8004,7 @@
     {
       "model_id": "pyrene_diol_epoxide",
       "candidate": "current_gaff2",
-      "model_kind": "user_block_charge_control",
+      "model_kind": "legacy_block_charge_control",
       "formal_charge_e": 0,
       "atoms": [
         {
@@ -10586,7 +10585,7 @@
     {
       "model_id": "pyrene_diol_trans",
       "candidate": "current_gaff2",
-      "model_kind": "user_block_charge_control",
+      "model_kind": "legacy_block_charge_control",
       "formal_charge_e": 0,
       "atoms": [
         {
@@ -13093,7 +13092,7 @@
     {
       "model_id": "pyrene_dione",
       "candidate": "current_gaff2",
-      "model_kind": "user_block_charge_control",
+      "model_kind": "legacy_block_charge_control",
       "formal_charge_e": 0,
       "atoms": [
         {
@@ -15334,7 +15333,7 @@
     {
       "model_id": "pyrene_epoxide",
       "candidate": "current_gaff2",
-      "model_kind": "user_block_charge_control",
+      "model_kind": "legacy_block_charge_control",
       "formal_charge_e": 0,
       "atoms": [
         {
@@ -17617,7 +17616,7 @@
     {
       "model_id": "pyrene_pristine",
       "candidate": "current_gaff2",
-      "model_kind": "user_block_charge_control",
+      "model_kind": "legacy_block_charge_control",
       "formal_charge_e": 0,
       "atoms": [
         {

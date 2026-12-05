@@ -6,11 +6,11 @@
   "presets": [
     {
       "id": "resp-current",
-      "label": "Current user RESP block libraries",
-      "charge_method": "RESP (user-reported HF/6-31G* fragment protocol)",
+      "label": "Legacy RESP block libraries",
+      "charge_method": "RESP (reported HF/6-31G* fragment protocol; not independently verified)",
       "mode": "fixed_library",
       "status": "legacy_reference_not_newly_validated",
-      "source": "resources/reference/current",
+      "source": "external legacy fragment libraries",
       "paired_parameters": "existing current GAFF2 source preset; unchanged"
     },
     {

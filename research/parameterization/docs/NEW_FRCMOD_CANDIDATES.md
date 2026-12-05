@@ -1,6 +1,6 @@
 # Three new frcmod baseline candidates
 
-The three new files under `parameters/candidates` are **unfitted baseline controls**, not production-validated force fields. They are generated from exact, hashed installed DAT sources rather than renamed copies of the user's current/OLD overrides. No charges or QM-fitted bonded/LJ values are invented.
+The three new files under `parameters/candidates` are **unfitted baseline controls**, not production-validated force fields. They are generated from exact, hashed installed DAT sources rather than renamed copies of the current/OLD overrides. No charges or QM-fitted bonded/LJ values are invented.
 
 ```sh
 PYTHONPATH=src python3 -m go_param.ff_candidates
@@ -26,7 +26,7 @@ These context flags can require new, more specific atom types or graph-specific 
 
 ## Literature and historical provenance
 
-The user reports parmchk generation plus manual Amber-DAT analogy completion for the current/OLD GAFF-related frcmods. That historical workflow is retained as provenance; these new source-selected baselines do not claim a new QM fitting method. [Purtscher and Hofer (2024), corrected Table 2](https://onlinelibrary.wiley.com/doi/full/10.1002/jcc.27428) provides a useful aromatic-scale comparison, but its quoted GAFF2 constants differ from installed version 2.2.20. The HSEsol/DFTB graphite fits belong to their own QM/MM and nonbonded models and are not imported into GO. [GOPY](https://github.com/Iourarum/GOPY) supports the historical Amber-analogy context, not automatic validation of new ring terms. Published GAFF2/AIM data remain a separate basal OH/epoxy branch with limited transfer scope.
+The current/OLD GAFF-related frcmods are recorded as parmchk generation plus manual Amber-DAT analogy completion (reported, not independently verified). That historical workflow is retained as provenance; these new source-selected baselines do not claim a new QM fitting method. [Purtscher and Hofer (2024), corrected Table 2](https://onlinelibrary.wiley.com/doi/full/10.1002/jcc.27428) provides a useful aromatic-scale comparison, but its quoted GAFF2 constants differ from installed version 2.2.20. The HSEsol/DFTB graphite fits belong to their own QM/MM and nonbonded models and are not imported into GO. [GOPY](https://github.com/Iourarum/GOPY) supports the historical Amber-analogy context, not automatic validation of new ring terms. Published GAFF2/AIM data remain a separate basal OH/epoxy branch with limited transfer scope.
 
 ## Promotion gates
 

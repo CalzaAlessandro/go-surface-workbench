@@ -13,7 +13,7 @@
 | **Fixed protonation at a chosen pH** | A conditional state model, not a prediction of pH-dependent ionization or charge regulation. A chosen COO fraction is an input assumption. | State solution conditions and compare plausible protonation scenarios; do not infer a universal deprotonation fraction from a successful charge fit. |
 | **Charges combined with bonded/LJ parameters** | Must be assessed as a coherent model. Good ESP agreement alone does not validate ring stiffness, torsions, dispersion or adsorption thermodynamics. | Check actual topology/matching, geometry/Hessians, torsional scans and relevant hydration/adsorption observables with consistent 1–4 conventions. |
 
-## What the thesis citations actually support
+## What the cited literature actually supports
 
 **[1] Stauffer et al. (2014), DOI [10.1063/1.4890503](https://doi.org/10.1063/1.4890503):** directly concerns GO atomic charges and amino-acid adsorption in explicit water. The archived primary Table I contains neutral OH/epoxide charge examples. This is a model precedent, not universal proof of exact-zero background charges. The full PDF timed out; Table I retains its indexed-primary provenance.
 

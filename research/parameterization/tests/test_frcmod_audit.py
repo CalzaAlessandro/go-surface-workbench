@@ -163,4 +163,4 @@ def test_orphan_index_and_user_provenance_without_installed_data(tmp_path):
     )
     assert lib["indexed_units"] == ["EPH"]
     assert lib["orphan_unit_blocks"] == ["EPX"]
-    assert "user_reported" in report["historical_parameter_provenance"]["status"]
+    assert "reported_not" in report["historical_parameter_provenance"]["status"]

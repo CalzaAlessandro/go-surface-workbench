@@ -22,7 +22,7 @@ The helper uses stable model IDs, primary atom roles and intended graph connecti
 
 All nine units are registered, but only observed roles are fitted. `unfitted_terminal_blocks` explicitly lists EPH/EPT for the present seven-model pilot, and `unobserved_library_units` also identifies other units absent from a smaller pilot. Registry values from the current libraries are reference data, never reported as newly fitted values. Current CAB is +0.581/−0.581 e; EPH uses C +0.053, CH +0.137, H +0.120 and O −0.310 e; EPT uses C +0.020, H +0.120 and O −0.280 e. EPH's unindexed orphan EPX raw subtable is not an additional fitted library unit. OFF connectivity flags are not interpreted as chemical bond orders.
 
-COOH and COO anchors remain inside their respective blocks, as in the user's current libraries. GRT charges are fitted shared nuisance parameters; they are not zeroed or silently merged with substituted anchors. COO uses the intended explicit one-single/one-double bond graph while sharing both partial oxygen charges; equivalence is a charge constraint rather than an invented fractional QM bond.
+COOH and COO anchors remain inside their respective blocks, as in the current libraries. GRT charges are fitted shared nuisance parameters; they are not zeroed or silently merged with substituted anchors. COO uses the intended explicit one-single/one-double bond graph while sharing both partial oxygen charges; equivalence is a charge constraint rather than an invented fractional QM bond.
 
 ## System RESP constraint construction
 

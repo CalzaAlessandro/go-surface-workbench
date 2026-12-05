@@ -7,7 +7,7 @@ Job17 completed the numerical calibration; no new QM ran in that job.
 
 - Targets: molecular conventional HF/6-31G* Amber RESP charges on accepted
   ωB97X-D/6-311++G(d,p) geometries. RHF wavefunction stability is not claimed.
-- Baseline q0: the current user block library with its chemically correct total
+- Baseline q0: the current legacy block library with its chemically correct total
   charge. The new constrained modular L0 is not the fit target or baseline.
 - Response: published SQE initial-charge equations, implemented and checked
   against three native ChargeFW controls. Transfers occur on actual bonds;

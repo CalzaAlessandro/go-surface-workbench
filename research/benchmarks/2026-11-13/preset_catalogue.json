@@ -307,7 +307,7 @@
     },
     {
       "id": "current_gaff2",
-      "status": "user block-charge table control (6/6 C54 evaluated); charge-only evaluation"
+      "status": "legacy block-charge table control (6/6 C54 evaluated); charge-only evaluation"
     },
     {
       "id": "hiergo_opls",

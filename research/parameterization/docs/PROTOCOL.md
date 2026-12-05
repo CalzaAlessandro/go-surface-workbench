@@ -36,7 +36,7 @@ held-out transferability tests, rather than assuming one size is sufficient.
 
 Compare electrostatics at common geometries first. Then generate distinct full
 parameter sets: GAFF and GAFF2 share the new RESP candidate where applicable,
-while their bonded/LJ parameters remain distinct; the user's current GAFF2,
+while their bonded/LJ parameters remain distinct; the current GAFF2,
 GOPY-AMBER analogy, HierGO-OPLS and GO-specific published models retain their
 own documented definitions. OPLS charges alone do not constitute an OPLS model.
 GAFF2-AIM is a published alternative with DDEC6-derived charges and modified

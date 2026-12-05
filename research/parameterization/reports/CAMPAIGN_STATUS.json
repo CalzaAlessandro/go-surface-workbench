@@ -692,7 +692,7 @@
     "C16_training_contexts": 7,
     "supported_C24_held_out_contexts": 7,
     "fit_target": "molecular conventional HF-RESP, not constrained L0",
-    "baseline": "current user block library",
+    "baseline": "current legacy block library",
     "published_NPA_coefficients_used": false,
     "production_parameter_validation": false,
     "COOH_COO_independent_transfer_validation": false,

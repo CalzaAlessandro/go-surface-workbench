@@ -6,7 +6,7 @@ This read-only audit separates file consistency from scientific validation. `src
 PYTHONPATH=src python3 -m go_param.frcmod_audit
 ```
 
-The user reports that current and OLD GAFF-related frcmods were generated with parmchk and completed manually by inspecting analogous terms in Amber DAT files. This is recorded as user-reported provenance, not independently verified line by line. Unmatched parameters are therefore not presumed fabricated or QM-fitted. The new baseline controls use similarly explicit source inheritance/analogy; they do not represent methodological novelty or a QM refit.
+The current and OLD GAFF-related frcmods are recorded as generated with parmchk and completed manually by inspecting analogous terms in Amber DAT files. This provenance is reported, not independently verified line by line. Unmatched parameters are therefore not presumed fabricated or QM-fitted. The new baseline controls use similarly explicit source inheritance/analogy; they do not represent methodological novelty or a QM refit.
 
 The local source location is `references/local_snapshot/current`, not a newly generated force field. File hashes and library atom-table hashes are recorded in the JSON audit. Reports are regenerated from those files; a source change therefore produces a different recorded hash.
 

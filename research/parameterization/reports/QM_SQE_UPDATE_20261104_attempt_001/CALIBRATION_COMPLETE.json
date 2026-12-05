@@ -16,7 +16,7 @@
   "supported_C24_held_out_contexts": 7,
   "unsupported_C24_roles_not_filled": true,
   "calibration_target": "Conventional HF/6-31G* molecular Amber RESP on DFT geometries",
-  "baseline": "Current user block-library vector; not the constrained new L0 target",
+  "baseline": "Current legacy block-library vector; not the constrained new L0 target",
   "response_equation": "Published SQE initial-charge equation; reference partial charges fixed; invariant chemical role coefficients fitted",
   "role_electronegativities_fitted": true,
   "hardness_and_widths_fitted": false,

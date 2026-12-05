@@ -463,7 +463,7 @@ def current_library(problem):
         if role in problem["roles"] or role == "scaffold_C"
     }
     return {
-        "method": "user_current_GAFF2_shared_block_control_same_zero_background",
+        "method": "legacy_current_GAFF2_shared_block_control_same_zero_background",
         "shared_role_charges_e": charges,
         "evaluation": evaluate_library(problem, charges),
     }

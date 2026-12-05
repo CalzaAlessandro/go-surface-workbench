@@ -37,9 +37,9 @@
     {
       "id": "resp-current",
       "preset_id": "gaff2_current",
-      "label": "Deprecated legacy user RESP block libraries (gaff2_current)",
+      "label": "Deprecated legacy fragment libraries (gaff2_current)",
       "tier": "legacy",
-      "charge_method": "RESP (user-reported HF/6-31G* fragment protocol)",
+      "charge_method": "RESP (reported HF/6-31G* fragment protocol; not independently verified)",
       "mode": "fixed_library",
       "status": "legacy_deprecated_retained_for_compatibility_only",
       "source": "external legacy fragment libraries",
