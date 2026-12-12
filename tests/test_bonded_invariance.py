@@ -330,26 +330,29 @@ def test_improper_energy_does_not_depend_on_epoxide_colour(monkeypatch, preset):
 
 
 # ------------------------------------------------------------------------- periodic supercell
-def _replicate(model, copies):
-    """Repeat a periodic model along its first lattice vector."""
+def _replicate(model, copies, axis=0):
+    """Repeat a periodic model along one lattice vector."""
     big = copy.deepcopy(model)
     cell = np.asarray(model["cell"], dtype=float)
     span = max(a["id"] for a in model["atoms"]) + 1
-    big["cell"] = [(cell[0] * copies).tolist(), cell[1].tolist(), cell[2].tolist()]
+    big["cell"][axis] = (cell[axis] * copies).tolist()
+    if "formal_charge" in big["metadata"]:
+        big["metadata"]["formal_charge"] *= copies
     big["atoms"], big["bonds"], back = [], [], {}
     for n in range(copies):
         for atom in model["atoms"]:
             clone = copy.deepcopy(atom)
             clone["id"] = atom["id"] + n * span
             clone["resid"] = atom["resid"] + n * (max(a["resid"] for a in model["atoms"]) + 1)
-            clone["position"] = (np.asarray(atom["position"]) + n * cell[0]).tolist()
+            clone["position"] = (np.asarray(atom["position"]) + n * cell[axis]).tolist()
             big["atoms"].append(clone)
             back[clone["id"]] = (atom["id"], n)
         for bond in model["bonds"]:
             image = list(bond.get("image", [0, 0, 0]))
-            wraps, target = divmod(n + image[0], copies)
+            wraps, target = divmod(n + image[axis], copies)
+            image[axis] = wraps
             big["bonds"].append({**bond, "a": bond["a"] + n * span, "b": bond["b"] + target * span,
-                                 "image": [wraps, image[1], image[2]]})
+                                 "image": image})
     return big, back
 
 
@@ -391,3 +394,31 @@ def test_supercell_repeats_improper_energies(preset):
         base, big, back = _supercell_pair(preset, copies)
         for centre, term in big["impropers"].items():
             assert term["energy"] == pytest.approx(base["impropers"][back[centre][0]]["energy"], abs=1e-8)
+
+
+@pytest.mark.parametrize("preset", PATCHED)
+def test_anionic_pore_invariance(preset):
+    """The same physical site receives identical charge in any periodic representation."""
+    model = build_sheet(dict(nx=5, ny=8, pbc=[True, True, False], seed=109, clar=True,
+                             groups=dict(COO=2, epoxide=2, OH=2),
+                             holes=[dict(center=[2.13 * 5, 1.229756 * 8], radius=4.0)]))
+    base = _observe(model, preset)
+    rng = random.Random(13)
+    for axis in (None, 0, 1):
+        copies = 1 if axis is None else 2
+        other, back = _replicate(model, copies, axis=axis or 0)
+        offsets = {}
+        for atom in other["atoms"]:
+            shift = np.array([rng.randint(-1, 1), rng.randint(-1, 1), 0])
+            atom["position"] = (atom["position"] + shift @ other["cell"]).tolist()
+            offsets[atom["id"]] = shift
+        for bond in other["bonds"]:
+            bond["image"] = (bond["image"] + offsets[bond["a"]] - offsets[bond["b"]]).tolist()
+        obs = _observe(other, preset, _all_labels(other, rng))
+        assert math.fsum(v[1] for v in obs["atoms"].values()) == pytest.approx(-2 * copies, abs=1e-12)
+        for i, values in obs["atoms"].items():
+            assert values[1] == base["atoms"][back[i][0]][1]
+        assert len(obs["angles"]) == copies * len(base["angles"])
+        for (i, j, k), row in obs["angles"].items():
+            a, b, c = (back[x][0] for x in (i, j, k))
+            assert row == base["angles"][min(a, c), b, max(a, c)]

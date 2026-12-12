@@ -19,7 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections import deque
+from collections import defaultdict, deque
 from copy import deepcopy
 from decimal import Decimal
 from pathlib import Path
@@ -29,7 +29,7 @@ import numpy as np
 
 from .ff import FRAGMENTS as CURRENT_FRAGMENTS
 from .ff import _assign_dedicated, load_fragment_library
-from .model import junction_error_message, reject_unparameterized_groups
+from .model import _parse_int_image, junction_error_message, reject_unparameterized_groups
 
 
 def _resolve_reference_dir(subpath: str) -> Path:
@@ -946,13 +946,6 @@ def _compute_dual_regime_l0_charges(
 ) -> tuple[np.ndarray, dict[str, Any]]:
     atoms = model["atoms"]
     n_atoms = len(atoms)
-    id2i = {a["id"]: i for i, a in enumerate(atoms)}
-    adj: list[list[int]] = [[] for _ in range(n_atoms)]
-    for b in model["bonds"]:
-        ia, ib = id2i[b["a"]], id2i[b["b"]]
-        adj[ia].append(ib)
-        adj[ib].append(ia)
-
     acceptor_roles = set(l0_data["acceptor_roles"])
     exclude_roles = set(l0_data["exclude_bfs_roles"])
     alpha = _to_charge_float(l0_data["alpha"])
@@ -970,6 +963,17 @@ def _compute_dual_regime_l0_charges(
     min_distance = 0 if close_six_decimals and any(r in V31_NEW_ROLES for r in roles) else 1
     anchor_targets: list[tuple[int, list[tuple[int, float]], float]] = []
     if abs(delta_sheet) > 0.0 and n_coo > 0:
+        # A site can be reached in multiple cells within d_max. Count each
+        # physical image once, irrespective of how the unit cell was chosen.
+        id2i = {a["id"]: i for i, a in enumerate(atoms)}
+        pbc = model.get("pbc", [False] * 3)
+        adj: list[list[tuple[int, int, int, int]]] = [[] for _ in atoms]
+        for bond in model["bonds"]:
+            a, b = bond["a"], bond["b"]
+            dx, dy, dz = _parse_int_image(bond.get("image"), pbc, f"bond ({a}, {b})")
+            adj[id2i[a]].append((id2i[b], dx, dy, dz))
+            adj[id2i[b]].append((id2i[a], -dx, -dy, -dz))
+        contributions: dict[int, list[float]] = defaultdict(list)
         m_mat = np.zeros((n_atoms, 4), dtype=float)
         for i, r in enumerate(roles):
             if r == "COO_C":
@@ -978,33 +982,34 @@ def _compute_dual_regime_l0_charges(
                 m_mat[i, 1] = 1.0
             elif r == "COO_anchor":
                 m_mat[i, 2] = 1.0
-                dist: dict[int, int] = {i: 0}
-                dq = deque([i])
+                origin = (i, 0, 0, 0)
+                dist = {origin: 0}
+                dq = deque([origin])
                 while dq:
                     u = dq.popleft()
                     if dist[u] >= d_max:
                         continue
-                    for v in adj[u]:
-                        if v not in dist and roles[v] not in exclude_roles:
-                            dist[v] = dist[u] + 1
-                            dq.append(v)
+                    for v, dx, dy, dz in adj[u[0]]:
+                        site = (v, u[1] + dx, u[2] + dy, u[3] + dz)
+                        if site not in dist and roles[v] not in exclude_roles:
+                            dist[site] = dist[u] + 1
+                            dq.append(site)
                 targets = [
                     (j, 1.0 if alpha == 0.0 else math.exp(-alpha * d))
-                    for j, d in dist.items()
+                    for (j, _, _, _), d in dist.items()
                     if min_distance <= d <= d_max and roles[j] in acceptor_roles
                 ]
                 if not targets:
                     raise ValueError(
                         f"No eligible sp2 acceptor carbon within d_max={d_max} bonds of carboxylate anchor {atoms[i]['id']}"
                     )
+                wsum = math.fsum(w for _, w in targets)
                 if close_six_decimals:
-                    wsum = math.fsum(w for _, w in targets)
                     anchor_targets.append((i, targets, wsum))
-                else:
-                    # Preserve the frozen v3.0 floating-point operation order.
-                    wsum = sum(w for _, w in targets)
                 for j, w in targets:
-                    m_mat[j, 3] += w / wsum
+                    contributions[j].append(w / wsum)
+        for j, weights in contributions.items():
+            m_mat[j, 3] = math.fsum(weights)
         for i, r in enumerate(roles):
             if r in ("COO_C", "COO_O", "COO_anchor"):
                 q[i] = 0.0
@@ -1028,6 +1033,7 @@ def _compute_dual_regime_l0_charges(
 
     charge_meta = {
         "charge_model": charge_model_label,
+        "charge_graph": "atom_and_lattice_image" if n_coo else "fixed_roles",
         "regime": regime,
         "n_coo": n_coo,
         "formal_charge_e": expected_fc,

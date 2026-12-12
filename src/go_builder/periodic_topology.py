@@ -19,6 +19,7 @@ import re
 import tempfile
 from collections import defaultdict, deque
 from copy import deepcopy
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ from .ff_v3 import (
     verify_v31_bundle,
     verify_v32_bundle,
 )
+from .model import _parse_int_image
 
 ATOMIC_NUMBERS = {"C": 6, "H": 1, "O": 8}
 ATOMIC_MASSES = {"C": 12.01, "H": 1.008, "O": 16.00}
@@ -82,25 +84,6 @@ def _mic_vector(delta: np.ndarray, pbc: list[bool], cell: np.ndarray, inv_cell: 
         if pbc[ax]:
             frac[..., ax] -= np.rint(frac[..., ax])
     return frac @ cell
-
-
-def _parse_int_image(raw_image: Any, pbc: list[bool], context: str) -> tuple[int, int, int]:
-    """Validate and normalize a 3-component lattice image shift."""
-    if raw_image is None:
-        raw_image = [0, 0, 0]
-    if not isinstance(raw_image, (list, tuple)) or len(raw_image) != 3:
-        raise ValueError(f"Invalid bond image {raw_image!r} on {context}; expected 3 integers")
-    vals: list[int] = []
-    for ax, v in enumerate(raw_image):
-        if isinstance(v, bool) or not isinstance(v, (int, np.integer)):
-            raise ValueError(f"Bond image shift must contain integers on {context}, got {raw_image!r}")
-        iv = int(v)
-        if not pbc[ax] and iv != 0:
-            raise ValueError(
-                f"Nonzero bond image {raw_image!r} along non-periodic axis {ax} on {context}"
-            )
-        vals.append(iv)
-    return (vals[0], vals[1], vals[2])
 
 
 def load_v3_frcmod_parameters(
@@ -498,6 +481,45 @@ def _average_impropers(
     return quartets
 
 
+def _verify_epoxide_angles(parm: Any) -> None:
+    """Check the final angle table against bonded triangles, independently of colour."""
+    rings = {}
+    for oxygen in parm.atoms:
+        if oxygen.atomic_number != 8:
+            continue
+        pair = oxygen.bond_partners
+        triangle = (len(pair) == 2 and all(c.atomic_number == 6 for c in pair)
+                    and pair[0] in pair[1].bond_partners)
+        if triangle != (oxygen.type == "gp"):
+            raise ValueError(f"Inconsistent epoxide connectivity at oxygen {oxygen.idx}")
+        if triangle:
+            ring = frozenset((oxygen, *pair))
+            for atom in ring:
+                if atom in rings:
+                    raise ValueError(f"Overlapping epoxides at atom {atom.idx}")
+                rings[atom] = ring
+    if not rings:
+        return
+
+    expected = {}
+    for center, ring in rings.items():
+        for a, c in combinations(center.bond_partners, 2):
+            expected[center, frozenset((a, c))] = a in ring and c in ring
+    for term in parm.angles:
+        a, b, c = term.atom1, term.atom2, term.atom3
+        if b not in rings:
+            continue
+        inner = expected.pop((b, frozenset((a, c))), None)
+        if inner is None or term.type is None:
+            raise ValueError(f"Unexpected, duplicate or untyped epoxide angle at atom {b.idx}")
+        theta, k = term.type.theteq, term.type.k
+        if not (math.isfinite(k) and k > 0 and (0 < theta < 90 if inner else 90 < theta < 180)):
+            raise ValueError(f"Invalid {'internal' if inner else 'external'} epoxide angle "
+                             f"{a.idx}-{b.idx}-{c.idx}: theta={theta}, k={k}")
+    if expected:
+        raise ValueError(f"Missing epoxide angle at atom {next(iter(expected))[0].idx}")
+
+
 # Lattice correction for covalently periodic sheets only. With the released r0(ga-ga) = 1.390 A the infinite
 # graphene lattice relaxes to C-C = 1.403 A (finite QM models never contained an infinite lattice); +0.0195 A
 # moves the minimum to 1.420 A. Finite flakes keep the released value. See
@@ -753,6 +775,8 @@ def build_v3_parmed_structure(
 
     amber_parm = pmd.amber.AmberParm.from_structure(structure)
     amber_parm.rediscover_molecules(fix_broken=False)
+    if resolved_preset in PATCH_PARENTS:
+        _verify_epoxide_angles(amber_parm)
 
     meta = {
         **cell_meta,
@@ -1214,6 +1238,8 @@ def _export_direct_amber(
         amber_parm.save(str(crd_path), overwrite=False)
 
         reloaded = pmd.load_file(str(top_path), xyz=str(crd_path))
+        if resolved_preset in PATCH_PARENTS:
+            _verify_epoxide_angles(reloaded)
         if bool(reloaded.ptr("IFBOX")) != periodic:
             raise ValueError("Amber prmtop IFBOX disagrees with sheet periodicity")
         mols = list(reloaded.parm_data.get("ATOMS_PER_MOLECULE") or [])

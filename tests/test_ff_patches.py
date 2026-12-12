@@ -265,3 +265,32 @@ def test_solvation_keeps_the_averaged_impropers(tmp_path):
                       for d in parm.dihedrals if d.improper)
 
     assert impropers(after) == impropers(before) and len(impropers(before)) > len(before.atoms)
+
+
+@pytest.mark.parametrize("internal,theta,k", [(True, 114.6, 60.), (False, 59.1, 60.), (True, 60., 0.)])
+def test_reject_wrong_epoxide_angle(monkeypatch, internal, theta, k):
+    from go_builder import periodic_topology as writer
+
+    preset = PATCHED[0]
+    table = _tables(preset)
+    for key in table["angles"]:
+        i, j, m = key
+        if j in COLOURS and "gp" in (i, m) and ((j in (i, m)) == internal):
+            table["angles"][key] = (k, theta)
+    monkeypatch.setattr(writer, "load_v3_frcmod_parameters", lambda **kwargs: table)
+    with pytest.raises(ValueError, match="epoxide angle"):
+        build_v3_parmed_structure(build_sheet(SHEET), preset=preset, allow_finite=True)
+
+
+@pytest.mark.parametrize("duplicate", [True, False])
+def test_epoxide_angles_must_occur_exactly_once(duplicate):
+    from go_builder.periodic_topology import _verify_epoxide_angles
+
+    parm, _, _ = build_v3_parmed_structure(build_sheet(SHEET), preset=PATCHED[0], allow_finite=True)
+    term = next(a for a in parm.angles if a.atom2.type == "gp")
+    if duplicate:
+        parm.angles.append(term)
+    else:
+        parm.angles.remove(term)
+    with pytest.raises(ValueError, match="epoxide angle"):
+        _verify_epoxide_angles(parm)

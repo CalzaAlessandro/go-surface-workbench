@@ -25,6 +25,25 @@ ATOMIC_NUMBERS = dict(
 ATOMIC_NUMBERS["EP"] = 0
 
 
+def _parse_int_image(raw_image: object, pbc: list[bool], context: str) -> tuple[int, int, int]:
+    """Validate and normalize a 3-component lattice image shift."""
+    if raw_image is None:
+        raw_image = [0, 0, 0]
+    if not isinstance(raw_image, (list, tuple)) or len(raw_image) != 3:
+        raise ValueError(f"Invalid bond image {raw_image!r} on {context}; expected 3 integers")
+    vals: list[int] = []
+    for ax, v in enumerate(raw_image):
+        if isinstance(v, bool) or not isinstance(v, (int, np.integer)):
+            raise ValueError(f"Bond image shift must contain integers on {context}, got {raw_image!r}")
+        iv = int(v)
+        if not pbc[ax] and iv != 0:
+            raise ValueError(
+                f"Nonzero bond image {raw_image!r} along non-periodic axis {ax} on {context}"
+            )
+        vals.append(iv)
+    return (vals[0], vals[1], vals[2])
+
+
 def canonical_bond(a, b, order=1.0, image=(0, 0, 0)):
     """Store a->b physical image displacement with ascending atom IDs."""
     image = [int(x) for x in image]

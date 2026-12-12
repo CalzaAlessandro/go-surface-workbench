@@ -10,6 +10,22 @@ to solvated systems still require independent physical benchmarks.
 The historical tests and measurements below apply to the stated releases.
 The current quickstart writes a finite topology directly with ParmEd.
 
+For all v3 variants, the shared carboxylate charge calculation now counts
+each atom **and lattice image** once at its shortest eligible graph distance.
+The same physical site must receive the same charge after reimaging or
+replicating either in-plane lattice vector. Older small periodic cells with
+COO⁻ can have different site charges even at the correct net charge.
+Regenerate their charge vectors before reusing a topology. Pin the builder at
+`b2c6f39` to reproduce the previous calculation. The fitted charge tables
+and the user-supplied charge path are unchanged.
+
+For the three development presets above, direct Amber export checks angles
+against bonded C–O–C triangles before writing and after reading the topology.
+Each angle centred on a ring atom must occur once, with a positive finite
+force constant. Equilibrium angles must be acute inside the ring and obtuse
+outside it. These checks detect assignment errors. They cannot establish
+the accuracy of the force constants or predict chemical ring opening.
+
 ## Historical automated regression suite
 - Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **702 passed** with AmberTools 24 on the path and OpenMM added (`uv run --with openmm`); **684 passed, 18 skipped** without them (the skips need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset.
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
