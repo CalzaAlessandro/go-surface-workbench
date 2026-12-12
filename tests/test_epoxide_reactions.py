@@ -203,3 +203,18 @@ def test_build_cli_flags_round_trip_through_a_saved_config(tmp_path):
     assert relative.returncode == 0, relative.stdout + relative.stderr
     step = json.loads((tmp_path / "d.json").read_text())["metadata"]["recipe"]["functionalize"][0]
     assert "fragment" in step and "recipe" not in step and "seed" not in step
+
+
+def test_joint_hydrolysis_checks_only_product_oxygens_and_unchanged_rings():
+    sheet = build_sheet(
+        {"nx": 8, "ny": 8, "pbc": [True, True, False], "groups": {"epoxide": 10, "OH": 10}, "seed": 2}
+    )
+    # The bridge at 7 obstructs one face of 9. On the other face an existing
+    # hydroxyl blocks attack. Opening both together removes the obstruction.
+    with pytest.raises(PlacementError, match="anti hydrolysis"):
+        open_epoxides(sheet, {"reaction": "hydrolysis", "id": [9], "seed": 7})
+    for sites in ([7, 9], [9, 7]):
+        out = open_epoxides(sheet, {"reaction": "hydrolysis", "id": sites, "seed": 7})
+        assert out["metadata"]["functionalization_history"][-1]["selected_epoxide_ids"] == sites
+        assert Counter(g["type"] for g in out["metadata"]["groups"]) == Counter(OH=14, epoxide=8)
+        assert assert_export_ready(out)["clash_count"] == 0

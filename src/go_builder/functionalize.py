@@ -633,10 +633,16 @@ def _hydrolyse(model: dict, recipe: dict, seed: int, report_seed: int, cycle: in
     atoms = {a["id"]: a for a in out["atoms"]}
     ns = adjacency(out)
     cell = np.zeros((3, 3)) if out["cell"] is None else np.array(out["cell"], dtype=float)
+    # When every candidate must open, none of its original bridging
+    # oxygens survives in place. Insert each oxygen at its product position
+    # before trying the next site. Keep all optional and unselected rings.
+    required = set(candidates) if requested == len(candidates) else set()
+    moving = {g["oxygen_id"] for g in groups if g["id"] in required}
+    fixed = [a for a in out["atoms"] if a["id"] not in moving]
     grid = _SpatialGrid(
-        [a["position"] for a in out["atoms"]],
-        [a["id"] for a in out["atoms"]],
-        [a["element"] for a in out["atoms"]],
+        [a["position"] for a in fixed],
+        [a["id"] for a in fixed],
+        [a["element"] for a in fixed],
         out["pbc"],
         cell,
         np.linalg.inv(cell) if any(out["pbc"]) else None,
@@ -704,12 +710,14 @@ def _hydrolyse(model: dict, recipe: dict, seed: int, report_seed: int, cycle: in
                     charge=None,
                     metadata=dict(tags),
                 )
-                grid.update_pos(o_id, atoms[o_id]["position"])
             else:
                 o_id = _add_atom(
                     out, "O", geometry["oxygens"][c], "OL", "HYD", resids[c], **tags
                 )
                 atoms[o_id] = out["atoms"][-1]
+            if c == retained and o_id not in moving:
+                grid.update_pos(o_id, atoms[o_id]["position"])
+            else:
                 grid.add(o_id, atoms[o_id]["position"], "O")
             h_id = _add_atom(out, "H", geometry["hydrogens"][c], "HL", "HYD", resids[c], **tags)
             atoms[h_id] = out["atoms"][-1]
@@ -1020,7 +1028,11 @@ def open_epoxides(model: dict, recipe: dict, *, product_geometry: bool = False) 
     if reaction == "hydrolysis":
         if recipe.get("protonate_junction"):
             raise ValueError("protonate_junction applies to grafted nitrogen only")
-        cycles = HYDROLYSIS_CYCLES if product_geometry or not recipe.get("id") else 1
+        # Multiple fixed sites can require a different choice of attacked
+        # carbon at an earlier ring. Keep the requested sites and their order.
+        ids = recipe.get("id")
+        single = isinstance(ids, list) and len(ids) == 1
+        cycles = 1 if single else HYDROLYSIS_CYCLES
         return _placement_cycles(
             lambda cycle_seed, cycle: _hydrolyse(model, recipe, cycle_seed, seed, cycle),
             seed,
