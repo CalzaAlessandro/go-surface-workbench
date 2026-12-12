@@ -633,10 +633,19 @@ uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/p
 cd work/periodic/solvated/pmemd_strip && ./run_pmemd.sh 50   # 50 blocks of 20 ps NPT (z only)
 ```
 
-* `strip`: atoms within two bonds of the cell boundary are held fixed and the terms that `pmemd`
-  would compute without the minimum image are switched off; they involve fixed atoms only, so the
-  mobile atoms feel the forces of the correctly periodic system with that frame held still.
-* `rigid` (fallback): the whole sheet is held fixed, including `-OH` rotation.
+* `strip` holds the atoms within two bonds of a crossing bond, including their
+  attached hydrogens, and disables the bonded terms that span the boundary.
+* `rigid` holds the whole sheet fixed, including hydroxyl rotation.
+
+Both modes are approximations. The [Amber 2026 manual](https://ambermd.org/doc12/Amber26.pdf#page=458)
+describes the limitation under `ntb`. The writer requires matching cells in the
+initial topology and restart. It also checks the sheet atom count against the
+first molecule and reports `charged_exclusions_across_cell`. When this count
+is positive both atoms of each such pair must be fixed. Holding the atoms
+cannot establish the accuracy of the excluded-pair energy. Compare forces
+on the mobile atoms at identical coordinates in the intended engine before
+production. Absolute sheet energies and boundary forces from either constrained
+model are unsuitable for benchmarking a mobile periodic sheet.
 
 The inputs use cut = 9 A; the builder refuses cells smaller than 30 A per side and raises z so that
 it stays above 30 A after equilibration.

@@ -278,3 +278,27 @@ def test_solvation_refuses_restart_that_redefines_the_cell(tmp_path, water_templ
         solvate_amber(dry["topology"], wrong, tmp_path / "wet", periodic_cell=restart.box[:2],
                       water="tip3p", template_dir=water_templates)
     assert not (tmp_path / "wet").exists()
+
+
+def test_pmemd_periodic_checks_the_restart_and_solute_partition(tmp_path):
+    model = build_sheet(PERIODIC)
+    dry = export_periodic_amber(model, tmp_path / "periodic")
+    restart = pmd.load_file(dry["topology"], xyz=dry["coordinates"])
+    restart.box = restart.box + [2.0, 0, 0, 0, 0, 0]
+    wrong = tmp_path / "wrong.rst7"
+    restart.save(str(wrong))
+    n = len(model["atoms"])
+    with pytest.raises(ValueError, match="different cells"):
+        write_pmemd_periodic_inputs(dry["topology"], wrong, n, tmp_path / "wrong")
+    with pytest.raises(ValueError, match="first molecule"):
+        write_pmemd_periodic_inputs(dry["topology"], dry["coordinates"], n - 1, tmp_path / "split")
+
+
+def test_pmemd_periodic_labels_charged_exclusions_crossing_the_cell(tmp_path):
+    recipe = dict(nx=8, ny=13, pbc=[True, True, False], seed=425, groups={"OH": 12, "epoxide": 8}, clar=True)
+    model = build_sheet(recipe)
+    dry = export_periodic_amber(model, tmp_path / "periodic")
+    result = write_pmemd_periodic_inputs(dry["topology"], dry["coordinates"], len(model["atoms"]),
+                                         tmp_path / "pm", cut=8.0)
+    assert result["charged_exclusions_across_cell"] == 10
+    assert any("exclusions" in msg for msg in result["warnings"])

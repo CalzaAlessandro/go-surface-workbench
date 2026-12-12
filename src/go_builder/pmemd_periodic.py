@@ -2,11 +2,10 @@
 
 ``sander``, ``pmemd`` and ``pmemd.cuda`` compute bonds, angles, torsions and 1-4 pairs from the
 stored coordinates, without the minimum image, so every term spanning the cell boundary is wrong.
-Their non-bonded terms (including exclusions) are right. Here the wrong terms are switched off and
-every atom taking part in one of them is held fixed:
+Disable these terms and hold their atoms fixed. A charged excluded pair split across
+the cell can also affect electrostatics. Check that both partners are in the fixed set.
 
-* ``strip``: only the atoms near the cell boundary are fixed; the interior stays fully flexible and
-  feels exactly the forces of the correctly periodic system with those boundary atoms held still.
+* ``strip``: atoms near the cell boundary are fixed and the interior can move.
 * ``rigid``: the whole sheet is fixed (fallback).
 
 Connectivity and the exclusion list are left untouched. Atoms are held by a mass of 1e20 (``pmemd.cuda``
@@ -135,12 +134,17 @@ def write_pmemd_periodic_inputs(
     if output_dir.exists():
         raise FileExistsError(f"Choose a fresh output directory: {output_dir}")
 
-    system = pmd.load_file(str(topology), xyz=str(coordinates))
-    xyz = np.array(system.coordinates, dtype=float)
-    box = np.array(system.box[:3], dtype=float)
-    if not np.allclose(system.box[3:], 90.0, atol=1e-3):
+    from .solvate import CUTOFF_FACTOR_PMEMD_CUDA, _load_amber_pair
+
+    system, xyz = _load_amber_pair(topology, coordinates)
+    if system.box is None or not np.allclose(system.box[3:], 90.0, atol=1e-5, rtol=0):
         raise ValueError("pmemd periodic inputs need an orthorhombic box")
-    from .solvate import CUTOFF_FACTOR_PMEMD_CUDA
+    box = np.array(system.box[:3], dtype=float)
+    molecules = system.parm_data.get("ATOMS_PER_MOLECULE")
+    if n_solute == 0:
+        raise ValueError("No solute atoms: this sheet is not covalently periodic")
+    if not molecules or n_solute != molecules[0]:
+        raise ValueError("The sheet must be the first molecule and match n_solute")
 
     smallest_cell = float(np.min(box[:2]))
     if smallest_cell < CUTOFF_FACTOR_PMEMD_CUDA * cut:
@@ -163,6 +167,21 @@ def write_pmemd_periodic_inputs(
     free = n_solute - len(frozen)
     if mode == "strip" and free == 0:
         raise ValueError("The boundary strip covers the whole sheet; use a larger cell or the rigid mode")
+
+    # The retained exclusion list can contain image-spanning charged pairs.
+    # Their contribution must not reach a mobile atom in this approximation.
+    charged_crossings = 0
+    start = 0
+    for i, count in enumerate(data["NUMBER_EXCLUDED_ATOMS"][:n_solute]):
+        for other in data["EXCLUDED_ATOMS_LIST"][start:start + count]:
+            j = other - 1
+            if j < 0 or not data["CHARGE"][i] or not data["CHARGE"][j]:
+                continue
+            if crosses_boundary(xyz, box, (i, j)):
+                if i not in frozen or j not in frozen:
+                    raise ValueError("A charged exclusion across the cell reaches a mobile atom")
+                charged_crossings += 1
+        start += count
 
     zero_types = {
         "bond": _append_zero_type(data, (("BOND_FORCE_CONSTANT", 0.0), ("BOND_EQUIL_VALUE", 1.0))),
@@ -220,6 +239,12 @@ def write_pmemd_periodic_inputs(
 
     oxygens = [i for i in range(n_solute) if atomic_numbers[i] == 8]
     warnings = []
+    if charged_crossings:
+        warnings.append(
+            f"{charged_crossings} charged exclusions span the cell. Both partners are in the fixed set. "
+            "Check for nonfinite forces and compare mobile-atom forces in the intended engine. "
+            "Do not interpret boundary forces or absolute sheet energies as fully periodic values."
+        )
     if mode == "strip" and len(frozen) / n_solute > 0.25:
         warnings.append(
             f"{100 * len(frozen) / n_solute:.0f}% of the sheet atoms are held fixed; the strip has a fixed width, "
@@ -238,6 +263,7 @@ def write_pmemd_periodic_inputs(
         "n_solute_oxygen": len(oxygens),
         "n_frozen_oxygen": sum(1 for i in oxygens if i in frozen),
         "boundary_bonds": len(crossing),
+        "charged_exclusions_across_cell": charged_crossings,
         "switched_off_terms": switched_off,
         "frozen_mask": FROZEN_MASK,
         "frozen_atom_indices_1based": sorted(i + 1 for i in frozen),

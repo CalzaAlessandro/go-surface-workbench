@@ -432,6 +432,22 @@ def flake_diameter_from_extent(extent) -> float:
     return float(np.linalg.norm(np.asarray(extent, float)))
 
 
+def _load_amber_pair(topology, coordinates):
+    """Check that the prmtop and initial restart describe the same simulation cell."""
+    import parmed as pmd
+
+    # Loading both together lets the restart silently replace BOX_DIMENSIONS.
+    dry = pmd.load_file(str(topology))
+    restart = pmd.load_file(str(coordinates))
+    if ((dry.box is None) != (restart.box is None)
+            or (dry.box is not None and not np.allclose(dry.box, restart.box, atol=1e-5, rtol=0))):
+        raise ValueError("Amber topology and coordinates specify different cells")
+    xyz = np.asarray(restart.coordinates, dtype=float).reshape(-1, 3)
+    if len(xyz) != len(dry.atoms) or not np.isfinite(xyz).all():
+        raise ValueError("Expected one finite coordinate triplet per atom")
+    return dry, xyz
+
+
 def solvate_amber(
     topology,
     coordinates,
@@ -455,16 +471,8 @@ def solvate_amber(
     if output_dir.exists():
         raise FileExistsError(f"Choose a fresh solvation output directory: {output_dir}")
 
-    # Loading both together lets the restart silently replace BOX_DIMENSIONS.
-    dry = pmd.load_file(str(topology))
-    restart = pmd.load_file(str(coordinates))
-    if ((dry.box is None) != (restart.box is None)
-            or (dry.box is not None and not np.allclose(dry.box, restart.box, atol=1e-5, rtol=0))):
-        raise ValueError("Dry topology and coordinates specify different cells")
+    dry, solute_xyz = _load_amber_pair(topology, coordinates)
     solute = dry.copy(pmd.Structure)
-    solute_xyz = np.asarray(restart.coordinates, dtype=float).reshape(-1, 3)
-    if len(solute_xyz) != len(solute.atoms) or not np.isfinite(solute_xyz).all():
-        raise ValueError("Expected one finite coordinate triplet per solute atom")
     # A finite flake is recentered in a new solvent box. A periodic sheet
     # already has covalent bonds to its images, so its xy repeat is fixed.
     if periodic_cell is not None:
