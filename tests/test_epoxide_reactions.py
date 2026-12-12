@@ -218,3 +218,26 @@ def test_joint_hydrolysis_checks_only_product_oxygens_and_unchanged_rings():
         assert out["metadata"]["functionalization_history"][-1]["selected_epoxide_ids"] == sites
         assert Counter(g["type"] for g in out["metadata"]["groups"]) == Counter(OH=14, epoxide=8)
         assert assert_export_ready(out)["clash_count"] == 0
+
+
+def test_periodic_hydrolysis_preserves_the_screened_pi_graph():
+    """Opening an epoxide replaces two sp3 sites with two sp3 sites."""
+    from go_builder.electronic import analyze_aromatic_electronic_structure
+
+    sheet = build_sheet(
+        {"nx": 8, "ny": 8, "pbc": [True, True, False], "groups": {"epoxide": 10, "OH": 10},
+         "seed": 2, "clar": True}
+    )
+    out = open_epoxides(sheet, {"reaction": "hydrolysis", "fraction": 1.0, "seed": 7})
+
+    def pi_graph(model):
+        carbons = {a["id"] for a in model["atoms"] if a["element"] == "C"}
+        degree = Counter(i for b in model["bonds"] for i in (b["a"], b["b"]))
+        sites = {i for i in carbons if degree[i] == 3}
+        edges = {frozenset((b["a"], b["b"])) for b in model["bonds"] if b["a"] in sites and b["b"] in sites}
+        assert analyze_aromatic_electronic_structure(model, compute_huckel=False)["kekule_perfect"]
+        return sites, edges
+
+    assert pi_graph(out) == pi_graph(sheet)
+    assert Counter(g["type"] for g in out["metadata"]["groups"]) == Counter(OH=30)
+    assert assert_export_ready(out)["clash_count"] == 0

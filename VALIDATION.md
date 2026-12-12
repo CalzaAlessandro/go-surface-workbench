@@ -26,6 +26,34 @@ force constant. Equilibrium angles must be acute inside the ring and obtuse
 outside it. These checks detect assignment errors. They cannot establish
 the accuracy of the force constants or predict chemical ring opening.
 
+## Validation before closing a development stage
+
+Record the revision, input hashes, atom mapping, exclusions, reference quality,
+engine, settings and seeds before running each comparison. Keep the primary
+matrix, failed cases and exploratory variants separate. A missing required
+case leaves the corresponding claim open.
+
+1. For a builder change, check realized composition, valence, formal charge,
+   contacts, periodic images and graph invariance. Screen the relevant sp²
+   network for a perfect Kekulé matching on closed-shell benchmarks. Repeat
+   after functionalization. Keep unmatched regression fixtures labelled as
+   geometry checks. A perfect matching alone does not establish a singlet.
+2. Re-read the exported topology. Check atom mapping, charges, bonded
+   parameters, exclusions, 1–4 interactions and unaffected host parameters.
+   Compare forces at matched coordinates and under periodic reimaging.
+3. For each change affecting physics, compare geometry, residual forces and
+   curvature with quality-checked references. Include adverse controls and
+   held-out chemical families. Evaluate charge models with their intended
+   parameter sets and solvent conventions, including intermolecular tests.
+4. Minimize to a measured force tolerance. Run short replicated finite and
+   periodic dynamics with the intended Hamiltonian. Inspect boundary sites,
+   local stereochemistry, temperature and energy conservation. Check longer
+   solvated trajectories before claiming stability in the target application.
+5. Record what passed, what failed and which dependent results need a rerun.
+   Reopen affected checks after changes to graph construction, typing, charge
+   assignment, parameters, export or analysis. A technical pass only applies
+   to the tested domain.
+
 ## Historical automated regression suite
 - Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **702 passed** with AmberTools 24 on the path and OpenMM added (`uv run --with openmm`); **684 passed, 18 skipped** without them (the skips need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset.
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
