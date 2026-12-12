@@ -3176,15 +3176,19 @@ def _compute_mean_basal_group_nn_distance(model, coords_by_id):
             centers.append(coords_by_id[sids[0]][:2])
         else:
             centers.append(_pair_midpoint(coords_by_id, sids[0], sids[1], model)[:2])
-    nn_dists = []
-    for i, pos_i in enumerate(centers):
-        best_d = min(
-            _min_img_xy_dist(pos_i, centers[j], model)
-            for j in range(len(centers))
-            if j != i
-        )
-        nn_dists.append(best_d)
-    return float(np.mean(nn_dists))
+    from scipy.spatial import cKDTree
+
+    # Builder tiles are orthorhombic. A seam midpoint may lie outside the box.
+    xy = np.array(centers, dtype=float)
+    box = np.zeros(2)
+    for axis, periodic in enumerate(model["pbc"][:2]):
+        if periodic:
+            length = box[axis] = model["cell"][axis][axis]
+            xy[:, axis] %= length
+            # A tiny negative coordinate can round to exactly L after modulo.
+            xy[xy[:, axis] == length, axis] = 0.0
+    distances, _ = cKDTree(xy, boxsize=box).query(xy, k=2)
+    return float(np.mean(distances[:, 1]))
 
 
 def _clone_model_fast(base: dict) -> dict:
@@ -3483,6 +3487,14 @@ def _decorate(
                 )
             clar_base_quotas = (need_a, need_b, k_cab, k_oh, cab_a_range)
 
+    def basal_candidates(sites, attempt):
+        # A maximum matching of basal sites can exclude every edge compatible
+        # with the full pi graph, or force one orientation in a ribbon. Search
+        # all edges first. Alternate with disjoint sets for dense requests.
+        if (base_matcher is not None or sum(base["pbc"]) == 1) and attempt % 2 == 0:
+            return [(i, j) for i in sorted(sites) for j, _, _ in ns[i] if j in sites and i < j]
+        return _max_matching(base, sites, rng)
+
     # Retry stereochemical placements and randomized tie choices. Count is exact
     # on success; search failure is explicit and never silently undershoots.
     best_achieved = dict.fromkeys(report_keys, 0)
@@ -3529,7 +3541,7 @@ def _decorate(
                     if _min_dist_to_centers(base_coords[s], island_centers, base) <= island_radius
                 }
                 matching = (
-                    _max_matching(base, cand_basal, rng)
+                    basal_candidates(cand_basal, attempt_idx)
                     if (has_epx_work and not is_irregular)
                     else []
                 )
@@ -3543,7 +3555,7 @@ def _decorate(
             else:
                 cand_basal_sorted = basal_sorted
                 matching = (
-                    _max_matching(base, basal, rng)
+                    basal_candidates(basal, attempt_idx)
                     if (has_epx_work and not is_irregular)
                     else []
                 )
@@ -3580,7 +3592,7 @@ def _decorate(
                 )
         else:
             if has_epx_work:
-                matching = _max_matching(base, basal, rng)
+                matching = basal_candidates(basal, attempt_idx)
                 rng.shuffle(matching)
             else:
                 matching = []
@@ -4432,7 +4444,9 @@ def _decorate(
                     success = False
                     clar_fail_reason = "no perfect Kekule matching"
                 else:
-                    need_huckel = min_gap > 0.0 or elec["n_aromatic_sp2_carbons"] <= 800
+                    need_huckel = not any(model["pbc"]) and (
+                        min_gap > 0.0 or elec["n_aromatic_sp2_carbons"] <= 800
+                    )
                     if need_huckel:
                         elec = analyze_aromatic_electronic_structure(model, compute_huckel=True)
                     gap = elec["huckel_gap_beta"]
@@ -5085,6 +5099,11 @@ def _build_sheet(recipe: dict) -> dict:
         raise ValueError("faces must be both/up/down")
     placement_spec = _parse_placement(recipe.get("placement"))
     clar_spec = _parse_clar_spec(recipe.get("clar"))
+    if any(pbc) and clar_spec["enabled"] and clar_spec["min_huckel_gap"] > 0:
+        raise ValueError(
+            "clar.min_huckel_gap > 0 requires a finite sheet. A single periodic graph "
+            "cannot determine a band gap. Set the threshold to 0 to retain Kekule screening."
+        )
     rng = random.Random(seed)
     model = _tile(nx, ny, length, list(pbc), vacuum, seed, str(recipe.get("name", "GO")))
     _apply_shape(

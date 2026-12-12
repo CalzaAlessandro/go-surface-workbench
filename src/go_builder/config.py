@@ -263,10 +263,10 @@ mode = "random"                   # "random" (default) | "island" | "irregular_i
 
 # --- Closed-Shell Clar Electronic Filter ---
 # Enforces bipartite sp2 sublattice balance (|N_A - N_B| = 0) and a perfect Kekule matching
-# (closed-shell aromatic domains). Default ON in CLI; pass --no-clar or set enabled = false for radical tests.
+# as a graph screen. The electronic ground state requires independent verification.
 [clar]
 enabled = true
-# min_huckel_gap = 0.0            # Minimum HOMO-LUMO pi gap in |beta| units (default: 0.0)
+# min_huckel_gap = 0.0            # Finite sheets only. Keep at zero for any periodic axis.
 # max_attempts = 128
 
 # --- Epoxide Reactions after Decoration (optional; ordered steps) ---
@@ -328,7 +328,7 @@ def render_annotated_json_template() -> str:
             },
             "clar": {
                 "default": "Enabled by default in CLI and templates (disable via --no-clar or enabled=false)",
-                "format": "boolean or {enabled, min_huckel_gap (>=0, default 0.0), max_attempts (>=1, default 128)}",
+                "format": "boolean or {enabled, min_huckel_gap (>=0, default 0.0, positive only for finite sheets), max_attempts (>=1, default 128)}",
             },
         },
         "name": "go_sheet",

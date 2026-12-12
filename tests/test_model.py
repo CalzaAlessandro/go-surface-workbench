@@ -191,7 +191,10 @@ def test_electron_parity_diagnostics_and_eph_ept_mol2_tripos_types(tmp_path):
     assert rep_odd["passed"] is True
     assert rep_odd["electron_parity"] == "odd"
     assert rep_odd["electron_count"] % 2 == 1
-    assert any("open-shell" in w or "Odd electron count" in w for w in rep_odd["warnings"])
+    assert any("closed-shell singlet is impossible" in w for w in rep_odd["warnings"])
+    periodic = build_sheet({"nx": 6, "ny": 6, "pbc": [True, True, False], "groups": {"OH": 1}})
+    warnings = check_geometry_integrity(periodic)["warnings"]
+    assert any("periodic cell choice" in w and "force-field applicability" in w for w in warnings)
 
     even_sheet = build_sheet(
         {

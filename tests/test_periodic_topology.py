@@ -332,3 +332,15 @@ def test_lattice_correction_ignores_how_a_finite_flake_is_written_in_the_cell():
     for candidate in (model, moved):
         _, _, meta = build_v3_parmed_structure(candidate, allow_finite=True)
         assert meta["periodic_lattice_correction"]["applied"] is False
+
+
+def test_periodic_builder_rejects_missing_rim_and_ambiguous_images():
+    recipe = dict(nx=6, ny=6, pbc=[True, True, False])
+    with pytest.raises(ValueError, match="eligible edge"):
+        build_sheet(dict(recipe, groups={"COO": 1}))
+    with pytest.raises(ValueError, match="Ambiguous periodic"):
+        validate_periodic_model(build_sheet(dict(recipe, nx=2, ny=2)))
+    m = build_sheet(recipe)
+    next(b for b in m["bonds"] if any(b["image"]))["image"] = [0, 0, 0]
+    with pytest.raises(ValueError, match="unambiguous bond"):
+        validate_periodic_model(m)

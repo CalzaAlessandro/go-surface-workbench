@@ -706,8 +706,9 @@ def check_geometry_integrity(
     warnings: list[str] = []
     if elec["electron_parity"] == "odd":
         warnings.append(
-            f"Odd total electron count ({elec['electron_count']}): open-shell system "
-            "(valid for MM and open-shell/doublet QM, incompatible with closed-shell singlet QM)."
+            f"Odd electron count ({elec['electron_count']}). "
+            + ("Check spin and periodic cell choice. " if any(pbc) else "A closed-shell singlet is impossible. ")
+            + "Geometry checks do not establish force-field applicability."
         )
 
     passed = (

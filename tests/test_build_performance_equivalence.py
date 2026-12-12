@@ -185,3 +185,29 @@ def test_placement_failure_report_remains_identical():
             "Change the seed",
         ],
     }
+
+
+@pytest.mark.parametrize("pbc", [(False, False), (True, False), (False, True), (True, True)])
+def test_basal_nearest_neighbor_matches_explicit_images(pbc):
+    from itertools import product
+
+    from go_builder.build import _compute_mean_basal_group_nn_distance
+
+    groups = []
+    box = np.array([10.0, 8.0])
+    model = {"pbc": [*pbc, False], "cell": np.diag([*box, 30.0]), "metadata": {"groups": groups}}
+    coords = {1: np.array([-0.1, 7.8, 0.0]), 2: np.array([9.7, 0.2, 0.0])}
+    assert _compute_mean_basal_group_nn_distance(model, coords) is None
+    groups.append({"type": "epoxide", "site_ids": [1, 2]})
+    assert _compute_mean_basal_group_nn_distance(model, coords) is None
+    centers = [[-0.2 if pbc[0] else 4.8, 8.0 if pbc[1] else 4.0]]
+    for i, point in enumerate([(-1e-18, 0.0), (0.2, -0.5), (9.1, 8.2), (9.1, 8.2), (-2.0, 3.0)], 3):
+        coords[i] = np.array([*point, 0.0])
+        groups.append({"type": "OH", "site_ids": [i]})
+        centers.append(point)
+    images = np.array(list(product(*[(-1, 0, 1) if flag else (0,) for flag in pbc]))) * box
+    d = np.array(centers)[:, None, :] - np.array(centers)[None, :, :]
+    shortest = np.linalg.norm(d[:, :, None, :] + images, axis=-1).min(axis=2)
+    np.fill_diagonal(shortest, np.inf)
+    actual = _compute_mean_basal_group_nn_distance(model, coords)
+    assert actual == pytest.approx(shortest.min(axis=1).mean(), abs=1e-12)

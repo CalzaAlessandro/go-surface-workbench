@@ -150,7 +150,7 @@ def analyze_aromatic_electronic_structure(
     compute_huckel: bool = True,
     max_huckel_orbitals: int = 2500,
 ) -> dict[str, Any]:
-    """Evaluate sp2 sublattice balance, Kekule matching, Huckel HOMO-LUMO gap, and intact hexagons."""
+    """Evaluate sp2 sublattice balance, Kekule matching, finite-sheet Huckel gap, and intact hexagons."""
     by_id = {int(a["id"]): a for a in model["atoms"]}
     bond_adj = adjacency(model)
     c_adj: dict[int, set[int]] = {
@@ -262,7 +262,9 @@ def analyze_aromatic_electronic_structure(
 
     # Per-component exact Huckel pi spectrum (pure aromatic sp2 + C=O carbonyls)
     huckel_gap_beta: float | None = None
-    if compute_huckel:
+    # The unphased adjacency only samples Gamma for a periodic cell.
+    # A supercell-dependent level spacing is not an electronic band gap.
+    if compute_huckel and not any(model.get("pbc", ())):
         cab_c_ids = {c for c, _ in cab_pairs}
         cab_o_by_c = {c: o for c, o in cab_pairs}
         pi_c_set = arom_set | cab_c_ids

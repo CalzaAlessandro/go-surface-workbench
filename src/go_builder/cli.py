@@ -436,8 +436,8 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             action=argparse.BooleanOptionalAction,
             default=None,
             help=(
-                "Enforce Clar closed-shell Kekule pi-system balance (even bipartite sublattice parity, "
-                "perfect Kekule matching, nonzero Huckel gap) across all placement modes (default: ON; disable with --no-clar)"
+                "Screen the pi graph for sublattice balance and a perfect Kekule matching "
+                "(default: ON; disable with --no-clar). This does not establish a spin state."
             ),
         )
         place_group.add_argument(
@@ -445,7 +445,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             dest="min_huckel_gap",
             type=float,
             metavar="BETA",
-            help="Minimum Huckel HOMO-LUMO pi gap (|beta| units) when --clar is active (default: 0.0)",
+            help="Minimum finite-sheet Huckel gap in |beta| units (default: 0, disabled). Positive values require no PBC.",
         )
         place_group.add_argument(
             "--faces",

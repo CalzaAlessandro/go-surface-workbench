@@ -90,7 +90,7 @@ Key high-level builder flags (`01_build_GO.py` / `go.py build`):
 | `--islands N`, `--island-style` | Number of oxidized island nuclei and island compactness style |
 | `--branching F` | Branching tendency `[0, 1]` for branched Lerf–Klinowski `irregular_island` growth |
 | `--holes SPEC` | Pore / vacancy specification (e.g., `mixed:5`) |
-| `--clar` / `--no-clar`, `--min-huckel-gap G` | Clar closed-shell screening (default: ON in CLI; `--no-clar` disables it). Requires bipartite sublattice parity (`|N_A - N_B| = 0`), a perfect Kekulé matching so conjugated $sp^2$ domains remain closed-shell rather than open-shell radicals, and an optional minimum Hückel HOMO–LUMO gap in $|\beta|$ units |
+| `--clar` / `--no-clar`, `--min-huckel-gap G` | Screen the carbon π graph for sublattice balance and a perfect Kekulé matching. A positive Hückel gap threshold (units of the absolute resonance integral) is supported only for finite sheets. |
 | `--config PATH`, `--init-config PATH` | Load a TOML/JSON configuration file or write an annotated starter TOML template |
 | `--list-presets` | Print packaged sheet recipes |
 
@@ -147,13 +147,26 @@ Each attempt generates an entire candidate layout, validating COOH, COO, carbony
 epoxides, and hydroxyls in sequence. Edge `-COOH` and `-COO-` groups prefer perimeter
 sites separated by at least 3 graph C–C bonds from already placed carboxyls to avoid
 unphysical ortho/bay inter-acid cyclization unless site capacity requires fallback.
-When Clar closed-shell screening is active (ON by default in `01_build_GO.py` / `go.py build`
-across all placement modes, and balanced automatically in `--oc`/`--co` composition mode;
-disable with `--no-clar` or `clar = false`), candidates must additionally satisfy
-even bipartite sublattice parity (`N_A - N_B + OH + carbonyl` even with
-`OH + carbonyl >= |N_A - N_B|`) and admit a perfect Kekulé matching so the conjugated
-$\pi$ network has no artificial radical centers. If steric or Clar constraints are
-violated, up to 128 stochastic layout attempts are evaluated. The `seed` parameter
+The CLI normally enables the formal Kekulé filter. A recipe can disable it, and
+LayerOne presets have their own defaults. The Python API defaults to screening off.
+Use `clar=True` or an enabled `clar` settings object in the recipe. Set this key explicitly when
+comparing protocols. For basal OH, epoxide and edge carbonyl placement on a
+bipartite scaffold, the counts must permit equal sublattice populations after
+oxidation. The remaining carbon π graph must admit a perfect matching.
+This graph criterion does not establish a spin state or a stable wavefunction.
+
+For a periodic sheet or ribbon, the unphased adjacency matrix samples only Γ.
+The level spacing depends on the supercell. The builder therefore leaves
+`huckel_gap_beta` unset (null) and rejects positive thresholds with active
+screening on any periodic axis. A zero threshold never demands a nonzero gap.
+
+During screened basal placement and on ribbons, the search can consider all
+eligible C–C bonds before retrying with a disjoint set for dense requests.
+A single maximum matching of basal sites can omit every pair compatible with
+the full π graph. This changes seeded layouts relative to earlier versions.
+Placement modes generate starting configurations without a claim of uniform
+sampling. For explicit counts, the default search allows up to 128 attempts
+to satisfy steric and graph constraints. The `seed` parameter
 ensures exact reproducibility; `faces: both` randomly distributes basal groups between
 top and bottom faces without forcing an exact 50/50 split. Unfunctionalized edge carbons
 are saturated with hydrogen atoms to yield an initial unrelaxed starting geometry.

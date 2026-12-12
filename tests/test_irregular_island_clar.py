@@ -527,3 +527,28 @@ def test_edge_carboxyl_graph_spacing_across_cooh_and_coo():
         for dst in acid_anchors[i + 1 :]:
             assert dist[dst] >= 3, f"Adjacent acid anchors {src} and {dst} at graph dist {dist[dst]}"
 
+
+
+@pytest.mark.parametrize("pbc", [[True, True, False], [True, False, False], [False, True, False]])
+def test_periodic_matching_does_not_infer_a_band_gap(pbc):
+    for n in (4, 6):
+        recipe = dict(nx=n, ny=n, pbc=pbc, seed=12)
+        with pytest.raises(ValueError, match="finite"):
+            build_sheet(dict(recipe, clar={"min_huckel_gap": 0.1, "max_attempts": 1}))
+        m = build_sheet(dict(recipe, clar=True))
+        assert m["metadata"]["clar"]["kekule_perfect"]
+        assert m["metadata"]["clar"]["huckel_gap_beta"] is None
+        assert analyze_aromatic_electronic_structure(m)["huckel_gap_beta"] is None
+
+
+@pytest.mark.parametrize("mode", ["random", "dispersed", "island", "irregular_island"])
+def test_periodic_ribbon_can_oxidize_beyond_one_basal_matching(mode):
+    # The maximum matching of the basal subgraph can exclude every bond
+    # whose removal preserves a perfect matching of the whole ribbon.
+    recipe = dict(nx=8, ny=8, seed=17, pbc=[False, True, False],
+                  placement=mode, groups={"OH": 4, "epoxide": 4}, clar={"max_attempts": 4})
+    m = build_sheet(recipe)
+    assert m == build_sheet(recipe)
+    assert analyze_aromatic_electronic_structure(m)["kekule_perfect"]
+    assert check_geometry_integrity(m)["passed"]
+    assert sorted(g["type"] for g in m["metadata"]["groups"]) == ["OH"] * 4 + ["epoxide"] * 4
