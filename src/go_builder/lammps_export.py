@@ -29,7 +29,7 @@ from typing import Any
 
 import numpy as np
 
-from .ff_v3 import resolve_force_field_preset
+from .ff_v3 import DEFAULT_AMBER_PRESET, resolve_force_field_preset
 from .periodic_topology import _resolve_periodic_cutoff_nm, build_v3_parmed_structure
 from .topology import (
     ENGINE_SOURCES,
@@ -522,7 +522,7 @@ def export_periodic_lammps(
     model: dict[str, Any],
     output_prefix: str | Path,
     *,
-    preset: str = "gaff2_v3",
+    preset: str = DEFAULT_AMBER_PRESET,
     charge_model: str = "auto",
     charges_json: str | Path | None = None,
     reference_dir: str | Path | None = None,

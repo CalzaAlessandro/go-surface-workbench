@@ -69,20 +69,33 @@ V31_RESIDUE_NAMES = (*V3_RESIDUE_NAMES, *V31_EXTRA_RESIDUE_NAMES)
 V32_RESIDUE_NAMES = (*V31_RESIDUE_NAMES, "LL5")
 # Presets that share the additive edge-motif perception and charge model.
 EDGE_PRESETS = ("gaff2_v3.1", "gaff2_v3.2")
+# Patch presets share perception, charges and atom types with their parent. Their bundles differ in
+# the epoxide angle rows and declare averaged impropers.
+DEFAULT_AMBER_PRESET = "gaff2_v3.0.1"
+PATCH_PARENTS = {
+    "gaff2_v3.0.1": "gaff2_v3",
+    "gaff2_v3.1.1": "gaff2_v3.1",
+    "gaff2_v3.2.1": "gaff2_v3.2",
+}
+
+
+def base_preset(preset: str) -> str:
+    """Released preset whose perception, charges and atom types ``preset`` uses."""
+    return PATCH_PARENTS.get(preset, preset)
 
 FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
     "gaff2_v3": {
         "name": "gaff2_v3",
         "preset_id": "gaff2_v3",
         "version": "3.0.0",
-        "tier": "recommended",
-        "default": True,
+        "tier": "historical",
+        "default": False,
         "charge_model": "l0_v2",
         "frcmod_filename": "GO_gaff2_v3.frcmod",
         "bonded_model": "GAFF2 + GO_gaff2_v3.frcmod (18 lowercase GO-only types, 4-color DSATUR epoxides)",
-        "status": "production_validated_block2",
+        "status": "historical_order_dependent",
         "description": (
-            "Block 2 validated AMBER GAFF2 v3 (18 GO-only types, 4-color epoxides) "
+            "Historical AMBER GAFF2 v3 (18 GO-only types, 4-color epoxides) "
             "+ L0_v2 dual-regime HF/6-31G* MK RESP charges."
         ),
     },
@@ -97,7 +110,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "bonded_model": (
             "GAFF2 + GO_gaff2_v3.1.frcmod (30 lowercase GO-only types: frozen v3.0 + additive PHN/ETH/LAC)"
         ),
-        "status": "validated_block4b_extension",
+        "status": "historical_order_dependent",
         "description": (
             "Block 4B additive Priority-3 edge extension (phenols PHN, planar furanic ethers ETH, "
             "edge lactones LAC) over frozen GAFF2-GO 1.0 + GO-RBI v3.1_local charges."
@@ -114,10 +127,55 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "bonded_model": (
             "GAFF2 + GO_gaff2_v3.2.frcmod (37 lowercase GO-only types: frozen v3.1 + additive edge lactol)"
         ),
-        "status": "provisional_edge_lactol",
+        "status": "historical_order_dependent_lactol",
         "description": (
             "gaff2_v3.1 plus the edge lactol (cyclic hemiacetal). The lactol terms are provisional: "
             "fitted on two model compounds, not tested next to other oxygen groups or in dynamics."
+        ),
+    },
+    "gaff2_v3.0.1": {
+        "name": "gaff2_v3.0.1",
+        "preset_id": "gaff2_v3.0.1",
+        "version": "3.0.1",
+        "tier": "patch_candidate",
+        "default": True,
+        "charge_model": "l0_v2",
+        "frcmod_filename": "GO_gaff2_v3.0.1.frcmod",
+        "bonded_model": "gaff2_v3 with colour-independent epoxide angles and averaged impropers",
+        "status": "provisional_bonded_invariance_patch",
+        "description": (
+            "gaff2_v3 without the dependence on epoxide colour and atom order. The three-epoxide "
+            "angle value is provisional."
+        ),
+    },
+    "gaff2_v3.1.1": {
+        "name": "gaff2_v3.1.1",
+        "preset_id": "gaff2_v3.1.1",
+        "version": "3.1.1",
+        "tier": "patch_candidate",
+        "default": False,
+        "charge_model": "l0_v2_v31",
+        "frcmod_filename": "GO_gaff2_v3.1.1.frcmod",
+        "bonded_model": "gaff2_v3.1 with colour-independent epoxide angles and averaged impropers",
+        "status": "provisional_bonded_invariance_patch",
+        "description": (
+            "gaff2_v3.1 without the dependence on epoxide colour and atom order. The three-epoxide "
+            "angle value is provisional."
+        ),
+    },
+    "gaff2_v3.2.1": {
+        "name": "gaff2_v3.2.1",
+        "preset_id": "gaff2_v3.2.1",
+        "version": "3.2.1",
+        "tier": "patch_candidate",
+        "default": False,
+        "charge_model": "l0_v2_v32",
+        "frcmod_filename": "GO_gaff2_v3.2.1.frcmod",
+        "bonded_model": "gaff2_v3.2 with colour-independent epoxide angles and averaged impropers",
+        "status": "provisional_bonded_invariance_patch",
+        "description": (
+            "gaff2_v3.2 without the dependence on epoxide colour and atom order. The three-epoxide "
+            "angle value is provisional. The lactol terms stay provisional."
         ),
     },
     "gaff2_current": {
@@ -143,7 +201,7 @@ _PRESET_ALIASES = {
     "v3": "gaff2_v3",
     "gaff2_go_1.0": "gaff2_v3",
     "gaff2-go-1.0": "gaff2_v3",
-    "recommended": "gaff2_v3",
+    "recommended": DEFAULT_AMBER_PRESET,
     "resp-l0-v2": "gaff2_v3",
     "gaff2_v3.1": "gaff2_v3.1",
     "gaff2-v3.1": "gaff2_v3.1",
@@ -155,6 +213,15 @@ _PRESET_ALIASES = {
     "gaff2-v3.2": "gaff2_v3.2",
     "gaff2_v3_2": "gaff2_v3.2",
     "v3.2": "gaff2_v3.2",
+    "gaff2_v3.0.1": "gaff2_v3.0.1",
+    "gaff2-v3.0.1": "gaff2_v3.0.1",
+    "v3.0.1": "gaff2_v3.0.1",
+    "gaff2_v3.1.1": "gaff2_v3.1.1",
+    "gaff2-v3.1.1": "gaff2_v3.1.1",
+    "v3.1.1": "gaff2_v3.1.1",
+    "gaff2_v3.2.1": "gaff2_v3.2.1",
+    "gaff2-v3.2.1": "gaff2_v3.2.1",
+    "v3.2.1": "gaff2_v3.2.1",
     "gaff2_current": "gaff2_current",
     "gaff2-current": "gaff2_current",
     "current": "gaff2_current",
@@ -207,7 +274,7 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def resolve_force_field_preset(name: str | None) -> str:
     """Resolve a user preset name or alias into a canonical preset identifier."""
     if name is None:
-        return "gaff2_v3"
+        return DEFAULT_AMBER_PRESET
     key = str(name).strip().lower()
     canonical = _PRESET_ALIASES.get(key)
     if canonical is None:
@@ -218,7 +285,8 @@ def resolve_force_field_preset(name: str | None) -> str:
 
 def list_force_field_presets() -> list[dict[str, Any]]:
     """Return metadata records for packaged AMBER GO force-field presets."""
-    return [dict(FORCE_FIELD_PRESETS[k]) for k in ("gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", "gaff2_current")]
+    order = ("gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", *PATCH_PARENTS, "gaff2_current")
+    return [dict(FORCE_FIELD_PRESETS[k]) for k in order]
 
 
 def _verify_bundle_common(
@@ -289,70 +357,76 @@ def _verify_bundle_common(
     }
 
 
-def verify_v3_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
-    """Verify presence and SHA-256 checksums of every file in resources/reference/gaff2_v3."""
-    ref_dir = Path(reference_dir or DEFAULT_V3_REFERENCE).resolve()
+def verify_v3_bundle(
+    reference_dir: str | Path | None = None, *, preset: str = "gaff2_v3"
+) -> dict[str, Any]:
+    """Verify presence and SHA-256 checksums of every file of ``gaff2_v3`` or its patch preset."""
+    ref_dir = Path(reference_dir or _resolve_reference_dir(preset)).resolve()
     required_files = {
-        "GO_gaff2_v3.frcmod",
+        f"GO_{preset}.frcmod",
         "L0_v2_charges.json",
-        "leaprc.go_gaff2_v3",
-        "GO_gaff2_v3_ffnonbonded.itp",
-        "GO_gaff2_v3_ffbonded.itp",
-        "GO_gaff2_v3_openmm.xml",
-        "GO_gaff2_v3_lammps.inc",
-    } | {f"{res}_gaff2_v3.lib" for res in V3_RESIDUE_NAMES}
+        f"leaprc.go_{preset}",
+        f"GO_{preset}_ffnonbonded.itp",
+        f"GO_{preset}_ffbonded.itp",
+        f"GO_{preset}_openmm.xml",
+        f"GO_{preset}_lammps.inc",
+    } | {f"{res}_{preset}.lib" for res in V3_RESIDUE_NAMES}
     return _verify_bundle_common(
         ref_dir,
-        label="gaff2_v3",
+        label=preset,
         required_files=required_files,
-        frcmod_name="GO_gaff2_v3.frcmod",
+        frcmod_name=f"GO_{preset}.frcmod",
         charges_name="L0_v2_charges.json",
-        lib_suffix="_gaff2_v3.lib",
+        lib_suffix=f"_{preset}.lib",
     )
 
 
-def verify_v31_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
-    """Verify presence and SHA-256 checksums of every file in resources/reference/gaff2_v3.1."""
-    ref_dir = Path(reference_dir or DEFAULT_V31_REFERENCE).resolve()
+def verify_v31_bundle(
+    reference_dir: str | Path | None = None, *, preset: str = "gaff2_v3.1"
+) -> dict[str, Any]:
+    """Verify presence and SHA-256 checksums of every file of ``gaff2_v3.1`` or its patch preset."""
+    ref_dir = Path(reference_dir or _resolve_reference_dir(preset)).resolve()
     required_files = {
-        "GO_gaff2_v3.1.frcmod",
+        f"GO_{preset}.frcmod",
         "L0_v2_v31_charges.json",
-        "leaprc.go_gaff2_v3.1",
-        "GO_gaff2_v3.1_ffnonbonded.itp",
-        "GO_gaff2_v3.1_ffbonded.itp",
-        "GO_gaff2_v3.1_openmm.xml",
-        "GO_gaff2_v3.1_lammps.inc",
-    } | {f"{res}_gaff2_v3.1.lib" for res in V31_RESIDUE_NAMES}
+        f"leaprc.go_{preset}",
+        f"GO_{preset}_ffnonbonded.itp",
+        f"GO_{preset}_ffbonded.itp",
+        f"GO_{preset}_openmm.xml",
+        f"GO_{preset}_lammps.inc",
+    } | {f"{res}_{preset}.lib" for res in V31_RESIDUE_NAMES}
     return _verify_bundle_common(
         ref_dir,
-        label="gaff2_v3.1",
+        label=preset,
         required_files=required_files,
-        frcmod_name="GO_gaff2_v3.1.frcmod",
+        frcmod_name=f"GO_{preset}.frcmod",
         charges_name="L0_v2_v31_charges.json",
-        lib_suffix="_gaff2_v3.1.lib",
+        lib_suffix=f"_{preset}.lib",
     )
 
 
 
-def verify_v32_bundle(reference_dir: str | Path | None = None) -> dict[str, Any]:
-    """Verify presence and SHA-256 checksums of every file in resources/reference/gaff2_v3.2."""
-    ref_dir = Path(reference_dir or DEFAULT_V32_REFERENCE).resolve()
+def verify_v32_bundle(
+    reference_dir: str | Path | None = None, *, preset: str = "gaff2_v3.2"
+) -> dict[str, Any]:
+    """Verify presence and SHA-256 checksums of every file of ``gaff2_v3.2`` or its patch preset."""
+    ref_dir = Path(reference_dir or _resolve_reference_dir(preset)).resolve()
     required_files = {
-        "GO_gaff2_v3.2.frcmod",
+        f"GO_{preset}.frcmod",
         "L0_v2_v32_charges.json",
-        "leaprc.go_gaff2_v3.2",
-        "GO_gaff2_v3.2_ffnonbonded.itp",
-        "GO_gaff2_v3.2_ffbonded.itp",
-        "GO_gaff2_v3.2_openmm.xml",
-        "GO_gaff2_v3.2_lammps.inc",
-    } | {f"{res}_gaff2_v3.2.lib" for res in V32_RESIDUE_NAMES}
+        f"leaprc.go_{preset}",
+        f"GO_{preset}_ffnonbonded.itp",
+        f"GO_{preset}_ffbonded.itp",
+        f"GO_{preset}_openmm.xml",
+        f"GO_{preset}_lammps.inc",
+    } | {f"{res}_{preset}.lib" for res in V32_RESIDUE_NAMES}
     return _verify_bundle_common(
         ref_dir,
-        label="gaff2_v3.2",
+        label=preset,
         required_files=required_files,
-        frcmod_name="GO_gaff2_v3.2.frcmod",
+        frcmod_name=f"GO_{preset}.frcmod",
         charges_name="L0_v2_v32_charges.json",
-        lib_suffix="_gaff2_v3.2.lib",
+        lib_suffix=f"_{preset}.lib",
     )
 
 def _check_v3_preconditions(model: dict[str, Any], *, allow_lactol: bool = False) -> None:
@@ -1202,6 +1276,7 @@ def assign_gaff2_v3(
     custom_charges: str | Path | dict[str, Any] | list[float] | np.ndarray | None = None,
     current_reference_dir: str | Path | None = None,
     parameter_templates: dict[str, Any] | None = None,
+    preset: str = "gaff2_v3",
 ) -> dict[str, Any]:
     """Return a deep copy with GAFF2 v3 18-type assignments, clean v3 residues, and auditable charges."""
     assigned = deepcopy(model)
@@ -1223,8 +1298,8 @@ def assign_gaff2_v3(
             ameta.pop("v3_role", None)
             ameta.pop("epoxide_color", None)
         out.setdefault("metadata", {})["force_field"] = {
-            "preset": "gaff2_v3",
-            "version": FORCE_FIELD_PRESETS["gaff2_v3"]["version"],
+            "preset": preset,
+            "version": FORCE_FIELD_PRESETS[preset]["version"],
             "tier": "custom_combination",
             "custom_combination": True,
             "name": "GAFF2 + dedicated parameter_templates",
@@ -1239,7 +1314,7 @@ def assign_gaff2_v3(
         }
         return out
 
-    bundle = verified_bundle if verified_bundle is not None else verify_v3_bundle(reference_dir)
+    bundle = verified_bundle if verified_bundle is not None else verify_v3_bundle(reference_dir, preset=preset)
     roles, res_list, v3_types, atom_color = decompose_go_v3(assigned)
 
     if charge_model in ("auto", "l0_v2", "L0_v2"):
@@ -1280,12 +1355,12 @@ def assign_gaff2_v3(
                 ameta["epoxide_color"] = int(atom_color[idx])
 
     metadata["force_field"] = {
-        "preset": "gaff2_v3",
+        "preset": preset,
         "version": bundle["provenance"]["version"],
         "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
         "custom_combination": custom_combo,
-        "name": "GAFF2 + GO_gaff2_v3.frcmod",
-        "bonded_model": "GO_gaff2_v3 (18 lowercase GO-only types, 4-color DSATUR epoxides)",
+        "name": f"GAFF2 + GO_{preset}.frcmod",
+        "bonded_model": f"GO_{preset} (18 lowercase GO-only types, 4-color DSATUR epoxides)",
         "charge_model": charge_meta["charge_model"],
         "charge_regime": charge_meta["regime"],
         "charge_info": charge_meta,
@@ -1872,6 +1947,7 @@ def assign_gaff2_v31(
     charge_model: str = "auto",
     custom_charges: str | Path | dict[str, Any] | list[float] | np.ndarray | None = None,
     parameter_templates: dict[str, Any] | None = None,
+    preset: str = "gaff2_v3.1",
 ) -> dict[str, Any]:
     """Return a deep copy with GAFF2-GO 1.1 (gaff2_v3.1) 30-type assignments and auditable charges."""
     assigned = deepcopy(model)
@@ -1893,8 +1969,8 @@ def assign_gaff2_v31(
             ameta.pop("v3_role", None)
             ameta.pop("epoxide_color", None)
         out.setdefault("metadata", {})["force_field"] = {
-            "preset": "gaff2_v3.1",
-            "version": FORCE_FIELD_PRESETS["gaff2_v3.1"]["version"],
+            "preset": preset,
+            "version": FORCE_FIELD_PRESETS[preset]["version"],
             "tier": "custom_combination",
             "custom_combination": True,
             "name": "GAFF2 + dedicated parameter_templates",
@@ -1909,7 +1985,7 @@ def assign_gaff2_v31(
         }
         return out
 
-    bundle = verified_bundle if verified_bundle is not None else verify_v31_bundle(reference_dir)
+    bundle = verified_bundle if verified_bundle is not None else verify_v31_bundle(reference_dir, preset=preset)
     roles, res_list, v31_types, atom_color = decompose_go_v31(assigned)
 
     if charge_model in ("auto", "l0_v2", "L0_v2", "l0_v2_v31", "go_rbi_v31_local"):
@@ -1944,12 +2020,12 @@ def assign_gaff2_v31(
                 ameta["epoxide_color"] = int(atom_color[idx])
 
     metadata["force_field"] = {
-        "preset": "gaff2_v3.1",
+        "preset": preset,
         "version": bundle["provenance"]["version"],
         "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
         "custom_combination": custom_combo,
-        "name": "GAFF2 + GO_gaff2_v3.1.frcmod",
-        "bonded_model": "GO_gaff2_v3.1 (30 lowercase GO-only types, additive PHN/ETH/LAC)",
+        "name": f"GAFF2 + GO_{preset}.frcmod",
+        "bonded_model": f"GO_{preset} (30 lowercase GO-only types, additive PHN/ETH/LAC)",
         "charge_model": charge_meta["charge_model"],
         "charge_regime": charge_meta["regime"],
         "charge_info": charge_meta,
@@ -2027,6 +2103,7 @@ def assign_gaff2_v32(
     charge_model: str = "auto",
     custom_charges: str | Path | dict[str, Any] | list[float] | np.ndarray | None = None,
     parameter_templates: dict[str, Any] | None = None,
+    preset: str = "gaff2_v3.2",
 ) -> dict[str, Any]:
     """Return a deep copy with gaff2_v3.2 37-type assignments and auditable charges."""
     assigned = deepcopy(model)
@@ -2048,8 +2125,8 @@ def assign_gaff2_v32(
             ameta.pop("v3_role", None)
             ameta.pop("epoxide_color", None)
         out.setdefault("metadata", {})["force_field"] = {
-            "preset": "gaff2_v3.2",
-            "version": FORCE_FIELD_PRESETS["gaff2_v3.2"]["version"],
+            "preset": preset,
+            "version": FORCE_FIELD_PRESETS[preset]["version"],
             "tier": "custom_combination",
             "custom_combination": True,
             "name": "GAFF2 + dedicated parameter_templates",
@@ -2064,7 +2141,7 @@ def assign_gaff2_v32(
         }
         return out
 
-    bundle = verified_bundle if verified_bundle is not None else verify_v32_bundle(reference_dir)
+    bundle = verified_bundle if verified_bundle is not None else verify_v32_bundle(reference_dir, preset=preset)
     roles, res_list, v31_types, atom_color = decompose_go_v32(assigned)
 
     if charge_model in ("auto", "l0_v2", "L0_v2", "l0_v2_v32", "go_rbi_v32_local"):
@@ -2099,12 +2176,12 @@ def assign_gaff2_v32(
                 ameta["epoxide_color"] = int(atom_color[idx])
 
     metadata["force_field"] = {
-        "preset": "gaff2_v3.2",
+        "preset": preset,
         "version": bundle["provenance"]["version"],
         "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
         "custom_combination": custom_combo,
-        "name": "GAFF2 + GO_gaff2_v3.2.frcmod",
-        "bonded_model": "GO_gaff2_v3.2 (37 lowercase GO-only types, additive PHN/ETH/LAC and edge lactol and edge lactol)",
+        "name": f"GAFF2 + GO_{preset}.frcmod",
+        "bonded_model": f"GO_{preset} (37 lowercase GO-only types, additive PHN/ETH/LAC and edge lactol and edge lactol)",
         "charge_model": charge_meta["charge_model"],
         "charge_regime": charge_meta["regime"],
         "charge_info": charge_meta,

@@ -549,11 +549,27 @@ The anti-addition mechanism represents the design choice implemented in this wor
 
 ## Amber Topologies, Periodicity, Docking & MM/GBSA
 
-Supported Amber execution centers on **finite covalent flakes**, solvated within
-periodic boundary solvent boxes. Covalently periodic sheets can be written directly
-(`03_prepare_amber.py --direct-periodic`), but `sander`, `pmemd` and `pmemd.cuda` do not
-apply the minimum image to bonded terms across the cell: run periodic sheets with
-GROMACS (`periodic-molecules = yes`) or OpenMM, or use `--pmemd-periodic` (below). PDB coordinates do not preserve image shifts.
+For ungrafted sheets the development default is `gaff2_v3.0.1`. Its
+edge extensions are `gaff2_v3.1.1` and `gaff2_v3.2.1`. Use `--run` for a
+finite sheet and `--direct-periodic` for a covalently repeating sheet.
+Both paths use ParmEd to write the weighted improper quartets explicitly.
+The dry-run LEaP files are diagnostic. LEaP alone selects a single improper
+and cannot reproduce this averaging. Historical presets remain available
+by explicit name. Covalent junction templates still use the historical path.
+
+A finite flake can be prepared without a box (`IFBOX=0`). Its graphical
+bounding cell has no physical role. For explicit periodic solvent, solvation
+creates the simulation box (`IFBOX=1`). A sheet bonded to its images already
+has a cell in the dry topology. Supply its exact in-plane lengths as
+`periodic_cell=periodic_cell_xy(model)` to `solvate_amber`. Solvation preserves
+these lengths and sets the height. The dry topology and coordinates must agree.
+The writer checks every minimum-image solute bond vector after solvation.
+
+PBC for nonbonded interactions alone cannot preserve a covalent seam.
+Use GROMACS (`periodic-molecules = yes`) or the direct periodic OpenMM
+export with periodic bonded forces for a mobile infinite sheet. The
+`--pmemd-periodic` workaround below freezes boundary atoms and changes
+the physical system. PDB coordinates alone do not preserve image shifts.
 
 ### Explicit Solvent (`--solvate`)
 

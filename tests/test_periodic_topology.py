@@ -55,7 +55,7 @@ def _mic_distance(p1: np.ndarray, p2: np.ndarray, cell: np.ndarray, pbc: list[bo
 
 
 def test_frcmod_loader_and_finite_reference_build() -> None:
-    frc = load_v3_frcmod_parameters()
+    frc = load_v3_frcmod_parameters(preset="gaff2_v3")
     assert ("ga", "ga") in frc["bonds"]
     assert ("ga", "gb", "gc") in frc["angles"]
     assert ("ga", "gb", "gc", "gm") in frc["dihe_specific"]
@@ -65,7 +65,7 @@ def test_frcmod_loader_and_finite_reference_build() -> None:
     finite_recipe = json.loads((WORKBENCH_ROOT / "examples" / "finite_GO.json").read_text())
     finite_model = build_sheet(finite_recipe)
 
-    amber_parm, assigned, meta = build_v3_parmed_structure(finite_model, allow_finite=True)
+    amber_parm, assigned, meta = build_v3_parmed_structure(finite_model, preset="gaff2_v3", allow_finite=True)
     _verify_supported_amber_terms(amber_parm, target="GROMACS", allow_explicit_exclusions=False)
 
     expected_fc = sum(a.get("formal_charge", 0) for a in finite_model["atoms"])

@@ -1458,7 +1458,7 @@ def _score_candidate_atoms(
 
     Each entry in cand_atoms is (pos, element, ids_12_set, ids_13_set).
     Enforces hard non-1-2 cutoffs (0.90 A for H, 1.25 A heavy-heavy) and
-    1-4+ cutoffs (1.20 A for X-H, 1.60 A heavy-heavy).
+    1-4+ cutoffs (1.20 A for X-H, 1.60 A heavy-heavy, 2.00 A for O-O).
     """
     min_14 = float("inf")
     min_non12 = float("inf")
@@ -1488,6 +1488,10 @@ def _score_candidate_atoms(
                     is_14 &= ~np.isin(local_ids, tuple(ids_13))
                 if np.any(is_14):
                     cutoffs_14 = np.where(is_h_pair, 1.20, 1.60)
+                    # Avoid strongly repulsive initial contacts between distinct
+                    # oxygen groups. Exclude bonded and angle partners as above.
+                    if elem == "O":
+                        cutoffs_14[local_elements == "O"] = 2.0
                     if np.any(dists[is_14] < cutoffs_14[is_14]):
                         return False, 0.0, 0.0
                     local_min_14 = float(np.min(dists[is_14]))
@@ -1674,6 +1678,7 @@ def _place_group(
     spatial_grid=None,
     by_id=None,
     bond_by_atom=None,
+    rotate_acids=False,
 ):
     if adj is None:
         adj = adjacency(model)
@@ -2258,6 +2263,10 @@ def _place_group(
                 return False
 
             torsions = (0, 30, -30, 45, -45, 60, -60, 75, -75, 90)
+            if rotate_acids:
+                # The planar first choice can block neighbouring sites. Try
+                # perpendicular carboxyls first on alternate packing attempts.
+                torsions = tuple(reversed(torsions))
             best_choice = None
             clean_threshold = 1.80
 
@@ -3986,7 +3995,12 @@ def _decorate(
 
         # 3. Place single-site edge groups
         if success:
-            for group in ("COOH", "COO", "carbonyl", "phenol"):
+            # Carbonyls cannot rotate away from an existing edge substituent.
+            # On retries let the rotatable carboxyls adapt to the carbonyls.
+            order = ("COOH", "COO", "carbonyl", "phenol")
+            if counts["carbonyl"] and attempt_idx % 2:
+                order = ("carbonyl", "COOH", "COO", "phenol")
+            for group in order:
                 if group not in counts:
                     continue
                 if group in fixed:
@@ -4005,6 +4019,7 @@ def _decorate(
                             spatial_grid=spatial_grid,
                             by_id=by_id,
                             bond_by_atom=bond_by_atom,
+                            rotate_acids=bool(attempt_idx % 2),
                         ):
                             success = False
                             break
@@ -4083,6 +4098,7 @@ def _decorate(
                                         spatial_grid=spatial_grid,
                                         by_id=by_id,
                                         bond_by_atom=bond_by_atom,
+                                        rotate_acids=bool(attempt_idx % 2),
                                     ):
                                         matcher.commit_remove_single(kek_token)
                                         used_edge.add(site)
@@ -4125,6 +4141,7 @@ def _decorate(
                                         spatial_grid=spatial_grid,
                                         by_id=by_id,
                                         bond_by_atom=bond_by_atom,
+                                        rotate_acids=bool(attempt_idx % 2),
                                     ):
                                         used_edge.add(site)
                                         if group in ("COOH", "COO"):

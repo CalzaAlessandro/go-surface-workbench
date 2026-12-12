@@ -455,8 +455,34 @@ def solvate_amber(
     if output_dir.exists():
         raise FileExistsError(f"Choose a fresh solvation output directory: {output_dir}")
 
-    solute = pmd.load_file(str(topology), xyz=str(coordinates)).copy(pmd.Structure)
-    solute_xyz = np.array(solute.coordinates, dtype=float)
+    # Loading both together lets the restart silently replace BOX_DIMENSIONS.
+    dry = pmd.load_file(str(topology))
+    restart = pmd.load_file(str(coordinates))
+    if ((dry.box is None) != (restart.box is None)
+            or (dry.box is not None and not np.allclose(dry.box, restart.box, atol=1e-5, rtol=0))):
+        raise ValueError("Dry topology and coordinates specify different cells")
+    solute = dry.copy(pmd.Structure)
+    solute_xyz = np.asarray(restart.coordinates, dtype=float).reshape(-1, 3)
+    if len(solute_xyz) != len(solute.atoms) or not np.isfinite(solute_xyz).all():
+        raise ValueError("Expected one finite coordinate triplet per solute atom")
+    # A finite flake is recentered in a new solvent box. A periodic sheet
+    # already has covalent bonds to its images, so its xy repeat is fixed.
+    if periodic_cell is not None:
+        xy = np.asarray(periodic_cell, dtype=float)
+        if (solute.box is None or xy.shape != (2,) or not np.all(np.isfinite(xy))
+                or np.any(xy <= 0) or not np.allclose(solute.box[:2], xy, atol=1e-5, rtol=0)):
+            raise ValueError("periodic_cell must match the dry topology and coordinates in x and y")
+    pairs = sorted(tuple(sorted((b.atom1.idx, b.atom2.idx))) for b in solute.bonds)
+    endpoints = np.asarray(pairs, dtype=int).reshape(-1, 2)
+    vectors = solute_xyz[endpoints[:, 1]] - solute_xyz[endpoints[:, 0]]
+    if solute.box is not None:
+        if not np.allclose(solute.box[3:], 90.0, atol=1e-5, rtol=0):
+            raise ValueError("Solvation requires orthogonal dry cells")
+        lengths = np.asarray(solute.box[:3])
+        images = np.rint(vectors / lengths)
+        if periodic_cell is None and np.any(images):
+            raise ValueError("Dry bonds cross the cell. Pass periodic_cell for xy sheets or unwrap a finite solute")
+        vectors -= images * lengths
     dims, shift, notes = plan_box(
         solute_xyz, periodic_cell=periodic_cell, buffer=buffer, box=box, pmemd_cut=pmemd_cut
     )
@@ -486,7 +512,7 @@ def solvate_amber(
     ion_xyz = molecules[chosen, 0, :].reshape(-1, 3)
     molecules = np.delete(molecules, chosen, axis=0)
 
-    n_solute, n_solute_bonds = len(solute.atoms), len(solute.bonds)
+    n_solute = len(solute.atoms)
     reference = [(a.type, a.charge, a.rmin, a.epsilon) for a in solute.atoms]
     solute.coordinates = solute_xyz
     solute.box = [*dims.tolist(), 90.0, 90.0, 90.0]
@@ -516,9 +542,18 @@ def solvate_amber(
         kept = [(a.type, a.charge, a.rmin, a.epsilon) for a in reloaded.atoms[:n_solute]]
         if any(k[0] != r[0] or not np.allclose(k[1:], r[1:], atol=1e-6, rtol=0) for k, r in zip(kept, reference, strict=True)):
             raise ValueError("Solvation changed solute atom types, charges or Lennard-Jones parameters")
-        solute_bonds = sum(1 for b in reloaded.bonds if b.atom1.idx < n_solute and b.atom2.idx < n_solute)
-        if solute_bonds != n_solute_bonds:
+        if (reloaded.ptr("IFBOX") != 1 or reloaded.box is None
+                or not np.allclose(reloaded.box[:3], dims, atol=1e-5, rtol=0)):
+            raise ValueError("Solvated topology lost the requested periodic box")
+        wet_pairs = sorted(tuple(sorted((b.atom1.idx, b.atom2.idx))) for b in reloaded.bonds
+                           if min(b.atom1.idx, b.atom2.idx) < n_solute)
+        if wet_pairs != pairs:
             raise ValueError("Solvation changed the solute bond graph")
+        wet_xyz = reloaded.coordinates
+        wet_vectors = wet_xyz[endpoints[:, 1]] - wet_xyz[endpoints[:, 0]]
+        wet_vectors -= np.rint(wet_vectors / dims) * dims
+        if not np.allclose(wet_vectors, vectors, atol=1e-5, rtol=0):
+            raise ValueError("Solvation changed a minimum-image solute bond vector")
         total = float(sum(a.charge for a in reloaded.atoms))
         if len(reloaded.atoms) != len(xyz) or abs(total) > 0.01:
             raise ValueError(f"Solvated topology is inconsistent: {len(reloaded.atoms)} atoms, {total:.4f} e")

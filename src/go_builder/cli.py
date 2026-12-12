@@ -530,7 +530,10 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument(
             "--preset",
             default=None,
-            help="AMBER force-field preset (gaff2_v3, gaff2_v3.1, gaff2_v3.2, gaff2_current; default: gaff2_v3)",
+            help=(
+                "AMBER development default: gaff2_v3.0.1. Edge extensions: gaff2_v3.1.1 and gaff2_v3.2.1. "
+                "Use --run or --direct-periodic for averaged impropers. Earlier presets retain order dependence."
+            ),
         )
         parser.add_argument(
             "--list-presets",
@@ -549,7 +552,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             help="Explicit per-atom charges JSON for --charge-model custom",
         )
         parser.add_argument(
-            "--run", action="store_true", help="Execute external tleap after preparing its inputs"
+            "--run", action="store_true", help="Build a finite topology (direct for patch presets, otherwise tleap)"
         )
         parser.add_argument("--tleap", default="tleap")
         parser.add_argument("--reference-dir", type=Path)
@@ -1827,6 +1830,9 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
             "preset",
             "charge_model",
             "custom_combination",
+            "improper_limitation",
+            "writer",
+            "improper_convention",
             "atoms",
             "atom_count",
             "bonds",
@@ -2255,6 +2261,9 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
         if display_ctx is not None:
             result["_display"] = display_ctx
         return result
+    if stage in ("amber", "gromacs", "openmm", "lammps"):
+        from .ff_v3 import DEFAULT_AMBER_PRESET
+
     if stage == "amber":
         _check_solvent_template_arguments(args)
         from .ff_v3 import list_force_field_presets
@@ -2277,7 +2286,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             result = export_periodic_amber(
                 model,
                 args.output_dir,
-                preset=args.preset or "gaff2_v3",
+                preset=args.preset or DEFAULT_AMBER_PRESET,
                 charge_model=args.charge_model,
                 charges_json=args.charges_json,
                 reference_dir=args.reference_dir,
@@ -2312,7 +2321,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             return export_periodic_gromacs(
                 _read(args.model),
                 args.output_prefix,
-                preset=args.preset or "gaff2_v3",
+                preset=args.preset or DEFAULT_AMBER_PRESET,
                 charge_model=args.charge_model,
                 charges_json=args.charges_json,
                 reference_dir=args.reference_dir,
@@ -2328,7 +2337,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             return export_periodic_openmm(
                 _read(args.model),
                 args.output,
-                preset=args.preset or "gaff2_v3",
+                preset=args.preset or DEFAULT_AMBER_PRESET,
                 nonbonded_method=args.nonbonded_method or "PME",
                 cutoff_nm=args.cutoff_nm,
                 charge_model=args.charge_model,
@@ -2351,7 +2360,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             return export_periodic_lammps(
                 _read(args.model),
                 args.output_prefix,
-                preset=args.preset or "gaff2_v3",
+                preset=args.preset or DEFAULT_AMBER_PRESET,
                 cutoff_ang=args.cutoff_ang,
                 charge_model=args.charge_model,
                 charges_json=args.charges_json,

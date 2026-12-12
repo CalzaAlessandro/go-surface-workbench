@@ -1,4 +1,4 @@
-"""Run a minimal, self-contained GO Workbench build, graph check, and Amber template preparation.
+"""Run a minimal, self-contained GO Workbench build, graph check, and direct Amber topology export.
 
 Does not require AmberTools, Gaussian, or external engines.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run minimal GO Workbench quickstart build, check, and Amber template generation."
+        description="Run minimal GO Workbench quickstart build, check, and Amber topology export."
     )
     parser.add_argument(
         "--output-dir",
@@ -83,7 +83,7 @@ def main() -> int:
     assert graph["undercoordinated_atom_ids"] == [], graph
     print("[Quickstart] Graph check passed: 1 connected component, 0 undercoordinated atoms")
 
-    print("[Quickstart] Generating Amber input templates (without external tleap)...")
+    print("[Quickstart] Building a finite Amber topology with ParmEd...")
     amber_cmd = [
         sys.executable,
         "03_prepare_amber.py",
@@ -93,6 +93,7 @@ def main() -> int:
         str(amber_dir),
         "--radii",
         "mbondi2",
+        "--run",
     ]
     res_amber = subprocess.run(amber_cmd, capture_output=True, text=True, check=False)
     if res_amber.returncode != 0:
@@ -100,18 +101,18 @@ def main() -> int:
         return res_amber.returncode
 
     expected_files = [
-        "tleap.in",
-        "GO_gaff2_v3.frcmod",
+        "go.prmtop",
+        "go.inpcrd",
         "assigned_model.json",
         "manifest.json",
         "PROVENANCE.json",
     ]
     for fname in expected_files:
-        assert (amber_dir / fname).exists(), f"Missing expected template file: {fname}"
-    v3_libs = list((amber_dir / "v3_libraries").glob("*_gaff2_v3.lib"))
-    assert len(v3_libs) == 18, f"Expected 18 v3_libraries, found {len(v3_libs)}"
+        assert (amber_dir / fname).exists(), f"Missing expected file: {fname}"
     manifest = json.loads((amber_dir / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest.get("preset") == "gaff2_v3", manifest
+    assert manifest.get("preset") == "gaff2_v3.0.1", manifest
+    assert manifest["improper_convention"] == "I2_full_average"
+    assert manifest["ifbox"] == 0
 
     print("[Quickstart] Success: all minimal outputs verified in", output_dir)
     return 0

@@ -1,6 +1,16 @@
 # Software and Force-Field Validation Status
 
-## Automated Regression Suite
+## Development branch
+
+The default for new, ungrafted sheets is `gaff2_v3.0.1`. The two edge
+extensions are `gaff2_v3.1.1` and `gaff2_v3.2.1`. Invariance tests cover
+atom permutations, epoxide labels and repeated cells. The three-epoxide
+angle, the out-of-plane response of averaged impropers, and transferability
+to solvated systems still require independent physical benchmarks.
+The historical tests and measurements below apply to the stated releases.
+The current quickstart writes a finite topology directly with ParmEd.
+
+## Historical automated regression suite
 - Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **702 passed** with AmberTools 24 on the path and OpenMM added (`uv run --with openmm`); **684 passed, 18 skipped** without them (the skips need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset.
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
 

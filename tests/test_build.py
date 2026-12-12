@@ -1077,3 +1077,19 @@ def test_nanoflake_shapes_and_nm_physical_dimensions():
     ]:
         with pytest.raises(ValueError):
             build_sheet(bad)
+
+
+@pytest.mark.parametrize("periodic,seed", [(False, 17), (True, 109)])
+def test_edge_carbonyl_avoids_short_contact_with_carboxylate(periodic, seed):
+    recipe = dict(nx=10, ny=12, seed=seed, pbc=[periodic, periodic, False], clar=True,
+                  groups=dict(OH=4, epoxide=4, carbonyl=2, COOH=2, COO=2))
+    if periodic:
+        recipe["holes"] = [dict(center=[21., 14.], radius=7.)]
+    m = build_sheet(recipe)
+    assert Counter(g["type"] for g in m["metadata"]["groups"]) == Counter(recipe["groups"])
+    oxy = np.array([a["position"] for a in m["atoms"] if a["element"] == "O"])
+    i, j = np.triu_indices(len(oxy), 1)
+    delta = oxy[i] - oxy[j]
+    box = np.diag(m["cell"])
+    delta -= np.rint(delta / box) * box * m["pbc"]
+    assert np.linalg.norm(delta, axis=1).min() >= 2.0

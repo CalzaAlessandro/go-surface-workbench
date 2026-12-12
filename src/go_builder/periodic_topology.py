@@ -25,9 +25,13 @@ from typing import Any
 import numpy as np
 
 from .ff_v3 import (
+    DEFAULT_AMBER_PRESET,
+    EPX_COLOR_TYPES,
+    PATCH_PARENTS,
     assign_gaff2_v3,
     assign_gaff2_v31,
     assign_gaff2_v32,
+    base_preset,
     resolve_force_field_preset,
     verify_v3_bundle,
     verify_v31_bundle,
@@ -103,20 +107,21 @@ def load_v3_frcmod_parameters(
     reference_dir: str | Path | None = None,
     verified_bundle: dict[str, Any] | None = None,
     *,
-    preset: str = "gaff2_v3",
+    preset: str = DEFAULT_AMBER_PRESET,
 ) -> dict[str, Any]:
-    """Load and verify ``GO_gaff2_v3.frcmod`` or ``GO_gaff2_v3.1.frcmod`` tables via SHA-256."""
+    """Load the selected v3-family frcmod tables after bundle verification."""
     resolved_preset = resolve_force_field_preset(preset)
     if resolved_preset == "gaff2_current":
         raise ValueError("Direct periodic topology builder supports gaff2_v3, gaff2_v3.1 and gaff2_v3.2 only")
     if verified_bundle is not None:
         bundle = verified_bundle
-    elif resolved_preset == "gaff2_v3.1":
-        bundle = verify_v31_bundle(reference_dir)
-    elif resolved_preset == "gaff2_v3.2":
-        bundle = verify_v32_bundle(reference_dir)
     else:
-        bundle = verify_v3_bundle(reference_dir)
+        verify = {
+            "gaff2_v3": verify_v3_bundle,
+            "gaff2_v3.1": verify_v31_bundle,
+            "gaff2_v3.2": verify_v32_bundle,
+        }[base_preset(resolved_preset)]
+        bundle = verify(reference_dir, preset=resolved_preset)
     frcmod_name = Path(bundle["frcmod_path"]).name
     text = bundle["frcmod_bytes"].decode("utf-8")
 
@@ -192,6 +197,26 @@ def load_v3_frcmod_parameters(
             if len(parts) < 3:
                 raise ValueError(f"Malformed NONBON entry in {frcmod_name}: {raw_line!r}")
             nonbon[parts[0]] = (float(parts[1]), float(parts[2]))
+
+    # Never allow even a correctly hashed GO bundle to introduce host types.
+    from .topology import _V30_LEAP_ATOM_TYPES, _V31_LEAP_ATOM_TYPES, _V32_LEAP_ATOM_TYPES
+
+    allowed = {
+        "gaff2_v3": _V30_LEAP_ATOM_TYPES,
+        "gaff2_v3.1": _V31_LEAP_ATOM_TYPES,
+        "gaff2_v3.2": _V32_LEAP_ATOM_TYPES,
+    }[base_preset(resolved_preset)].keys()
+    if masses.keys() != allowed or nonbon.keys() != allowed:
+        raise ValueError(f"{frcmod_name}: MASS and NONBON must use exactly the dedicated GO atom types")
+    for section_rows in (bonds, angles, dihe_specific, dihe_wildcard):
+        if any(set(row) - allowed for row in section_rows):
+            raise ValueError(f"{frcmod_name}: bonded term outside dedicated GO atom types")
+    for a, b, c, d, *_ in impropers:
+        if c not in allowed or d not in allowed or {a, b} - allowed - {"X"}:
+            raise ValueError(f"{frcmod_name}: improper outside dedicated GO atom types")
+    expected = "I2_full_average" if resolved_preset in PATCH_PARENTS else None
+    if bundle["provenance"]["conventions"].get("improper_convention") != expected:
+        raise ValueError(f"Incorrect improper convention for {resolved_preset}")
 
     return {
         "bundle": bundle,
@@ -434,6 +459,45 @@ def _match_improper(
     return None
 
 
+def _average_impropers(
+    c_idx: int,
+    neighbors: list[int],
+    atom_types: list[str],
+    rules: list[tuple[str, str, str, str, float, float, int]],
+) -> list[tuple[int, int, int, int, float, float, int]]:
+    """Averaged impropers of one sp2 centre, independent of atom order and epoxide colour.
+
+    The first rule in file order that matches a neighbour fixes the coefficients. Its force constant
+    is divided over both orientations of every neighbour allowed by a rule with those coefficients.
+    """
+    if len(neighbors) != 3:
+        return []
+
+    def blind(atom_type: str) -> str:
+        return "E" if atom_type in EPX_COLOR_TYPES else atom_type
+
+    nbs = sorted(neighbors)
+    mine: list[tuple[str, tuple[float, float, int]]] = []
+    for t1, t2, t3, t4, pk, phase, per in rules:
+        if t3 != atom_types[c_idx]:
+            continue
+        if (t1, t2) != ("X", "X") or t4 == "X":
+            raise ValueError(f"Averaged impropers need X-X-t3-t4 rules, got {t1}-{t2}-{t3}-{t4}")
+        mine.append((blind(t4), (pk, phase, per)))
+    coeff = next((c for fourth, c in mine if any(blind(atom_types[d]) == fourth for d in nbs)), None)
+    if coeff is None:
+        return []
+    allowed = {fourth for fourth, c in mine if c == coeff}
+    winners = [d for d in nbs if blind(atom_types[d]) in allowed]
+    pk, phase, per = coeff
+    quartets = []
+    for d in winners:
+        a, b = (i for i in nbs if i != d)
+        for x, y in ((a, b), (b, a)):
+            quartets.append((x, y, c_idx, d, pk / (2 * len(winners)), phase, per))
+    return quartets
+
+
 # Lattice correction for covalently periodic sheets only. With the released r0(ga-ga) = 1.390 A the infinite
 # graphene lattice relaxes to C-C = 1.403 A (finite QM models never contained an infinite lattice); +0.0195 A
 # moves the minimum to 1.420 A. Finite flakes keep the released value. See
@@ -444,7 +508,7 @@ PERIODIC_BOND_R0_SHIFT_A = {("ga", "ga"): 0.0195}
 def build_v3_parmed_structure(
     model: dict[str, Any],
     *,
-    preset: str = "gaff2_v3",
+    preset: str = DEFAULT_AMBER_PRESET,
     charge_model: str = "auto",
     custom_charges: str | Path | dict[str, Any] | list[float] | np.ndarray | None = None,
     reference_dir: str | Path | None = None,
@@ -461,14 +525,16 @@ def build_v3_parmed_structure(
     frc = load_v3_frcmod_parameters(reference_dir=reference_dir, preset=resolved_preset)
     bundle = frc["bundle"]
     frcmod_name = Path(bundle["frcmod_path"]).name
-    if resolved_preset in ("gaff2_v3.1", "gaff2_v3.2"):
-        assign_edge = assign_gaff2_v31 if resolved_preset == "gaff2_v3.1" else assign_gaff2_v32
+    base = base_preset(resolved_preset)
+    if base in ("gaff2_v3.1", "gaff2_v3.2"):
+        assign_edge = assign_gaff2_v31 if base == "gaff2_v3.1" else assign_gaff2_v32
         assigned = assign_edge(
             model,
             reference_dir=reference_dir,
             verified_bundle=bundle,
             charge_model=charge_model,
             custom_charges=custom_charges,
+            preset=resolved_preset,
         )
     else:
         assigned = assign_gaff2_v3(
@@ -478,6 +544,7 @@ def build_v3_parmed_structure(
             charge_model=charge_model,
             custom_charges=custom_charges,
             current_reference_dir=current_reference_dir,
+            preset=resolved_preset,
         )
 
     from .topology import _residue_map
@@ -654,29 +721,34 @@ def build_v3_parmed_structure(
             f"1-4 dihedral assignment incomplete: assigned {len(active_14_assigned)} of {len(dist3_pairs)} dist-3 pairs"
         )
 
-    # Improper dihedrals (at most one per trigonal sp2 center atom3 == center)
+    # Improper dihedrals (centre is atom3): one quartet per sp2 centre, or the averaged set
+    convention = bundle["provenance"]["conventions"].get("improper_convention")
+    if convention not in (None, "I2_full_average"):
+        raise ValueError(f"Unknown improper convention {convention!r} in {frcmod_name} provenance")
     n_impropers = 0
     for c_idx in range(n_atoms):
-        matched = _match_improper(c_idx, adj[c_idx], atom_types_list, frc["impropers"])
-        if matched is None:
-            continue
-        na, nb, nc, nd, pk, phase, per = matched
-        dt = _get_dihe_type(pk, per, phase, 0.0, 0.0)
-        structure.dihedrals.append(
-            pmd.Dihedral(
-                pmd_atoms[na],
-                pmd_atoms[nb],
-                pmd_atoms[nc],
-                pmd_atoms[nd],
-                improper=True,
-                ignore_end=True,
-                type=dt,
+        if convention:
+            matched = _average_impropers(c_idx, adj[c_idx], atom_types_list, frc["impropers"])
+        else:
+            single = _match_improper(c_idx, adj[c_idx], atom_types_list, frc["impropers"])
+            matched = [] if single is None else [single]
+        for na, nb, nc, nd, pk, phase, per in matched:
+            dt = _get_dihe_type(pk, per, phase, 0.0, 0.0)
+            structure.dihedrals.append(
+                pmd.Dihedral(
+                    pmd_atoms[na],
+                    pmd_atoms[nb],
+                    pmd_atoms[nc],
+                    pmd_atoms[nd],
+                    improper=True,
+                    ignore_end=True,
+                    type=dt,
+                )
             )
-        )
-        n_impropers += 1
+            n_impropers += 1
 
     structure.coordinates = np.asarray([a["position"] for a in atoms], dtype=float)
-    if cell_meta["box_lengths_A"] is not None and cell_meta["box_angles_deg"] is not None:
+    if cell_meta["is_periodic"]:
         structure.box = [*cell_meta["box_lengths_A"], *cell_meta["box_angles_deg"]]
 
     amber_parm = pmd.amber.AmberParm.from_structure(structure)
@@ -691,6 +763,7 @@ def build_v3_parmed_structure(
         "angle_count": len(amber_parm.angles),
         "proper_dihedral_count": sum(1 for d in amber_parm.dihedrals if not d.improper),
         "improper_dihedral_count": n_impropers,
+        "improper_convention": convention or "single",
         "dist3_14_pair_count": len(dist3_pairs),
         "periodic_lattice_correction": {
             "applied": covalently_periodic,
@@ -753,7 +826,7 @@ def export_periodic_gromacs(
     model: dict[str, Any],
     output_prefix: str | Path,
     *,
-    preset: str = "gaff2_v3",
+    preset: str = DEFAULT_AMBER_PRESET,
     charge_model: str = "auto",
     charges_json: str | Path | None = None,
     reference_dir: str | Path | None = None,
@@ -923,7 +996,7 @@ def export_periodic_openmm(
     model: dict[str, Any],
     output_xml: str | Path,
     *,
-    preset: str = "gaff2_v3",
+    preset: str = DEFAULT_AMBER_PRESET,
     nonbonded_method: str = "PME",
     cutoff_nm: float | None = None,
     charge_model: str = "auto",
@@ -1071,7 +1144,7 @@ def export_periodic_amber(
     model: dict[str, Any],
     output_dir: str | Path,
     *,
-    preset: str = "gaff2_v3",
+    preset: str = DEFAULT_AMBER_PRESET,
     charge_model: str = "auto",
     charges_json: str | Path | None = None,
     reference_dir: str | Path | None = None,
@@ -1080,6 +1153,20 @@ def export_periodic_amber(
     overwrite: bool = False,
 ) -> dict[str, Any]:
     """Export a covalently periodic GO model directly to Amber ``prmtop`` and ``inpcrd``."""
+    return _export_direct_amber(
+        model, output_dir, periodic=True, preset=preset, charge_model=charge_model,
+        charges_json=charges_json, reference_dir=reference_dir, current_reference_dir=current_reference_dir,
+        radii=radii, overwrite=overwrite,
+    )
+
+
+def _export_direct_amber(
+    model, output_dir, *, periodic, preset, charge_model, charges_json, reference_dir,
+    radii, current_reference_dir=None, overwrite=False,
+):
+    """Write the same explicit bonded expansion for finite and periodic sheets."""
+    if not periodic and any(model["pbc"]):
+        raise ValueError("Periodic sheets require --direct-periodic")
     import parmed as pmd
 
     from .topology import (
@@ -1108,7 +1195,7 @@ def export_periodic_amber(
         custom_charges=charges_json,
         reference_dir=reference_dir,
         current_reference_dir=current_reference_dir,
-        allow_finite=False,
+        allow_finite=not periodic,
     )
     pmd.tools.changeRadii(amber_parm, radii).execute()
 
@@ -1127,18 +1214,22 @@ def export_periodic_amber(
         amber_parm.save(str(crd_path), overwrite=False)
 
         reloaded = pmd.load_file(str(top_path), xyz=str(crd_path))
-        if int(reloaded.ptr("IFBOX")) <= 0:
-            raise ValueError("Periodic Amber prmtop missing box flag (IFBOX <= 0)")
+        if bool(reloaded.ptr("IFBOX")) != periodic:
+            raise ValueError("Amber prmtop IFBOX disagrees with sheet periodicity")
         mols = list(reloaded.parm_data.get("ATOMS_PER_MOLECULE") or [])
-        if mols != [len(reloaded.atoms)]:
+        if periodic and mols != [len(reloaded.atoms)]:
             raise ValueError(
                 f"Periodic sheet must remain a single macromolecule in prmtop, got ATOMS_PER_MOLECULE={mols}"
             )
         expected_q = np.asarray([float(a["charge"]) for a in assigned["atoms"]], dtype=float)
         reloaded_q = np.asarray([float(a.charge) for a in reloaded.atoms], dtype=float)
         if not np.allclose(expected_q, reloaded_q, atol=1e-6, rtol=0):
-            raise ValueError("Periodic Amber prmtop charge round-trip drift beyond 1e-6 e")
+            raise ValueError("Amber prmtop charge round-trip drift beyond 1e-6 e")
 
+        if [a.type for a in reloaded.atoms] != [a["atom_type"] for a in assigned["atoms"]]:
+            raise ValueError("Amber prmtop atom type round-trip mismatch")
+        if sum(d.improper for d in reloaded.dihedrals) != meta["improper_dihedral_count"]:
+            raise ValueError("Amber prmtop improper round-trip mismatch")
         assigned_copy = deepcopy(assigned)
         _json(out_dir / "assigned_model.json", assigned_copy)
         top_sha = _sha(top_path)
@@ -1156,7 +1247,11 @@ def export_periodic_amber(
         ff_meta = assigned.get("metadata", {}).get("force_field", {})
         result = {
             "status": "parameterized",
-            "direct_periodic": True,
+            "direct_periodic": periodic,
+            "writer": "direct",
+            "go_frcmod_sha256": meta["frcmod_sha256"],
+            "custom_combination": bool(ff_meta.get("custom_combination", False)),
+            "improper_convention": meta["improper_convention"],
             "preset": ff_meta.get("preset", "gaff2_v3"),
             "charge_model": ff_meta.get("charge_model"),
             "periodic_lattice_correction": meta["periodic_lattice_correction"],
@@ -1178,12 +1273,21 @@ def export_periodic_amber(
             "topology_sha256": top_sha,
             "coordinates_sha256": crd_sha,
             "periodic_note": (
-                "Periodic covalent MD in Amber sander/pmemd must set iwrap=0 to avoid wrapping "
-                "atoms within a single periodic sheet molecule; prefer GROMACS (periodic-molecules=yes) "
-                "or OpenMM periodic export for periodic bonded sheets."
+                "For covalently periodic sheets, iwrap=0 alone does not handle bonded images. "
+                "Use the periodic OpenMM writer or GROMACS with periodic-molecules=yes. "
+                "The restricted pmemd preparation changes boundary terms."
             ),
             "engine_sources": ENGINE_SOURCES,
         }
+        if resolved_preset in PATCH_PARENTS.values():
+            result["improper_limitation"] = (
+                "Historical preset with order-dependent impropers and colour-dependent angles."
+            )
+        if not periodic:
+            del result["periodic_note"]
+            from .topology import gbsa_readiness, import_amber
+
+            result["gbsa"] = gbsa_readiness(import_amber(top_path, crd_path))
         _json(out_dir / "manifest.json", result)
         return result
     except Exception:

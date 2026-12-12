@@ -156,9 +156,11 @@ def test_invalid_solvation_requests_are_rejected(request_kwargs):
 
 @pytest.mark.parametrize("periodic", [True, False])
 def test_assembly_is_neutral_ordered_and_matches_gromacs_files(tmp_path, water_templates, periodic):
-    # A finite solute needs tleap, so the non-periodic box branch is exercised on the same solute.
-    model = build_sheet(PERIODIC)
-    dry = export_periodic_amber(model, tmp_path / "dry")
+    model = build_sheet(PERIODIC if periodic else FINITE)
+    if periodic:
+        dry = export_periodic_amber(model, tmp_path / "dry", preset="gaff2_v3.0.1")
+    else:
+        dry = prepare_amber(model, tmp_path / "dry", preset="gaff2_v3.0.1", run=True)
     top, crd = dry["topology"], dry["coordinates"]
     cell = periodic_cell_xy(model) if periodic else None
     result = solvate_amber(
@@ -166,6 +168,10 @@ def test_assembly_is_neutral_ordered_and_matches_gromacs_files(tmp_path, water_t
     )
     solute = pmd.load_file(top, xyz=crd)
     full = pmd.load_file(result["files"]["prmtop"], xyz=result["files"]["inpcrd"])
+    assert solute.ptr("IFBOX") == int(periodic)
+    assert full.ptr("IFBOX") == 1
+    assert result["periodic_sheet"] == periodic
+    np.testing.assert_allclose(full.box[:3], result["box_angstrom"], atol=1e-4)
     n = len(solute.atoms)
     assert len(full.atoms) == result["n_atoms"] == n + result["n_na"] + result["n_cl"] + 3 * result["n_water"]
     assert abs(sum(a.charge for a in full.atoms)) < 0.01
@@ -249,3 +255,26 @@ def test_ambertools_water_gives_a_neutral_system_sander_can_read(tmp_path, water
     full = pmd.load_file(result["files"]["prmtop"])
     assert full.ptr("IFBOX") == 1
     assert full.ptr("NUMEXTRA") == (result["n_water"] if water == "opc" else 0)
+
+
+def test_solvation_refuses_to_change_periodic_seam_bonds(tmp_path, water_templates):
+    model = build_sheet(PERIODIC)
+    dry = export_periodic_amber(model, tmp_path / "periodic", preset="gaff2_v3.0.1")
+    for cell in (None, periodic_cell_xy(model) + [2.0, 0.0]):
+        with pytest.raises(ValueError, match="periodic_cell"):
+            solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "wet",
+                          periodic_cell=cell, water="tip3p", template_dir=water_templates)
+        assert not (tmp_path / "wet").exists()
+
+
+def test_solvation_refuses_restart_that_redefines_the_cell(tmp_path, water_templates):
+    model = build_sheet(PERIODIC)
+    dry = export_periodic_amber(model, tmp_path / "periodic")
+    restart = pmd.load_file(dry["topology"], xyz=dry["coordinates"])
+    restart.box = restart.box + [2.0, 0, 0, 0, 0, 0]
+    wrong = tmp_path / "wrong.rst7"
+    restart.save(str(wrong))
+    with pytest.raises(ValueError, match="different cells"):
+        solvate_amber(dry["topology"], wrong, tmp_path / "wet", periodic_cell=restart.box[:2],
+                      water="tip3p", template_dir=water_templates)
+    assert not (tmp_path / "wet").exists()

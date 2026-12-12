@@ -150,13 +150,15 @@ def test_v3_bundle_integrity_and_tamper_detection(tmp_path):
 def test_force_field_preset_resolution_and_listing():
     presets = list_force_field_presets()
     names = [p["name"] for p in presets]
-    assert names == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", "gaff2_current"]
-    assert presets[0]["default"] is True
-    assert all(preset["default"] is False for preset in presets[1:])
+    assert names == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2",
+                     "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_current"]
+    assert [p["name"] for p in presets if p["default"]] == ["gaff2_v3.0.1"]
     for alias in ("gaff2_v3.1", "gaff2-go-1.1", "v3.1"):
         assert resolve_force_field_preset(alias) == "gaff2_v3.1"
 
-    for alias in ("gaff2_v3", "gaff2-v3", "v3", "recommended", "resp-l0-v2", None):
+    for alias in (None, "recommended"):
+        assert resolve_force_field_preset(alias) == "gaff2_v3.0.1"
+    for alias in ("gaff2_v3", "gaff2-v3", "v3", "resp-l0-v2"):
         assert resolve_force_field_preset(alias) == "gaff2_v3"
     for alias in ("gaff2_current", "gaff2-current", "current", "resp-current", "legacy"):
         assert resolve_force_field_preset(alias) == "gaff2_current"
@@ -550,9 +552,11 @@ def test_l0_v2_rejects_sp3_only_anion_fallback():
 def test_prepare_amber_defaults_and_backward_compatibility(tmp_path):
     sheet = build_sheet({"nx": 5, "ny": 5, "seed": 41, "groups": {"OH": 2, "epoxide": 1, "COOH": 1}})
 
-    # Default preset -> gaff2_v3
+    default = prepare_amber(sheet, tmp_path / "development", run=True)
+    assert default["preset"] == "gaff2_v3.0.1" and default["writer"] == "direct"
+    # Historical v3 remains accessible explicitly.
     out_v3 = tmp_path / "amber_v3"
-    res_v3 = prepare_amber(sheet, out_v3, run=False)
+    res_v3 = prepare_amber(sheet, out_v3, preset="gaff2_v3", run=False)
     assert res_v3["preset"] == "gaff2_v3"
     assert res_v3["charge_model"] == "L0_v2c_a030"
     assert res_v3["custom_combination"] is False
@@ -843,7 +847,8 @@ def test_cli_list_presets_and_openmm_script(tmp_path):
     assert res_json.returncode == 0, res_json.stderr
     payload = json.loads(res_json.stdout)
     assert payload["status"] == "AVAILABLE_FORCE_FIELD_PRESETS"
-    assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", "gaff2_current"]
+    assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2",
+                     "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_current"]
 
     prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
     inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
@@ -1156,10 +1161,10 @@ def test_exporters_hash_parsed_bytes_and_prepare_amber_verifies_bundle_once(tmp_
     calls = 0
     orig_verify = ff_v3.verify_v3_bundle
 
-    def counted_verify(reference_dir=None):
+    def counted_verify(reference_dir=None, **kwargs):
         nonlocal calls
         calls += 1
-        return orig_verify(reference_dir)
+        return orig_verify(reference_dir, **kwargs)
 
     monkeypatch.setattr(ff_v3, "verify_v3_bundle", counted_verify)
     monkeypatch.setattr(topo_mod, "verify_v3_bundle", counted_verify)
