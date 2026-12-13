@@ -54,6 +54,49 @@ case leaves the corresponding claim open.
    assignment, parameters, export or analysis. A technical pass only applies
    to the tested domain.
 
+## Selective refinement of finite graphene oxide
+
+The current parameter set remains unchanged. The working hypothesis is that
+some conjugated edge bonds require different equilibrium lengths even when
+their AMBER atom types coincide. In a finite bipartite carbon network with a
+perfect matching, a bond is fixed if all admissible Kekulé structures
+assign it the same order. Otherwise its assignment is variable. This graph
+classification is independent of the chosen structure and does not measure
+electronic bond order.
+
+The exploratory fit changed only the equilibrium lengths of supported
+fixed classes. It kept the force constants, atomic charges, atom types and
+nonbonded parameters unchanged. Across 11 additional finite fragments, the
+mean per-atom force residual fell from 31.73 to 23.54 kcal mol⁻¹ Å⁻¹ and
+the mean absolute error in edge distances fell from 0.0323 to 0.0142 Å.
+Both measures improved in nine cases. Two carboxylated fragments had no
+eligible bonds and remained identical. We chose this restriction after
+examining those cases. Relaxed epoxide C–O stiffness errors increased in
+eight fragments. The new comparison therefore tests the edge and epoxide
+hypotheses separately.
+
+The charge model uses fixed chemical roles for neutral sheets and
+graph-distance redistribution around carboxylate groups for anionic sheets.
+We kept the same charges within each paired comparison, including the
+GAFF and GAFF2 parameter substitutions. This design tests individual terms.
+It cannot rank complete force fields or establish that a charge model
+transfers to a solvated interface.
+
+In a finite topology test, the same atom-type pair required up to three
+different equilibrium lengths within one fragment. Assigning bond parameters
+by connectivity preserved the intended lengths after AMBER serialization
+and atom renumbering. This test covered 14 edge comparisons and 10
+proximity comparisons. It did not evaluate forces in a production engine.
+No experimental variant is enabled by default.
+
+The prospective comparison uses two new neutral carbon skeletons, matched
+near and distant hydroxyl groups on both faces, and monoepoxide controls.
+A separate series pairs three carboxylated fragments with their neutral
+counterparts. The comparisons require both geometric and force improvements
+on active cases and exact parameter identity on inactive controls.
+Independent confirmation is pending. Periodic sheets and molecular
+partners will require additional tests, including longer dynamics in water.
+
 ## Historical automated regression suite
 - Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **702 passed** with AmberTools 24 on the path and OpenMM added (`uv run --with openmm`); **684 passed, 18 skipped** without them (the skips need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset.
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
