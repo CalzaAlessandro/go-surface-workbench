@@ -97,6 +97,37 @@ on active cases and exact parameter identity on inactive controls.
 Independent confirmation is pending. Periodic sheets and molecular
 partners will require additional tests, including longer dynamics in water.
 
+## Hydroxyl placement and mixed AMBER systems
+
+The builder now considers the direct matching partner when a hydroxyl
+leaves one site unmatched. In the paired basal placement step it also
+tests the second hydroxyl against the displaced carbon and the proposed
+first group. The same seed can therefore produce a different structure
+than in earlier versions. An exhaustive check on 255 small bipartite
+graphs confirmed all 4,504 ordered site-pair decisions.
+
+One attempt per composition reproduced the exact group counts for two
+of five periodic GAFF2-AIM targets with 8,540 carbons. Three more highly
+oxidized targets remained incomplete. All three finite trials reached
+258 carbons, 34 hydroxyls and 17 epoxides. These sheets contain 44 edge
+hydrogens absent from the AmberGO tutorial example. Matching group
+counts alone does not establish chemical equivalence.
+
+Across nine dry trajectories of the three finite sheets with GO 3.0.1,
+the smallest external O–C–C angle at an epoxide was 96.1°. No sampled
+frame showed a face inversion or a bond outside the geometric screen.
+Each trajectory covered 2 ps at 300 K followed by 0.5 ps at constant
+energy. The test only addresses short-term geometric distortion.
+
+In 144 vacuum checks with sander, the proposed edge and epoxide changes
+reproduced the expected harmonic energy and force differences within
+2.61 × 10⁻⁷ kcal mol⁻¹ and 2.69 × 10⁻⁶ kcal mol⁻¹ Å⁻¹ per component.
+The corrections left the forces on GAFF2 benzene, an ff19SB peptide,
+OL15 DNA and OL3 RNA unchanged at fixed coordinates. The test used
+directly assembled finite complexes and included CMAP for the peptide.
+It does not establish support for CMAP in other assembly workflows.
+The default parameters remain unchanged.
+
 ## Historical automated regression suite
 - Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **702 passed** with AmberTools 24 on the path and OpenMM added (`uv run --with openmm`); **684 passed, 18 skipped** without them (the skips need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset.
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.

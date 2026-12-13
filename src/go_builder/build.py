@@ -1679,6 +1679,8 @@ def _place_group(
     by_id=None,
     bond_by_atom=None,
     rotate_acids=False,
+    oh_closers=None,
+    trial_oh=None,
 ):
     if adj is None:
         adj = adjacency(model)
@@ -1741,6 +1743,17 @@ def _place_group(
         site_13 = {
             nbr2 for nbr in site_neighbors for nbr2, _, _ in adj[nbr] if nbr2 != site_id
         }
+        # Check a second hydroxyl against the first before committing either.
+        # The grid query returns independent arrays. Include the trial O as
+        # a 1–3 neighbour of the second carbon when the two sites are adjacent.
+        if trial_oh is not None:
+            other, carbon, oxygen, hydrogen = trial_oh
+            local_coords[local_ids == other] = carbon
+            local_coords = np.vstack((local_coords, oxygen, hydrogen))
+            local_ids = np.append(local_ids, [-1, -2])
+            local_elements = np.append(local_elements, ["O", "H"])
+            if other in site_12:
+                site_13.add(-1)
         # Exclude the site itself from local arrays when testing shifted site + O/H
         keep = local_ids != site_id
         l_coords = local_coords[keep]
@@ -1757,7 +1770,8 @@ def _place_group(
             # Verify sp3 puckering preserves physical C-C bond lengths (1.40-1.56 A)
             cc_ok = True
             for nbr, image, _ in adj[site_id]:
-                d_cc = np.linalg.norm(coords_by_id[nbr] + image @ cell - c_pos)
+                pos = carbon if trial_oh is not None and nbr == other else coords_by_id[nbr]
+                d_cc = np.linalg.norm(pos + image @ cell - c_pos)
                 if not 1.40 <= d_cc <= 1.56:
                     cc_ok = False
                     break
@@ -1800,6 +1814,18 @@ def _place_group(
                     if best_az is None or score > best_az[0]:
                         best_az = (score, h_pos)
             if best_az is not None:
+                if trial_oh is not None:
+                    return True
+                if oh_closers is not None and not any(
+                    _place_group(
+                        model, "OH", [partner], face_try, group_id + 1, faces=faces,
+                        adj=adj, coords_by_id=coords_by_id, occupied_edges=occupied_edges,
+                        spatial_grid=spatial_grid, by_id=by_id, bond_by_atom=bond_by_atom,
+                        trial_oh=(site_id, c_pos, o_pos, best_az[1]),
+                    )
+                    for partner in oh_closers()
+                ):
+                    continue
                 chosen_face = face_try
                 site_updates[site_id] = c_pos
                 new_atoms_spec = [
@@ -4351,24 +4377,28 @@ def _decorate(
                             ):
                                 success = False
                         elif oh_quota is not None and matcher is not None:
+                            eligible = set(oh_pool) - used_basal
+                            # Do not keep retrying the same obstructed opening
+                            # after each placement. Revisit deferred sites only
+                            # after a complete sweep of the candidate pool.
+                            deferred = set()
+                            sweep_start = 0
+                            partners = None
                             placed_here = 0
                             while placed_here < needed:
                                 w_col, allow_exp = _clar_next_single_choice(matcher, oh_quota)
                                 if w_col is None:
                                     break
-                                closers = None
-                                if allow_exp and sublattice_map is not None:
-                                    closers = {
-                                        s
-                                        for s in oh_pool
-                                        if s not in used_basal and sublattice_map[s] == 1 - w_col
-                                    }
                                 picked = False
                                 for site in oh_pool:
-                                    if site in used_basal or sublattice_map[site] != w_col:
+                                    if site not in eligible or sublattice_map[site] != w_col:
+                                        continue
+                                    if allow_exp and site in deferred:
+                                        continue
+                                    if partners is not None and site not in partners:
                                         continue
                                     ok_k, kek_token = matcher.check_remove_single(
-                                        site, allow_expose=allow_exp, eligible_closers=closers
+                                        site, allow_expose=allow_exp, eligible_closers=eligible
                                     )
                                     if not ok_k:
                                         continue
@@ -4386,8 +4416,18 @@ def _decorate(
                                         spatial_grid=spatial_grid,
                                         by_id=by_id,
                                         bond_by_atom=bond_by_atom,
+                                        oh_closers=(
+                                            lambda site=site, match=matcher, pool=eligible: (
+                                                v for v in match.closing_partners(site) if v in pool
+                                            )
+                                        ) if kek_token[0] == "expose" else None,
                                     ):
+                                        partners = (
+                                            set(matcher.closing_partners(site))
+                                            if kek_token[0] == "expose" else None
+                                        )
                                         matcher.commit_remove_single(kek_token)
+                                        eligible.discard(site)
                                         used_basal.add(site)
                                         oh_quota[sublattice_map[site]] -= 1
                                         group_id += 1
@@ -4395,6 +4435,12 @@ def _decorate(
                                         placed_here += 1
                                         picked = True
                                         break
+                                    if allow_exp:
+                                        deferred.add(site)
+                                if not picked and allow_exp and deferred and placed_here > sweep_start:
+                                    deferred.clear()
+                                    sweep_start = placed_here
+                                    continue
                                 if not picked:
                                     break
                             if placed_here < needed:

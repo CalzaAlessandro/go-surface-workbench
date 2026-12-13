@@ -552,3 +552,38 @@ def test_periodic_ribbon_can_oxidize_beyond_one_basal_matching(mode):
     assert analyze_aromatic_electronic_structure(m)["kekule_perfect"]
     assert check_geometry_integrity(m)["passed"]
     assert sorted(g["type"] for g in m["metadata"]["groups"]) == ["OH"] * 4 + ["epoxide"] * 4
+
+
+def test_clar_can_close_on_the_newly_unmatched_mate():
+    from go_builder.electronic import IncrementalKekuleMatcher
+
+    matcher = IncrementalKekuleMatcher({1: {2}, 2: {1}}, {1: 0, 2: 1}, [1, 2])
+    assert not matcher.check_remove_single(1, eligible_closers=set())[0]
+    ok, first = matcher.check_remove_single(1, eligible_closers={2})
+    assert ok
+    matcher.commit_remove_single(first)
+    ok, second = matcher.check_remove_single(2, allow_expose=False)
+    assert ok
+    matcher.commit_remove_single(second)
+    assert not (matcher.active or matcher.free_a or matcher.free_b or matcher.match)
+
+
+@pytest.mark.parametrize(
+    "recipe",
+    [
+        dict(lx_nm=3.0, ly_nm=2.4, seed=43, groups={"OH": 34, "epoxide": 17}),
+        dict(nx=8, ny=14, pbc=[True, True, False], seed=42, groups={"OH": 96, "epoxide": 104}),
+    ],
+)
+def test_clar_checks_second_hydroxyl_geometry_before_committing_first(recipe):
+    settings = dict(recipe, clar={"max_attempts": 1})
+    model = build_sheet(settings)
+    assert model == build_sheet(settings)
+    assert check_geometry_integrity(model)["passed"]
+    assert analyze_aromatic_electronic_structure(model, compute_huckel=False)["kekule_perfect"]
+    groups = model["metadata"]["groups"]
+    for name, count in recipe["groups"].items():
+        assert sum(g["type"] == name for g in groups) == count
+    ids = [a["id"] for a in model["atoms"]]
+    assert len(set(ids)) == len(ids)
+    assert max(ids) < model["metadata"]["next_atom_id"]

@@ -626,28 +626,23 @@ class IncrementalKekuleMatcher:
                     q.append(mate)
         return None
 
-    def _has_closing_partner(
-        self,
-        mate: int,
-        excluded: set[int],
-        eligible_closers: set[int] | None,
-    ) -> bool:
-        """Check whether removing an opposite-color neighbor later can re-close `mate`."""
-        visited_same: set[int] = {mate}
+    def closing_partners(self, x: int):
+        """Yield sites that can close the deficit after removing matched x."""
+        mate = self.match[x]
+        # Removing the mate itself is a valid zero-length alternating path.
+        yield mate
+        visited = {mate}
         q = deque([mate])
         while q:
             u = q.popleft()
             for opp in self.adj[u]:
-                if opp in excluded or opp not in self.active:
+                if opp == x or opp not in self.active:
                     continue
                 y = self.match.get(opp)
-                if y is not None and y not in excluded and y in self.active:
-                    if eligible_closers is None or y in eligible_closers:
-                        return True
-                    if y not in visited_same:
-                        visited_same.add(y)
-                        q.append(y)
-        return False
+                if y is not None and y not in visited:
+                    yield y
+                    visited.add(y)
+                    q.append(y)
 
     def _flip_path(self, path: list[int]) -> None:
         for i in range(0, len(path), 2):
@@ -787,7 +782,9 @@ class IncrementalKekuleMatcher:
             path = self._find_alt_path(mate, self_free, {x})
             if path is not None:
                 return True, ("close", x, cx, mate, path)
-        if allow_expose and self._has_closing_partner(mate, {x}, eligible_closers):
+        if allow_expose and (
+            eligible_closers is None or any(y in eligible_closers for y in self.closing_partners(x))
+        ):
             return True, ("expose", x, cx, mate)
         return False, None
 
