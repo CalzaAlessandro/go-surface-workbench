@@ -482,3 +482,17 @@ def test_corrupt_amber_topology_is_explanatory_value_error_before_outputs(tmp_pa
     with pytest.raises(ValueError, match="corrupt Amber|Invalid.*Amber|FLAG"):
         assemble_complex(rec, rc, [corrupted], [lc], tmp_path / "bad_topology")
     assert not (tmp_path / "bad_topology").exists()
+
+
+def test_stretched_ligand_bond_rejected_before_assembly(tmp_path):
+    rec, rc = methane(tmp_path, "receptor")
+    lig, lc = methane(tmp_path, "ligand", (6, 0, 0))
+    pose = pmd.load_file(str(lig), xyz=str(lc))
+    xyz = pose.coordinates.copy()
+    xyz[1, 0] += 1.0
+    pose.coordinates = xyz
+    pose.save(str(lc), overwrite=True)
+    out = tmp_path / "bad_pose"
+    with pytest.raises(ValueError, match="Implausible.*bond"):
+        assemble_complex(rec, rc, [lig], [lc], out)
+    assert not out.exists()

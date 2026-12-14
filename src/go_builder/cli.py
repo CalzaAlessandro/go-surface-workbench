@@ -666,7 +666,11 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--topology", required=True, type=Path)
         parser.add_argument("--coordinates", required=True, type=Path)
         parser.add_argument("--receptor-mask", default=":*")
-        parser.add_argument("--frame", type=int, default=1)
+        parser.add_argument("--frame", type=int, default=1, help="One-based Amber NetCDF frame")
+        parser.add_argument(
+            "--assigned-model", type=Path,
+            help="Matching finite dry assigned model in topology order for bond orders and formal charges",
+        )
         parser.add_argument("--box-size", nargs=3, type=float, default=[20.0, 20.0, 20.0])
         parser.add_argument("--overlap", type=float, default=5.0)
         parser.add_argument("--padding", type=float, default=5.0)
@@ -1887,7 +1891,7 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
         }
     if "gbsa" in result:
         summary["gbsa_ready"] = result["gbsa"]["ready"]
-    if "geometry" in result:
+    if isinstance(result.get("geometry"), dict):
         summary["geometry_passed"] = result["geometry"]["passed"]
         summary["clash_count"] = result["geometry"]["clash_count"]
         if "electron_count" in result["geometry"]:
@@ -1973,6 +1977,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             args.output_dir,
             receptor_mask=args.receptor_mask,
             frame=args.frame,
+            assigned_model=args.assigned_model,
             box_size=args.box_size,
             overlap=args.overlap,
             padding=args.padding,
@@ -2152,7 +2157,11 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                     recipe.pop("id", None)
             if args.seed is not None:
                 recipe["seed"] = args.seed
-            model = open_epoxides(_read(args.model), recipe)
+            source = _read(args.model)
+            # Apply the same product geometry as in a one-step build. Preserve
+            # the fixed-carbon convention for externally relaxed coordinates.
+            constructed = source.get("metadata", {}).get("geometry_status") == "constructed_unrelaxed"
+            model = open_epoxides(source, recipe, product_geometry=constructed)
         else:
             from .topology import import_amber
 

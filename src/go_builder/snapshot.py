@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 import parmed as pmd
 
-from .complexes import _read_pose, _write_component
-from .model import save_model
+from .complexes import _check_pose_bonds, _read_pose, _write_component
+from .model import load_model, save_model
 from .topology import _check_parameterized, import_amber
 
 
@@ -140,7 +140,7 @@ def cover_boxes(coordinates, *, box_size=(20, 20, 20), overlap=5.0, padding=5.0,
     ]
 
 
-def _frame(topology, coordinate_path, frame):
+def _frame(topology, coordinate_path, frame, selection):
     if type(frame) is not int or frame < 1:
         raise ValueError("frame is a one-based positive integer")
     path = Path(coordinate_path)
@@ -155,26 +155,65 @@ def _frame(topology, coordinate_path, frame):
                 raise ValueError("NetCDF atom count differs from topology")
             if frame > data.shape[0]:
                 raise ValueError("Requested frame exceeds trajectory length")
-            units = str(getattr(data, "units", "angstrom")).lower()
-            if units not in ("angstrom", "angstroms", "a"):
-                raise ValueError(f"Unsupported NetCDF coordinate units: {units}")
-            xyz = np.asarray(data[frame - 1], dtype=float)
+
+            def read_field(name, units, shape):
+                var = nc.variables[name]
+                # Older Amber trajectories may omit unit attributes.
+                unit = str(getattr(var, "units", units[0])).strip().lower()
+                if unit not in units:
+                    raise ValueError(f"Unsupported NetCDF {name} units: {unit}")
+                if var.shape != (data.shape[0], *shape) or var.dimensions[0] != data.dimensions[0]:
+                    raise ValueError(f"Inconsistent NetCDF {name} dimensions")
+                value = var[frame - 1]
+                if np.ma.is_masked(value) or not np.isfinite(value).all():
+                    raise ValueError(f"Missing or nonfinite NetCDF {name} in frame {frame}")
+                return np.asarray(value, dtype=float)
+
+            lengths = ("angstrom", "angstroms", "a", "å")
+            xyz = read_field("coordinates", lengths, (len(topology.atoms), 3))
             if ("cell_lengths" in nc.variables) != ("cell_angles" in nc.variables):
                 raise ValueError("NetCDF cell requires lengths and angles together")
             box = None
             if "cell_lengths" in nc.variables:
                 box = np.r_[
-                    nc.variables["cell_lengths"][frame - 1], nc.variables["cell_angles"][frame - 1]
-                ].astype(float)
-            time = float(nc.variables["time"][frame - 1]) if "time" in nc.variables else None
-            if time is not None and not math.isfinite(time):
-                raise ValueError("Nonfinite trajectory frame time")
+                    read_field("cell_lengths", lengths, (3,)),
+                    read_field("cell_angles", ("degree", "degrees", "deg"), (3,)),
+                ]
+            time = None
+            if "time" in nc.variables:
+                time = float(read_field("time", ("picosecond", "picoseconds", "ps"), ()))
         return xyz, box, time, "amber_netcdf"
     if frame != 1:
         raise ValueError("A restart/PDB contains one frame; use frame=1")
-    xyz, kind = _read_pose(path, topology)
+    if path.suffix.lower() == ".gro":
+        # Parse coordinates in nm with ParmEd's explicit no-bond mode.
+        # GRO has no element column. Never use elements guessed from atom names.
+        lines = path.read_text().splitlines()
+        n = len(topology.atoms)
+        if len(lines) != n + 3 or int(lines[1]) != n:
+            raise ValueError("Expected one complete GRO frame in topology order")
+        for i, (line, atom) in enumerate(zip(lines[2:-1], topology.atoms, strict=True), 1):
+            if (
+                int(line[:5]) != (atom.residue.idx + 1) % 100000
+                or (selection[i - 1] and line[5:10].strip() != atom.residue.name)
+                or (selection[i - 1] and line[10:15].strip() != atom.name)
+                or int(line[15:20]) != i % 100000
+            ):
+                raise ValueError(f"GRO atom/residue identity or order mismatch at atom {i}")
+        cell = [float(v) for v in lines[-1].split()]
+        if len(cell) not in (3, 9) or not np.isfinite(cell).all():
+            raise ValueError("Invalid GRO cell")
+        if len(cell) == 9 and any(cell[3:6]):
+            raise ValueError("GRO cell must use the standard GROMACS vector orientation")
+        gro = pmd.gromacs.GromacsGroFile.parse(str(path), skip_bonds=True)
+        return gro.coordinates, gro.box if any(cell) else None, None, "gro_checked"
+    if path.suffix.lower() not in (".pdb", ".ent", ".rst7", ".rst", ".restrt", ".inpcrd", ".ncrst", ".crd"):
+        raise ValueError("Expected Amber restart, NetCDF, PDB or GRO coordinates")
+    xyz, kind = _read_pose(path, topology, snapshot_selection=selection)
     if kind == "pdb_checked":
         cells = [line for line in path.read_text().splitlines() if line.startswith("CRYST1")]
+        if len(cells) > 1:
+            raise ValueError("Ambiguous PDB cell for snapshot")
         box = (
             None
             if not cells
@@ -189,12 +228,49 @@ def _frame(topology, coordinate_path, frame):
     return xyz, restart.box, time, kind
 
 
+def _checked_chemistry(path, receptor):
+    """Match the assigned dry solute in topology order, independent of model IDs."""
+    model = load_model(path)
+    meta = model.get("metadata", {})
+    atoms = model["atoms"]
+    if (
+        len(atoms) != len(receptor.atoms)
+        or any(model.get("pbc", ()))
+        or any(any(b.get("image", ())) for b in model["bonds"])
+        or meta.get("bond_orders_unknown") or meta.get("formal_charges_unknown")
+    ):
+        raise ValueError("Expected the complete finite assigned model with known chemistry")
+    indices = {}
+    for i, (a, atom) in enumerate(zip(atoms, receptor.atoms, strict=True), 1):
+        if (
+            a["name"] != atom.name or a["element"] != atom.element_name
+            or a["resname"] != atom.residue.name or a.get("atom_type") != atom.type
+            or type(a.get("formal_charge")) is not int
+            or not math.isclose(a.get("charge", math.nan), atom.charge, abs_tol=1e-6)
+        ):
+            raise ValueError(f"Assigned model identity, order or charge mismatch at atom {i}")
+        indices[a["id"]] = i
+    orders = {
+        tuple(sorted((indices[b["a"]], indices[b["b"]]))): b["order"]
+        for b in model["bonds"]
+    }
+    edges = {tuple(sorted((b.atom1.idx + 1, b.atom2.idx + 1))) for b in receptor.bonds}
+    if orders.keys() != edges or len(orders) != len(model["bonds"]):
+        raise ValueError("Assigned model connectivity differs from the receptor topology")
+    if not math.isclose(
+        sum(a["formal_charge"] for a in atoms), sum(a.charge for a in receptor.atoms), abs_tol=1e-4
+    ):
+        raise ValueError("Assigned formal charge differs from the receptor net charge")
+    return atoms, orders, _hash(path)
+
+
 def prepare_docking_receptor(
     topology,
     coordinates,
     output_dir,
     *,
     receptor_mask=":*",
+    assigned_model=None,
     frame=1,
     box_size=(20, 20, 20),
     overlap=5.0,
@@ -208,15 +284,23 @@ def prepare_docking_receptor(
     source = pmd.load_file(str(topology))
     if type(source) is not pmd.amber.AmberParm:
         raise ValueError("A complete standard Amber topology is required")
-    xyz, box, time, kind = _frame(source, coordinates, frame)
+    def receptor_selection():
+        try:
+            return np.asarray(pmd.amber.AmberMask(source, receptor_mask).Selection(), dtype=bool)
+        except (ValueError, TypeError, pmd.exceptions.MaskError) as exc:
+            raise ValueError(f"Invalid receptor mask: {receptor_mask}") from exc
+
+    # Static masks allow solvent or ligand aliases outside the receptor.
+    # A distance mask needs coordinates, so check the entire input first.
+    dynamic = any(c in receptor_mask for c in "<>")
+    selection = np.ones(len(source.atoms), dtype=bool) if dynamic else receptor_selection()
+    xyz, box, time, kind = _frame(source, coordinates, frame, selection)
     if xyz.shape != (len(source.atoms), 3) or not np.isfinite(xyz).all():
         raise ValueError("Snapshot must contain finite coordinates for every topology atom")
     source.coordinates = xyz
     _check_parameterized(source)
-    try:
-        selection = np.asarray(pmd.amber.AmberMask(source, receptor_mask).Selection(), dtype=bool)
-    except (ValueError, TypeError, pmd.exceptions.MaskError) as exc:
-        raise ValueError(f"Invalid receptor mask: {receptor_mask}") from exc
+    if dynamic:
+        selection = receptor_selection()
     if not selection.any():
         raise ValueError("Receptor mask selects no atoms")
     if any(selection[b.atom1.idx] != selection[b.atom2.idx] for b in source.bonds):
@@ -233,14 +317,8 @@ def prepare_docking_receptor(
     selected.coordinates = make_whole(
         raw, [(b.atom1.idx, b.atom2.idx) for b in selected.bonds], _cell(box)
     )
-    for bond in selected.bonds:
-        length = np.linalg.norm(
-            selected.coordinates[bond.atom1.idx] - selected.coordinates[bond.atom2.idx]
-        )
-        if not 0.3 < length < max(3.0, 3 * bond.type.req):
-            raise ValueError(
-                "Invalid/stretched receptor bond after unwrapping; correct snapshot/cell before docking"
-            )
+    _check_pose_bonds(selected, selected.coordinates)
+    chemistry = _checked_chemistry(assigned_model, selected) if assigned_model is not None else None
     selected.box = None
     heavy = np.asarray([a.atomic_number > 1 for a in selected.atoms])
     if not heavy.any():
@@ -256,6 +334,16 @@ def prepare_docking_receptor(
     output_dir.mkdir(parents=True)
     files, verification = _write_component(selected, output_dir / "receptor", radius_label)
     imported = import_amber(files["topology"], files["coordinates"])
+    if chemistry is not None:
+        atoms, orders, digest = chemistry
+        for atom, original in zip(imported["atoms"], atoms, strict=True):
+            atom["formal_charge"] = original["formal_charge"]
+            atom["metadata"]["assigned_model_id"] = original["id"]
+        for bond in imported["bonds"]:
+            bond["order"] = orders[(bond["a"], bond["b"])]
+        imported["metadata"].update(
+            bond_orders_unknown=False, formal_charges_unknown=False, assigned_model_sha256=digest
+        )
     imported["metadata"]["snapshot"] = {
         "source_frame": frame,
         "source_time_ps": time,
@@ -286,6 +374,7 @@ def prepare_docking_receptor(
         "source_frame": frame,
         "source_time_ps": time,
         "source_coordinate_format": kind,
+        "assigned_model_sha256": imported["metadata"].get("assigned_model_sha256"),
         "receptor_mask": receptor_mask,
         "source_atom_ids": (np.flatnonzero(selection) + 1).tolist(),
         "source_cell": None if box is None else np.asarray(box).tolist(),

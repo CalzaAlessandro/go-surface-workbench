@@ -28,6 +28,78 @@ PDBQT. SDF ligand input is checked with RDKit for a valid molecular graph and
 finite 3D coordinates. PDBQT input is checked for parseable atom records; this
 worker does not infer or reconstruct its bond graph.
 
+## From construction or dynamics to a new calculation
+
+Keep the parameterized Amber topology, the assigned chemical model and the
+atom order of each simulation together. A trajectory supplies positions.
+The topology supplies covalent edges, force-field types and partial charges.
+The assigned model supplies formal charges and bond orders. A PDB alone
+cannot reliably recover all three sources of information.
+
+| Intended calculation | Starting point and checks |
+|---|---|
+| Direct MD | Use the parameterized topology with its matching coordinates. Check boundaries and minimize before equilibration. Use an engine that supports bonded images for an infinite sheet. |
+| Direct docking | Run `snapshot` on a finite receptor with its initial or minimized coordinates. Inspect local strain and prepare engine-specific atom types and hydrogens. |
+| Docking followed by MD | Use `complex` with that snapshot's Amber receptor, the independently parameterized ligand and its complete docked pose in the same coordinate system. Inspect contacts, set up solvent and ions as required, then minimize and equilibrate. |
+| Docking on trajectory frames | Choose frames before scoring. Run `snapshot` and `dock` separately for each. Regenerate the search boxes for each conformation. |
+| Frame docking followed by MD | Pair every pose with the exact receptor that supplied its boxes. Retain the frame and pose identifiers through complex assembly and simulation. |
+| QM | For finite systems, check caps, formal charge and spin before using `qm`. For periodic systems, retain the lattice and check the boundary conditions, vacuum, spin and convergence in a periodic electronic-structure code. |
+
+### Recover a finite receptor
+
+Use the original Amber topology with an ordered restart, Amber NetCDF
+trajectory, single-model PDB or single-frame GRO. For GROMACS and OpenMM,
+use the matching Amber parent of the exported system. Extract a complete
+ordered frame first for other trajectory formats. If solvent has already
+been removed, supply the matching dry topology. Otherwise select the whole
+solute by an Amber mask. A mask cannot cut a covalent graft.
+
+```bash
+python -m go_builder snapshot --topology "$TOPOLOGY" --coordinates "$FRAME" \
+  --receptor-mask "$MASK" --assigned-model "$ASSIGNED" --output-dir "$OUTPUT"
+```
+
+For several frames of an Amber NetCDF trajectory, use one-based indices
+and a fresh output directory per frame.
+
+```bash
+for i in 1 101 201; do
+  python -m go_builder snapshot --topology "$TOPOLOGY" --coordinates "$TRAJECTORY" \
+    --frame "$i" --receptor-mask "$MASK" --assigned-model "$ASSIGNED" \
+    --output-dir "${OUTPUT}_${i}" || exit 1
+done
+```
+
+The receptor is made whole along explicit bonds. The exported PDB includes
+CONECT records even when the input from `ambpdb` lacks them. The reader
+accepts missing element fields from `trjconv` only with matching atom names,
+residue names and residue numbering on the retained atoms. A static mask
+allows renamed atoms in discarded components. Keep the original order even
+where names repeat. Coordinate-only trajectories cannot reveal arbitrary
+permutations. GRO coordinates are converted from nm to Å. Amber NetCDF
+coordinates and cell lengths are expected in Å, angles in degrees and time
+in ps. Missing unit attributes imply these conventions.
+
+The optional `--assigned-model` must describe the entire dry selection in
+topology order. The reader verifies atom identities, force-field types,
+charges and the bond graph before transferring formal charges and bond orders
+to the snapshot model for QM. The supplied chemistry must refer to the same
+protonation and oxidation state. Without this input those quantities remain
+unknown. Check the electronic state independently even when the electron
+count and multiplicity agree.
+
+A covalently infinite sheet cannot serve as a whole finite docking receptor.
+Build and parameterize a separate finite model with defined edges. For
+periodic QM, Extended XYZ retains the original cell and periodic axes.
+P1 CIF regenerates the nonperiodic clearance and readers may apply full
+three-dimensional periodicity. Check the actual cell after import.
+
+For complex assembly, retain every ligand atom, including hydrogens.
+A heavy-atom match for docking does not suffice for MD. A pose with missing
+atoms needs separate validated reconstruction before assembly. Check the
+ligand stereochemistry against its ordered reference and use compatible
+Amber radii and 1–4 conventions.
+
 ## Select the docking engine
 
 The default remains Vina:

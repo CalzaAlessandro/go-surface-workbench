@@ -26,6 +26,34 @@ force constant. Equilibrium angles must be acute inside the ring and obtuse
 outside it. These checks detect assignment errors. They cannot establish
 the accuracy of the force constants or predict chemical ring opening.
 
+### From a constructed sheet to an MD system or docking receptor
+
+Amber preparation, direct periodic topology construction, docking snapshot
+extraction and complex assembly screen C–C, C–O, C–H, O–H and O–O bonds for
+gross distortion. The accepted length is 0.65–1.30 times the sum of the
+covalent radii (C 0.76 Å, O 0.66 Å, H 0.31 Å), the same diagnostic used in
+the dry trajectory checks. Direct periodic construction uses explicit bond
+images. Snapshot extraction first reconstructs the whole finite receptor.
+This broad range allows thermal motion. The initial builder retains its
+stricter chemical checks.
+
+The Amber trajectory reader rejects masked or nonfinite values in the selected
+frame and checks the units of coordinates, cell lengths, cell angles and time.
+Omitted units default to ångströms, degrees and picoseconds. Convert other
+units explicitly before extracting the receptor.
+
+The regression set includes a finite anionic sheet with epoxides, hydroxyls
+and a carboxylate. It checks atom identity, coordinates, types and charges
+after receptor extraction and rejects a deliberately distorted epoxide.
+A second case moves an epoxide oxygen into an equivalent lattice image and
+checks that the periodic sheet retains its types and charges. A covalently
+infinite sheet cannot be unwrapped as a finite docking receptor.
+
+A passing geometry check leaves electronic state, local strain and force-field
+accuracy unresolved. Before MD, minimise the intended system and inspect
+residual forces and ring geometry. For docking, verify the receptor protonation,
+hydrogens and atom types in the representation used by the docking engine.
+
 ## Validation before closing a development stage
 
 Record the revision, input hashes, atom mapping, exclusions, reference quality,

@@ -101,7 +101,7 @@ uv run python 08_export_openmm.py --topology work/amber/go.prmtop --coordinates 
 
 Adding `--solvate` also writes a neutralized water box (OPC or TIP3P, 0.15 M NaCl, 10 Å of water around the sheet; a cube for finite sheets) for Amber and GROMACS while keeping the dry system, and reports which cutoffs each engine can use with it; see [docs/REFERENCE.md](docs/REFERENCE.md#explicit-solvent---solvate). Covalently periodic sheets run in GROMACS or OpenMM; `sander`/`pmemd`/`pmemd.cuda` need `--pmemd-periodic` (atoms at the cell boundary held fixed).
 
-Custom user charges can be supplied via `--charge-model custom --charges-json <file>`. The legacy `--preset gaff2_current` option remains available for backwards compatibility. Exported `PDB` and `MOL2` files also support rigid or flexible docking (`AutoDock Vina`, `PatchDock`), while Amber, GROMACS and OpenMM exports cover both gas-phase and explicitly solvated setups.
+Custom user charges can be supplied via `--charge-model custom --charges-json <file>`. The legacy `--preset gaff2_current` option remains available for backwards compatibility. For docking, [prepare a whole finite receptor](docs/DOCKING_BOXES.md#recover-a-finite-receptor) from the parameterized sheet and verify the engine-specific atom types and hydrogens. AutoDock Vina requires a prepared PDBQT receptor and ligand. A covalently periodic sheet needs a separate finite model with chemically defined edges for this workflow. Before MD, [check the starting geometry and minimise the system](VALIDATION.md#from-a-constructed-sheet-to-an-md-system-or-docking-receptor).
 
 ## Outputs
 

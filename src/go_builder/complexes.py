@@ -18,7 +18,7 @@ from parmed.tools.changeradii import ChRad
 
 from .advisory import validate_template_request, write_implicit_solvent_templates
 from .model import write_pdb
-from .topology import _check_parameterized, _verify_parameter_roundtrip
+from .topology import _check_go_bond_length, _check_parameterized, _verify_parameter_roundtrip
 
 
 def _hash(path):
@@ -304,7 +304,19 @@ def _read_sdf(path, structure):
     return coords, "sdf_first_pose_explicit_graph"
 
 
-def _read_pose(path, structure):
+def _check_pose_bonds(structure, xyz):
+    """Check a whole receptor or ligand after restoring Amber atom order."""
+    for bond in structure.bonds:
+        a, b = bond.atom1, bond.atom2
+        length = float(np.linalg.norm(xyz[a.idx] - xyz[b.idx]))
+        _check_go_bond_length(a.element_name, b.element_name, length, a.idx + 1, b.idx + 1)
+        if not 0.3 < length < max(3.0, 3 * bond.type.req):
+            raise ValueError(
+                "Wrapped/stretched intracomponent bonds: provide a complete made-whole docking pose"
+            )
+
+
+def _read_pose(path, structure, *, snapshot_selection=None):
     path = Path(path)
     if path.suffix.lower() == ".pdbqt":
         return _read_pdbqt(path, structure)
@@ -317,24 +329,33 @@ def _read_pose(path, structure):
         records = [line for line in lines if line.startswith(("ATOM  ", "HETATM"))]
         if len(records) != len(structure.atoms):
             raise ValueError("PDB pose atom count differs from complete parameterized topology")
+        snapshot = snapshot_selection is not None
         coords = []
         previous_residue = None
         residue_index = -1
         for index, (line, atom) in enumerate(zip(records, structure.atoms, strict=True), 1):
-            if len(line) < 78 or line[16:17] not in ("", " "):
+            if len(line) < (54 if snapshot else 78) or line[16:17] not in ("", " "):
                 raise ValueError(
                     "PDB pose requires explicit element fields and no alternate locations"
                 )
-            element = pmd.periodic_table.Element[atom.atomic_number]
-            if line[12:16].strip() != atom.name or line[76:78].strip().upper() != element.upper():
+            retained = not snapshot or snapshot_selection[index - 1]
+            # trjconv may omit the element. Only accept that for an ordered MD
+            # snapshot with the Amber topology as the source of identity.
+            field = line[76:78].strip().upper()
+            if retained and (
+                line[12:16].strip() != atom.name
+                or ((field or not snapshot) and field != atom.element_name.upper())
+            ):
                 raise ValueError(
                     f"PDB pose atom identity/name/element/order mismatch at atom {index}"
                 )
+            if snapshot and retained and not field and line[22:26].strip() != str(atom.residue.idx + 1):
+                raise ValueError(f"Unlabelled PDB element requires matching residue number at atom {index}")
             residue_key = (line[21:22], line[22:26], line[26:27])
             if residue_key != previous_residue:
                 residue_index += 1
                 previous_residue = residue_key
-            if residue_index != atom.residue.idx or line[17:20].strip() != atom.residue.name[:3]:
+            if residue_index != atom.residue.idx or (retained and line[17:20].strip() != atom.residue.name[:3]):
                 raise ValueError(f"PDB pose residue identity/order mismatch at atom {index}")
             try:
                 coords.append([float(line[start : start + 8]) for start in (30, 38, 46)])
@@ -436,13 +457,7 @@ def _load_component(topology, coordinates, reference_coordinates=None):
             active_scaling.add((round(value.scee, 7), round(value.scnb, 7)))
     if len(active_scaling) > 1:
         raise ValueError("Mixed proper-torsion SCEE/SCNB protocols require explicit validation")
-    if any(
-        np.linalg.norm(xyz[b.atom1.idx] - xyz[b.atom2.idx]) > max(3.0, 3 * b.type.req)
-        for b in structure.bonds
-    ):
-        raise ValueError(
-            "Wrapped/stretched intracomponent bonds: provide a complete made-whole docking pose"
-        )
+    _check_pose_bonds(structure, xyz)
     structure.box = None
     return structure, {
         "source_topology": str(topology.resolve()),

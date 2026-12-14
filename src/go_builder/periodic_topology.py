@@ -215,7 +215,7 @@ def load_v3_frcmod_parameters(
 
 def validate_periodic_model(model: dict[str, Any], *, require_periodic: bool = True) -> dict[str, Any]:
     """Validate periodic lattice cell, covalent graph, and 1-2/1-3/1-4 MIC unambiguity."""
-    from .topology import _validate_graph
+    from .topology import _check_go_bond_length, _validate_graph
 
     _validate_graph(model)
     pbc_raw = model.get("pbc")
@@ -303,6 +303,9 @@ def validate_periodic_model(model: dict[str, Any], *, require_periodic: bool = T
                     f"Bond ({b['a']}, {b['b']}) vector with image {img} disagrees with MIC geometry "
                     f"(len={d_exp:.4f} A, mic_err={err:.2e} A)"
                 )
+        else:
+            d_exp = float(np.linalg.norm(coords[j] - coords[i]))
+        _check_go_bond_length(atoms[i]["element"], atoms[j]["element"], d_exp, b["a"], b["b"])
 
     if is_periodic and cell is not None and inv_cell is not None:
         # Shortest bond-graph distances <= 3 across periodic lattice

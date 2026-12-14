@@ -129,6 +129,23 @@ def _periodic_edges(model):
     return any(any(b.get("image", [0, 0, 0])) for b in model["bonds"])
 
 
+# Same generous C/H/O envelope as the dry GO trajectory screen, in angstroms.
+_GO_RADII = {"H": 0.31, "C": 0.76, "O": 0.66}
+
+
+def _check_go_bond_length(left, right, length, i, j):
+    """Screen gross distortions without applying construction tolerances to MD frames."""
+    if left not in _GO_RADII or right not in _GO_RADII or left == right == "H":
+        return
+    total = _GO_RADII[left] + _GO_RADII[right]
+    if not 0.65 * total <= length <= 1.30 * total:
+        raise ValueError(
+            f"Implausible {left}-{right} bond at atoms {i}-{j}: {length:.4f} A "
+            f"outside [{0.65 * total:.4f}, {1.30 * total:.4f}] A. "
+            "Check atom order, coordinates and periodic images."
+        )
+
+
 def _validate_graph(model):
     atoms = model.get("atoms", [])
     if not atoms:
@@ -258,6 +275,12 @@ def prepare_amber(
         raise ValueError(
             "Amber export rejects periodic bond image/winding graphs; use a finite H-capped sheet. "
             "Periodic solvent around a finite sheet is a separate supported topology representation."
+        )
+    atoms_by_id = {a["id"]: a for a in model["atoms"]}
+    for bond in model["bonds"]:
+        a, b = atoms_by_id[bond["a"]], atoms_by_id[bond["b"]]
+        _check_go_bond_length(
+            a["element"], b["element"], math.dist(a["position"], b["position"]), a["id"], b["id"]
         )
     if radii not in ("bondi", "mbondi", "mbondi2", "mbondi3"):
         raise ValueError("Unsupported GB radii set")

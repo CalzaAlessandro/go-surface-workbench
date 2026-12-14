@@ -122,6 +122,9 @@ def prepare_qm(
     comparison protocol, not a reconstruction of CURRENT's unknown QM method.
     """
     out = _directory(output_dir)
+    meta = model.get("metadata", {})
+    if meta.get("bond_orders_unknown") or meta.get("formal_charges_unknown"):
+        raise ValueError("QM requires known bond orders and formal charges. Supply the assigned model during snapshot extraction.")
     if any(model.get("pbc", [False, False, False])):
         raise ValueError(
             "Periodic sheets cannot be Gaussian finite references; build an H-capped fragment"

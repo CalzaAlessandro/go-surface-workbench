@@ -72,6 +72,10 @@ def test_netcdf_frame_is_one_based_and_preserves_actual_three_dimensional_pose(t
             original.coordinates + [0, 0, 7],
         ]
         nc.createVariable("time", "f8", ("frame",))[:] = [10, 20]
+        for name, value, units in (("cell_lengths", 20, "angstrom"), ("cell_angles", 90, "degree")):
+            var = nc.createVariable(name, "f8", ("frame", "spatial"))
+            var.units = units
+            var[:] = value
     result = prepare_docking_receptor(top, trajectory, tmp_path / "frame2", frame=2)
     receptor = pmd.load_file(result["topology"], xyz=result["coordinates"])
     assert receptor.coordinates == pytest.approx(original.coordinates + [0, 0, 7], abs=1e-6)
@@ -91,3 +95,210 @@ def test_invalid_or_excessive_box_requests_are_explicit(options):
             box_size=options.pop("box_size", [12, 12, 12]),
             **options,
         )
+
+
+def _go_flake(periodic=False):
+    from go_builder.build import build_sheet
+
+    return build_sheet(dict(
+        nx=5, ny=8, seed=431, clar=True, pbc=[periodic, periodic, False],
+        groups={"OH": 4, "epoxide": 4, **({} if periodic else {"COO": 1})},
+    ))
+
+
+def _epoxide(model):
+    return next(g for g in model["metadata"]["groups"] if g["type"] == "epoxide")
+
+
+@pytest.mark.parametrize("periodic", [False, True])
+def test_direct_topology_rejects_stretched_epoxide_even_with_correct_graph(periodic):
+    from go_builder.periodic_topology import build_v3_parmed_structure
+
+    model = _go_flake(periodic)
+    ep = _epoxide(model)
+    atom = next(a for a in model["atoms"] if a["id"] == ep["oxygen_id"])
+    atom["position"][2] += ep["face"] * 1.25
+    with pytest.raises(ValueError, match="Implausible.*bond"):
+        build_v3_parmed_structure(model, preset="gaff2_v3.0.1", allow_finite=True)
+
+
+def test_finite_amber_preparation_checks_bonds_even_without_cell(tmp_path):
+    from go_builder.topology import prepare_amber
+
+    model = _go_flake()
+    model["cell"] = None
+    ep = _epoxide(model)
+    atom = next(a for a in model["atoms"] if a["id"] == ep["oxygen_id"])
+    atom["position"][2] -= ep["face"] * 1.25
+    with pytest.raises(ValueError, match="Implausible.*bond"):
+        prepare_amber(model, tmp_path / "bad", preset="gaff2_v3.0.1")
+    assert not (tmp_path / "bad").exists()
+
+
+def test_go_snapshot_preserves_finite_epoxides_and_rejects_bad_frame(tmp_path):
+    from go_builder.periodic_topology import build_v3_parmed_structure
+
+    model = _go_flake()
+    p, _, meta = build_v3_parmed_structure(model, preset="gaff2_v3.0.1", allow_finite=True)
+    top = tmp_path / "go.parm7"
+    p.save(str(top))
+    crd = tmp_path / "go.rst7"
+    p.save(str(crd))
+    frame = prepare_docking_receptor(top, crd, tmp_path / "good")
+    reread = pmd.load_file(frame["topology"], xyz=frame["coordinates"])
+    assert reread.coordinates == pytest.approx(p.coordinates, abs=1e-6)
+    assert frame["net_charge"] == pytest.approx(-1, abs=1e-6)
+    assert [a.type for a in reread.atoms] == [a.type for a in p.atoms]
+    assert [a.charge for a in reread.atoms] == pytest.approx([a.charge for a in p.atoms], abs=1e-7)
+    assert frame["source_atom_ids"] == list(range(1, len(p.atoms) + 1))
+    ep = _epoxide(model)
+    idx = list(meta["topology_index_to_model_id"]).index(ep["oxygen_id"])
+    xyz = p.coordinates.copy()
+    xyz[idx, 2] += ep["face"] * 1.25
+    p.coordinates = xyz
+    bad = tmp_path / "stretched.rst7"
+    p.save(str(bad))
+    with pytest.raises(ValueError, match="Implausible.*bond"):
+        prepare_docking_receptor(top, bad, tmp_path / "rejected")
+    assert not (tmp_path / "rejected").exists()
+
+
+def test_periodic_go_reimaged_epoxide_valid_for_md_but_not_finite_docking(tmp_path):
+    from go_builder.periodic_topology import build_v3_parmed_structure
+
+    model = _go_flake(periodic=True)
+    original, _, _ = build_v3_parmed_structure(model, preset="gaff2_v3.0.1")
+    oxygen = _epoxide(model)["oxygen_id"]
+    atom = next(a for a in model["atoms"] if a["id"] == oxygen)
+    atom["position"][0] += model["cell"][0][0]
+    for bond in model["bonds"]:
+        bond["image"][0] += int(bond["a"] == oxygen) - int(bond["b"] == oxygen)
+    moved, _, _ = build_v3_parmed_structure(model, preset="gaff2_v3.0.1")
+    assert [a.charge for a in moved.atoms] == pytest.approx([a.charge for a in original.atoms])
+    assert [a.type for a in moved.atoms] == [a.type for a in original.atoms]
+    top, crd = tmp_path / "periodic.parm7", tmp_path / "periodic.rst7"
+    moved.save(str(top))
+    moved.save(str(crd))
+    with pytest.raises(ValueError, match="winding"):
+        prepare_docking_receptor(top, crd, tmp_path / "rejected")
+    assert not (tmp_path / "rejected").exists()
+
+
+@pytest.mark.parametrize("field", ["coordinates", "cell_lengths", "cell_angles", "time"])
+@pytest.mark.parametrize("problem", ["masked", "units"])
+def test_snapshot_rejects_missing_or_mislabelled_frame_data(tmp_path, field, problem):
+    from netCDF4 import Dataset
+
+    top, crd = methane(tmp_path, "source")
+    xyz = pmd.load_file(str(top), xyz=str(crd)).coordinates
+    path = tmp_path / "source.nc"
+    with Dataset(path, "w") as nc:
+        nc.createDimension("frame", 1)
+        nc.createDimension("atom", len(xyz))
+        nc.createDimension("spatial", 3)
+        for name, dims, value, units, wrong in (
+            ("coordinates", ("atom", "spatial"), xyz, "angstrom", "nm"),
+            ("cell_lengths", ("spatial",), [20, 20, 20], "angstrom", "nm"),
+            ("cell_angles", ("spatial",), [90, 90, 90], "degree", "radian"),
+            ("time", (), 10, "picosecond", "fs"),
+        ):
+            # A missing value can be numerically indistinguishable from a valid one.
+            masked = name == field and problem == "masked"
+            fill = float(np.asarray(value).flat[0]) if masked else None
+            var = nc.createVariable(name, "f8", ("frame", *dims), fill_value=fill)
+            var.units = wrong if name == field and problem == "units" else units
+            var[0] = value
+    with pytest.raises(ValueError, match="NetCDF"):
+        prepare_docking_receptor(top, path, tmp_path / "rejected")
+    assert not (tmp_path / "rejected").exists()
+
+
+@pytest.mark.parametrize("suffix", ["pdb", "gro"])
+def test_ordered_frame_without_elements_or_bonds_uses_topology(tmp_path, suffix):
+    top, crd = methane(tmp_path, "input")
+    mol = pmd.load_file(str(top), xyz=str(crd))
+    mol.box = [30, 30, 30, 90, 90, 90]
+    path = tmp_path / f"trjconv.{suffix}"
+    if suffix == "pdb":
+        mol.save(str(path))
+        records = [s[:66] for s in path.read_text().splitlines() if s.startswith(("ATOM", "HETATM"))]
+        index = 1
+    else:
+        pmd.gromacs.GromacsGroFile.write(mol, str(path), combine=True)
+        records = path.read_text().splitlines()
+        index = 3
+    path.write_text("\n".join(records) + "\n")
+    result = prepare_docking_receptor(top, path, tmp_path / "out")
+    out = pmd.load_file(result["topology"], xyz=result["coordinates"])
+    assert out.coordinates == pytest.approx(mol.coordinates, abs=0.0051)
+    assert len(out.bonds) == len(mol.bonds)
+    assert "CONECT" in (tmp_path / "out" / "receptor.pdb").read_text()
+    records[index:index+2] = reversed(records[index:index+2])
+    path.write_text("\n".join(records) + "\n")
+    with pytest.raises(ValueError, match="order"):
+        prepare_docking_receptor(top, path, tmp_path / "bad")
+
+
+def test_go_frame_to_qm_and_complex_uses_assigned_chemistry(tmp_path):
+    from go_builder.cli import main
+    from go_builder.complexes import assemble_complex
+    from go_builder.model import load_model, save_model
+    from go_builder.qm import prepare_qm
+    from go_builder.topology import prepare_amber
+
+    direct = prepare_amber(_go_flake(), tmp_path / "go", run=True, preset="gaff2_v3.0.1")
+    top, crd = direct["topology"], tmp_path / "frame.rst7"
+    mol = pmd.load_file(top, xyz=direct["coordinates"])
+    mol.coordinates = mol.coordinates + [0, 0, 2]
+    mol.save(str(crd))
+    plain = prepare_docking_receptor(top, crd, tmp_path / "plain")
+    with pytest.raises(ValueError, match="known bond orders"):
+        prepare_qm(load_model(plain["model"]), tmp_path / "unknown")
+    template = direct["assigned_model"]
+    assigned = load_model(template)
+    dest = tmp_path / "snapshot"
+    assert main("snapshot", ["--topology", str(top), "--coordinates", str(crd),
+                              "--assigned-model", str(template), "--output-dir", str(dest)]) == 0
+    restored = load_model(dest / "receptor.json")
+    assert sum(a["formal_charge"] for a in restored["atoms"]) == -1
+    assert [a["metadata"]["assigned_model_id"] for a in restored["atoms"]] == [
+        a["id"] for a in assigned["atoms"]
+    ]
+    assert np.asarray([a["position"] for a in restored["atoms"]]) == pytest.approx(mol.coordinates, abs=1e-6)
+    assert main("qm", ["--model", str(dest / "receptor.json"), "--output-dir", str(tmp_path / "qm")]) == 0
+    assert "\n-1 1\n" in (tmp_path / "qm" / "reference.gjf").read_text()
+    lig, pose = methane(tmp_path, "probe", (9, 9, 9), radii="mbondi2")
+    result = assemble_complex(dest / "receptor.parm7", dest / "receptor.rst7",
+                              [lig], [pose], tmp_path / "complex")
+    reread = pmd.load_file(result["complex_topology"], xyz=result["complex_coordinates"])
+    n = len(mol.atoms)
+    assert reread.coordinates[:n] == pytest.approx(mol.coordinates, abs=1e-6)
+    assert len(reread.bonds) == len(mol.bonds) + 4
+    assert all((b.atom1.idx < n) == (b.atom2.idx < n) for b in reread.bonds)
+    assigned["atoms"][0]["charge"] += 0.1
+    wrong = tmp_path / "wrong.json"
+    save_model(assigned, wrong)
+    with pytest.raises(ValueError, match="charge mismatch"):
+        prepare_docking_receptor(top, crd, tmp_path / "bad", assigned_model=wrong)
+    assert not (tmp_path / "bad").exists()
+
+
+def test_pdb_alias_only_allowed_in_discarded_component(tmp_path):
+    from go_builder.complexes import assemble_complex
+
+    rec, rc = methane(tmp_path, "receptor")
+    lig, lc = methane(tmp_path, "probe", (6, 0, 0))
+    merged = assemble_complex(rec, rc, [lig], [lc], tmp_path / "complex")
+    top = merged["complex_topology"]
+    structure = pmd.load_file(top, xyz=merged["complex_coordinates"])
+    pdb = tmp_path / "frame.pdb"
+    structure.atoms[6].name = "H"
+    structure.save(str(pdb))
+    with pytest.raises(ValueError, match="order"):
+        prepare_docking_receptor(top, pdb, tmp_path / "all")
+    result = prepare_docking_receptor(top, pdb, tmp_path / "selected", receptor_mask=":1")
+    assert result["source_atom_ids"] == [1, 2, 3, 4, 5]
+    structure.atoms[1].name = "H"
+    structure.save(str(pdb), overwrite=True)
+    with pytest.raises(ValueError, match="order"):
+        prepare_docking_receptor(top, pdb, tmp_path / "bad", receptor_mask=":1")
