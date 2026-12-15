@@ -21,6 +21,7 @@
 - [Features](#features)
 - [Installation & quickstart](#installation--quickstart)
 - [Usage](#usage)
+- [Tutorial for MD, docking, restarts and QM](#tutorial-for-md-docking-restarts-and-qm)
 - [Outputs](#outputs)
 - [Chemistry & validation](#chemistry--validation)
 - [Roadmap](#roadmap)
@@ -102,6 +103,149 @@ uv run python 08_export_openmm.py --topology work/amber/go.prmtop --coordinates 
 Adding `--solvate` also writes a neutralized water box (OPC or TIP3P, 0.15 M NaCl, 10 Å of water around the sheet; a cube for finite sheets) for Amber and GROMACS while keeping the dry system, and reports which cutoffs each engine can use with it; see [docs/REFERENCE.md](docs/REFERENCE.md#explicit-solvent---solvate). Covalently periodic sheets run in GROMACS or OpenMM; `sander`/`pmemd`/`pmemd.cuda` need `--pmemd-periodic` (atoms at the cell boundary held fixed).
 
 Custom user charges can be supplied via `--charge-model custom --charges-json <file>`. The legacy `--preset gaff2_current` option remains available for backwards compatibility. For docking, [prepare a whole finite receptor](docs/DOCKING_BOXES.md#recover-a-finite-receptor) from the parameterized sheet and verify the engine-specific atom types and hydrogens. AutoDock Vina requires a prepared PDBQT receptor and ligand. A covalently periodic sheet needs a separate finite model with chemically defined edges for this workflow. Before MD, [check the starting geometry and minimise the system](VALIDATION.md#from-a-constructed-sheet-to-an-md-system-or-docking-receptor).
+
+## Tutorial for MD, docking, restarts and QM
+
+Use an installed package, Bash and Python. Keep one topology and atom order per
+system. A frame provides positions. The matching Amber topology supplies
+bonds, types and partial charges. The assigned chemical model supplies bond
+orders and formal charges. Never reconstruct GO connectivity from distances.
+
+### 1. Prepare the sheet and choose a starting state
+
+Set `MODEL` to a finite, chemically reviewed sheet from the build step and
+`AMBER_OUT` to a new destination. This example uses the development preset.
+The shell helper reads fields from the machine-readable reports.
+
+```bash
+set -euo pipefail
+report_value() {
+  python -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"
+}
+amber=$(python -m go_builder amber --model "$MODEL" --output-dir "$AMBER_OUT" \
+  --preset gaff2_v3.0.1 --radii mbondi2 --run --json)
+TOP=$(report_value topology <<< "$amber")
+FRAME=$(report_value coordinates <<< "$amber")
+ASSIGNED=$(report_value assigned_model <<< "$amber")
+MASK=':*'
+```
+
+For direct MD, check the charge and periodic cell, add solvent and ions as
+needed, minimize and equilibrate the complete system. Preserve the resulting
+topology together with its trajectory and restart state. For direct docking,
+use the dry starting coordinates above or a reviewed minimized geometry.
+A covalently infinite sheet requires an engine with periodic bonded terms.
+Build a separate finite model with defined edges for finite-receptor docking.
+
+### 2. Recover the receptor from one or several conformations
+
+Set `SNAP` to a fresh destination. For a single extracted frame, set `FRAME`
+to an Amber restart, a single-model PDB from ambpdb or OpenMM, or a GRO or PDB
+from GROMACS. Keep the atom order of the matching Amber parent. If the frame
+includes solvent or a previous ligand, change `TOP` to the complete system
+topology and `MASK` to the dry receptor selection. The assigned model must
+match that selection. Never cut a covalent graft.
+
+```bash
+recover_receptor() {
+  python -m go_builder snapshot --topology "$TOP" --coordinates "$1" \
+    --frame "$2" --receptor-mask "$MASK" --assigned-model "$ASSIGNED" \
+    --output-dir "$3" --json
+}
+snapshot=$(recover_receptor "$FRAME" 1 "$SNAP")
+```
+
+For an Amber NetCDF trajectory, set `TRAJECTORY` and `SERIES` and choose
+one-based indices within its length. Save a separate report for every frame.
+For other formats, export one ordered frame at a time and use index 1.
+
+```bash
+frames=()
+for i in 1 101 201; do
+  frames[$i]=$(recover_receptor "$TRAJECTORY" "$i" "${SERIES}_${i}")
+done
+snapshot=${frames[101]}
+```
+
+Run the following steps separately for each chosen report. Check the source
+atom selection, net charge, ring geometry and receptor coordinates. The
+recovered PDB includes explicit CONECT records even if the input lacked them.
+
+### 3. Dock and return a pose to MD
+
+Set `LIGAND_SDF` to a prepared 3D ligand with a single conformer and
+`DOCK_OUT` to a new destination. This prepares a GNINA run for review.
+
+```bash
+BOXES=$(report_value boxes_file <<< "$snapshot")
+RECEPTOR=$(dirname "$BOXES")/$(report_value receptor_pdb <<< "$snapshot")
+python -m go_builder dock --engine gnina --boxes "$BOXES" \
+  --receptor "$RECEPTOR" --ligand "$LIGAND_SDF" --output-dir "$DOCK_OUT"
+```
+
+To execute, repeat with `--run` and a fresh destination after checking the
+engine installation. For Vina use `--engine vina` and prepared receptor and
+ligand PDBQT inputs. PatchDock requires an external run. Recover the complete
+ligand in the receptor coordinate system before assembly. Preserve the
+selected frame, pose, box and seed. Engine-specific protonation, hydrogen
+handling and atom typing require independent checks.
+
+Set `POSE` to a single selected all-atom SDF pose, `LIG_TOP` to the ligand
+Amber topology and `LIG_REF` to its ordered pre-docking reference. Use
+compatible radii and 1–4 conventions. Stop if atoms are missing or
+stereochemistry has changed. Choose a new `COMPLEX_OUT`.
+
+```bash
+complex=$(python -m go_builder complex \
+  --receptor-topology "$(report_value topology <<< "$snapshot")" \
+  --receptor-coordinates "$(report_value coordinates <<< "$snapshot")" \
+  --ligand-topology "$LIG_TOP" --ligand-coordinates "$POSE" \
+  --ligand-reference-coordinates "$LIG_REF" --output-dir "$COMPLEX_OUT" --json)
+COMPLEX_TOP=$(report_value complex_topology <<< "$complex")
+COMPLEX_COORD=$(report_value complex_coordinates <<< "$complex")
+```
+
+Inspect the dry complex for contacts and unintended cross-bonds. Adding the
+ligand changes the Hamiltonian. Start a new simulation with the complex
+topology, prepare solvent and ions, minimize, initialize velocities and
+equilibrate. For another docking round, return to step 2 with the new system
+topology and the receptor mask appropriate to its current numbering.
+
+### 4. Resume an interrupted simulation of the same system
+
+Keep the original engine setup and checkpoint for the sheet or the complex.
+A PDB or GRO snapshot alone cannot restore the complete dynamical state.
+
+- **Amber** — retain a restart with velocities and the appropriate box. Use
+  the matching topology and continuation controls for the same ensemble.
+- **GROMACS** — retain the checkpoint and matching run input. Check output
+  continuity and the restart step before joining trajectory segments.
+- **OpenMM** — save a checkpoint during the run. Recreate a compatible
+  simulation on the same platform, load the checkpoint, inspect the restored
+  step and time, then continue without resetting positions or velocities.
+
+Check for duplicate or missing steps, changes in box or temperature and
+discontinuities in energy. Keep an uninterrupted control for comparison.
+Restart equivalence and docking with real charged partners remain validation
+targets for each engine.
+
+### 5. Prepare a finite QM calculation
+
+Set `CHARGE`, `MULTIPLICITY`, `METHOD`, `BASIS` and `QM_OUT` after reviewing
+caps, protonation and the electronic state. Use the recovered chemical model
+for a snapshot or the original capped model for the initial sheet.
+
+```bash
+python -m go_builder qm --model "$(report_value model <<< "$snapshot")" \
+  --total-charge "$CHARGE" --multiplicity "$MULTIPLICITY" \
+  --method "$METHOD" --basis "$BASIS" --output-dir "$QM_OUT"
+```
+
+This prepares a finite single point. Check wavefunction stability before
+using an electrostatic potential. For a periodic QM calculation export
+Extended XYZ with the lattice and periodic axes, then verify vacuum, cell,
+spin and convergence in the target code. P1 CIF may change the vacuum and
+be read with three-dimensional periodicity.
 
 ## Outputs
 
