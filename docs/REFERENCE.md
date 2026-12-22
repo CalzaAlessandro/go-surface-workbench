@@ -52,6 +52,10 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `check_model.py` | Inspects molecular graphs, GBSA prerequisites, and selection masks |
 | `update_alignment.py` | Audits and migrates CPPTRAJ alignment inputs with automatic backups |
 
+Output prefixes may contain dots: `--output-prefix go_oc0.35` writes
+`go_oc0.35.top`. Only a file extension such as `.top`, `.data` or `.xml` at
+the end of the prefix is replaced.
+
 All commands are accessible via the `go.py` unified CLI: `fragment`, `build`,
 `functionalize`, `amber`, `gromacs`, `openmm`, `audit`, `qm`, `esp-import`, `esp`, `import`,
 `check`, `snapshot`, `dock`, `complex`, `alignment`, `decompose`, `graft-template`. Run `go.py <command> --help`
@@ -575,12 +579,19 @@ manifest). All present presets add 0.0195 Å to `ga-ga`, so graphene keeps C–C
 1.420 Å; finite sheets never get it. A new preset has no shift unless it declares one.
 
 A finite flake can be prepared without a box (`IFBOX=0`). Its graphical
-bounding cell has no physical role. For explicit periodic solvent, solvation
+bounding cell has no physical role. The GROMACS export then writes a box that
+leaves 4 nm of vacuum between images and says so (`box_notice`); a box already
+in the Amber files is kept. For explicit periodic solvent, solvation
 creates the simulation box (`IFBOX=1`). A sheet bonded to its images already
 has a cell in the dry topology. Supply its exact in-plane lengths as
 `periodic_cell=periodic_cell_xy(model)` to `solvate_amber`. Solvation preserves
 these lengths and sets the height. The dry topology and coordinates must agree.
 The writer checks every minimum-image solute bond vector after solvation.
+
+A periodic sheet without charges (pristine graphene) gets a LAMMPS input
+without `kspace_style`, because PPPM stops on an uncharged system. If you add
+charged molecules, use `lj/cut/coul/long` and `pppm` as in the other inputs
+(`kspace_notice`).
 
 PBC for nonbonded interactions alone cannot preserve a covalent seam.
 Use GROMACS (`periodic-molecules = yes`) or the direct periodic OpenMM

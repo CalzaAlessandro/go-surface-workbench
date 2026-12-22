@@ -1788,6 +1788,28 @@ def _upgrade_gromacs_precision(
     return updated_bonds
 
 
+_OUTPUT_EXTENSIONS = {
+    ".top", ".itp", ".gro", ".data", ".in", ".lmp", ".xml", ".pdb", ".prmtop", ".inpcrd", ".json",
+}
+FINITE_GRO_MARGIN_NM = 2.0  # vacuum on every side of a finite sheet, as in the LAMMPS export
+
+
+def _output_path(prefix, suffix):
+    """Add an extension to an output prefix; only a known file extension is replaced (go_oc0.35 stays)."""
+    prefix = Path(prefix)
+    name = prefix.stem if prefix.suffix.lower() in _OUTPUT_EXTENSIONS else prefix.name
+    return prefix.with_name(name + suffix)
+
+
+def _widen_finite_gro_box(gro_path, coordinates):
+    """Replace the box of a .gro written without one: ParmEd leaves only 0.5 nm to the next image."""
+    box = np.ptp(np.asarray(coordinates, dtype=float), axis=0) * 0.1 + 2 * FINITE_GRO_MARGIN_NM
+    lines = gro_path.read_text(encoding="utf-8").splitlines()
+    lines[-1] = "".join(f"{v:10.5f}" for v in box)
+    gro_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return [float(v) for v in lines[-1].split()]
+
+
 def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, model=None):
     """Convert the same complete Amber parameterization with ParmEd.
 
@@ -1801,7 +1823,7 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
         )
     prefix = Path(output_prefix).resolve()
     paths = {
-        key: prefix.with_suffix(suffix)
+        key: _output_path(prefix, suffix)
         for key, suffix in [
             ("top", ".top"),
             ("itp", ".itp"),
@@ -1848,6 +1870,15 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
                 staged["top"], staged["itp"], structure, converted
             )
             structure.save(str(staged["gro"]), overwrite=False)
+            box_report = {}
+            if structure.box is None:
+                box_report = {
+                    "gro_box_nm": _widen_finite_gro_box(staged["gro"], structure.coordinates),
+                    "box_notice": (
+                        f"The Amber files have no box: the .gro box leaves {2 * FINITE_GRO_MARGIN_NM:g} nm of vacuum "
+                        "between images. For a simulation in water prepare the system with --solvate."
+                    ),
+                }
             roundtrip = pmd.load_file(str(staged["top"]), xyz=str(staged["gro"]))
             verification = _verify_parameter_roundtrip(
                 structure, roundtrip, top_path=staged["top"]
@@ -1869,6 +1900,7 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
                 itp_bond_precision_upgraded=bonds_upgraded,
                 preset=upstream["preset"],
                 **_upstream_notice(upstream),
+                **box_report,
                 charge_model=upstream["charge_model"],
                 atom_count=len(structure.atoms),
                 bond_count=len(structure.bonds),
@@ -2665,8 +2697,8 @@ def export_openmm(
     xml_path = Path(output_xml).resolve()
     paths = {
         "xml": xml_path,
-        "manifest": xml_path.with_suffix(".manifest.json"),
-        "provenance": xml_path.with_suffix(".provenance.json"),
+        "manifest": _output_path(xml_path, ".manifest.json"),
+        "provenance": _output_path(xml_path, ".provenance.json"),
     }
     if any(p.exists() for p in paths.values()):
         raise FileExistsError("OpenMM export files already exist; choose a fresh output path")
