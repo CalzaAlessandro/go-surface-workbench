@@ -99,6 +99,25 @@ def base_preset(preset: str) -> str:
     return PATCH_PARENTS.get(preset, preset)
 
 
+def preset_notice(preset: str | None, *, grafted: bool = False) -> dict[str, str]:
+    """``{"preset_notice": sentence}`` for a superseded preset, to merge into a result; else empty."""
+    for patch, parent in PATCH_PARENTS.items():
+        if preset == parent:
+            advice = ("the corrected presets do not cover grafted sheets yet" if grafted
+                      else f"use {patch} unless you reproduce earlier work")
+            return {"preset_notice": f"{parent} is superseded: its energy depends on atom order; {advice}"}
+    return {}
+
+
+def graft_preset_error(preset: str) -> str:
+    """Why a corrected preset cannot start a grafted sheet."""
+    return (
+        f"{preset} cannot be used for grafted sheets: it averages the improper torsions of every sp2 carbon, and "
+        f"LEaP, which builds grafted sheets, writes one per centre. Use {base_preset(preset)}: same atom types and "
+        "charges, but its energy depends on atom order"
+    )
+
+
 FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
     "gaff2_v3": {
         "name": "gaff2_v3",

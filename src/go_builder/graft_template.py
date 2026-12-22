@@ -15,7 +15,15 @@ from pathlib import Path
 
 import numpy as np
 
-from .ff_v3 import assign_gaff2_v3, assign_gaff2_v31, assign_gaff2_v32, resolve_force_field_preset
+from .ff_v3 import (
+    PATCH_PARENTS,
+    assign_gaff2_v3,
+    assign_gaff2_v31,
+    assign_gaff2_v32,
+    graft_preset_error,
+    preset_notice,
+    resolve_force_field_preset,
+)
 from .graft_residues import _SIDE_CHAINS
 from .model import adjacency, canonical_bond
 
@@ -135,6 +143,8 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
     if output_dir.exists():
         raise FileExistsError(f"Choose a fresh template directory: {output_dir}")
     preset = resolve_force_field_preset(preset)
+    if preset in PATCH_PARENTS:
+        raise ValueError(graft_preset_error(preset))
     if preset not in _ASSIGN:
         raise ValueError(f"Graft templates start from {', '.join(_ASSIGN)}")
     events = [e for e in model.get("metadata", {}).get("events", []) if e.get("operation") == "open_epoxide"
@@ -222,4 +232,5 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
         "template": str(output_dir / "template.json"), "frcmod": str(frcmod),
         "terms": str(output_dir / "terms_to_cover.txt"), "atoms": len(entries), "blank_atoms": len(blank),
         "protein_charges_prefilled": protein, "charge_budget": template["charge_budget"],
+        **preset_notice(preset, grafted=True),
     }  # fmt: skip

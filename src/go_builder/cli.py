@@ -360,7 +360,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             "--groups",
             type=str,
             metavar="SPEC",
-            help="Explicit group counts or percentages (e.g. OH=10,epoxide=8 or OH=15%%). Optional edge motifs (outer edges and hole rims): phenol, ether, lactone, lactol (lactol: needs the provisional gaff2_v3.2 preset).",
+            help="Explicit group counts or percentages (e.g. OH=10,epoxide=8 or OH=15%%). Optional edge motifs (outer edges and hole rims): phenol, ether, lactone, lactol (lactol: needs the provisional gaff2_v3.2.1 preset).",
         )
 
         react_group = parser.add_argument_group("Epoxide Reactions (after decoration)")
@@ -532,7 +532,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             default=None,
             help=(
                 "AMBER development default: gaff2_v3.0.1. Edge extensions: gaff2_v3.1.1 and gaff2_v3.2.1. "
-                "Use --run or --direct-periodic for averaged impropers. Earlier presets retain order dependence."
+                "Use --run or --direct-periodic for averaged impropers. Earlier presets stay usable, but their energy depends on atom order."
             ),
         )
         parser.add_argument(
@@ -563,7 +563,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument(
             "--direct-periodic",
             action="store_true",
-            help="Directly build periodic Amber prmtop/inpcrd from gaff2_v3/v3.1 frcmod without tleap",
+            help="Directly build periodic Amber prmtop/inpcrd from the preset's frcmod without tleap",
         )
         _add_solvent_template_arguments(parser)
         _add_solvation_arguments(parser)
@@ -701,7 +701,12 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
     elif stage == "graft-template":
         parser.add_argument("--model", required=True, type=Path, help="Grafted model JSON")
         parser.add_argument("--output-dir", required=True, type=Path)
-        parser.add_argument("--preset", default="gaff2_v3", help="Preset used for the sheet atoms")
+        parser.add_argument(
+            "--preset",
+            default="gaff2_v3",
+            help="Preset used for the sheet atoms: gaff2_v3 (default), gaff2_v3.1 or gaff2_v3.2. The corrected "
+            "presets (3.0.1, 3.1.1, 3.2.1) do not cover grafted sheets yet",
+        )
         parser.add_argument(
             "--amberhome", type=Path,
             help="AmberTools folder: pre-fill ff14SB charges of amino-acid atoms away from the grafted amine",
@@ -1832,6 +1837,7 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
             "xml",
             "provenance",
             "preset",
+            "preset_notice",
             "charge_model",
             "custom_combination",
             "improper_limitation",

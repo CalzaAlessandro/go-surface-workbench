@@ -1,8 +1,14 @@
 """Recommended settings and sp2-network descriptors."""
 
+import json
+
+import pytest
+
 from go_builder.build import build_sheet
+from go_builder.cli import main
+from go_builder.ff_v3 import DEFAULT_AMBER_PRESET
 from go_builder.model import _sp2_connectivity, adjacency, compute_chemistry_summary
-from go_builder.recommend import recommended_settings
+from go_builder.recommend import force_field_advice, recommended_settings
 
 FINITE = {"nx": 6, "ny": 6, "seed": 17}
 PERIODIC = {"nx": 8, "ny": 8, "seed": 3, "pbc": [True, True, False], "vacuum": 30}
@@ -35,6 +41,30 @@ def test_periodic_percolation_means_wrapping_not_touching_edges():
 def test_boundary_bonds_count_sp2_neighbours_of_an_oxidized_pair():
     _, chemistry = _summary({**PERIODIC, "groups": {"epoxide": 1}})
     assert chemistry["sp2_domains"]["sp2_sp3_boundary_bonds"] == 4
+
+
+@pytest.mark.parametrize("groups,preset,parent", [
+    ({"OH": 2}, DEFAULT_AMBER_PRESET, "gaff2_v3"),
+    ({"phenol": 1}, "gaff2_v3.1.1", "gaff2_v3.1"),
+    ({"lactol": 1}, "gaff2_v3.2.1", "gaff2_v3.2"),
+])
+def test_advice_names_a_corrected_preset(groups, preset, parent):
+    model = build_sheet({**FINITE, "groups": groups})
+    line = force_field_advice(model, {})[0]
+    assert line.startswith(f"Preset         : {preset} (")
+    model["metadata"]["requires_parameterization"] = True
+    assert force_field_advice(model, {})[0].startswith(f"Preset         : {parent} (grafted sheet: {preset} ")
+
+
+def test_superseded_presets_say_so_on_the_command_line_and_in_the_metadata(tmp_path, capsys):
+    source = tmp_path / "sheet.json"
+    source.write_text(json.dumps(build_sheet({**PERIODIC, "groups": {"OH": 2}})))
+    for preset, said in (("v3", True), ("gaff2_v3.0.1", False)):
+        for stage, option in (("gromacs", "--output-prefix"), ("lammps", "--output-prefix"), ("openmm", "--output")):
+            out = tmp_path / f"{preset}_{stage}" / "go.xml"
+            assert main(stage, ["--model", str(source), "--preset", preset, option, str(out)]) == 0
+            assert ("depends on atom order; use gaff2_v3.0.1" in capsys.readouterr().out) is said
+            assert ("preset_notice" in (out.parent / "go.manifest.json").read_text()) is said
 
 
 def test_advice_follows_periodicity_oxidation_and_edge_motifs():

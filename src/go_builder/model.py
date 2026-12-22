@@ -1192,7 +1192,7 @@ def reject_unparameterized_groups(model: dict) -> None:
     if found:
         raise ValueError(
             f"{' and '.join(found)} edge groups are not covered by this preset; use the provisional "
-            "gaff2_v3.2 extension (--preset gaff2_v3.2) or supply dedicated parameter templates"
+            "gaff2_v3.2.1 extension (--preset gaff2_v3.2.1) or supply dedicated parameter templates"
         )
 
 

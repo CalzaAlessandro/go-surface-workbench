@@ -120,8 +120,8 @@ unresolvable packing collisions fail gracefully with exit code 1 without truncat
 
 `lactol` places the cyclic hemiacetal of the five-ring edge lactone (the C=O
 carbon becomes CH(OH); `faces` picks the side of the hydroxyl). Export it with
-`--preset gaff2_v3.2`, which keeps `gaff2_v3.1` unchanged and adds **provisional**
-lactol parameters (types `k1`-`k7`); the other presets reject it. It is never added
+`--preset gaff2_v3.2.1`, which adds **provisional** lactol parameters (types
+`k1`-`k7`) to `gaff2_v3.1.1`; presets without them reject it. It is never added
 by composition targets.
 
 **Edges include hole and vacancy rims.** All edge groups are placed on rim
@@ -531,6 +531,8 @@ uv run python go.py graft-template --model work/GO_graft.json --output-dir work/
   --preset gaff2_v3 --amberhome $AMBERHOME      # --amberhome is optional
 ```
 
+The corrected presets (`gaff2_v3.0.1`, `3.1.1`, `3.2.1`) are refused here: see
+[below](#amber-topologies-periodicity-docking--mmgbsa).
 `template.json` pre-fills the sheet atoms from the chosen preset (taken from a copy of
 the sheet in which each graft is a hydroxyl) and, with `--amberhome`, the ff14SB charges
 of the amino-acid residues that the library describes: whole residues away from the graft
@@ -554,8 +556,23 @@ edge extensions are `gaff2_v3.1.1` and `gaff2_v3.2.1`. Use `--run` for a
 finite sheet and `--direct-periodic` for a covalently repeating sheet.
 Both paths use ParmEd to write the weighted improper quartets explicitly.
 The dry-run LEaP files are diagnostic. LEaP alone selects a single improper
-and cannot reproduce this averaging. Historical presets remain available
-by explicit name. Covalent junction templates still use the historical path.
+and cannot reproduce this averaging. The superseded presets `gaff2_v3`,
+`gaff2_v3.1` and `gaff2_v3.2` (and the aliases `v3`, `v3.1`, `v3.2`,
+`gaff2-go-1.0`, `gaff2-go-1.1`) remain available by explicit name. Their energy
+depends on atom order: the command line and the export manifest
+(`preset_notice`) say so.
+
+Grafted sheets still need a superseded preset. LEaP builds them, and it writes one
+improper per sp2 carbon where the corrected presets average several. The
+difference is not limited to the epoxide types: on one distorted 6 x 6 sheet
+without any epoxide the improper energy was 27.0, 28.5 and 29.2 kcal/mol for three
+atom orders with `gaff2_v3`, and 28.2 kcal/mol for all of them with
+`gaff2_v3.0.1`. Atom types and charges are the same in both.
+
+Bond lengths of a covalently periodic sheet can carry a shift declared by the preset
+(`PERIODIC_BOND_R0_SHIFT_A` in `ff_v3.py`; `periodic_lattice_correction` in the
+manifest). All present presets add 0.0195 Å to `ga-ga`, so graphene keeps C–C
+1.420 Å; finite sheets never get it. A new preset has no shift unless it declares one.
 
 A finite flake can be prepared without a box (`IFBOX=0`). Its graphical
 bounding cell has no physical role. For explicit periodic solvent, solvation

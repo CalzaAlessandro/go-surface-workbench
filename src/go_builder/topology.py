@@ -37,7 +37,9 @@ from .ff_v3 import (
     assign_gaff2_v32,
     base_preset,
     compute_l0_v2_charges,
+    graft_preset_error,
     load_custom_charges,
+    preset_notice,
     resolve_force_field_preset,
     verify_v3_bundle,
     verify_v31_bundle,
@@ -304,7 +306,7 @@ def prepare_amber(
         )
 
     if resolved_preset in PATCH_PARENTS and parameter_templates is not None:
-        raise ValueError("Averaged GO impropers are not implemented for covalent junction templates")
+        raise ValueError(graft_preset_error(resolved_preset))
     if run and resolved_preset in PATCH_PARENTS:
         from .periodic_topology import _export_direct_amber
 
@@ -522,6 +524,7 @@ def prepare_amber(
     result = {
         "status": "inputs_prepared",
         "preset": resolved_preset,
+        **preset_notice(resolved_preset, grafted=parameter_templates is not None),
         "charge_model": ff_meta.get("charge_model"),
         "custom_combination": bool(ff_meta.get("custom_combination", False)),
         "parameterized": False,
@@ -1654,6 +1657,12 @@ def _link_upstream_provenance(topology, coordinates, *, top_sha: str | None = No
     }
 
 
+def _upstream_notice(upstream):
+    return preset_notice(
+        upstream["preset"], grafted=upstream["charge_model"] == "dedicated_parameter_templates"
+    )
+
+
 def _upgrade_gromacs_precision(
     top_path: Path, itp_path: Path, structure, converted, *, first_molecule_only: bool = False
 ) -> int:
@@ -1859,6 +1868,7 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
                 source_topology_sha256=upstream["source_topology_sha256"],
                 itp_bond_precision_upgraded=bonds_upgraded,
                 preset=upstream["preset"],
+                **_upstream_notice(upstream),
                 charge_model=upstream["charge_model"],
                 atom_count=len(structure.atoms),
                 bond_count=len(structure.bonds),
@@ -2727,6 +2737,7 @@ def export_openmm(
                 "source_topology_sha256": upstream["source_topology_sha256"],
                 "xml_sha256": hashlib.sha256(xml_bytes).hexdigest(),
                 "preset": upstream["preset"],
+                **_upstream_notice(upstream),
                 "charge_model": upstream["charge_model"],
                 "atom_count": counts["atoms"],
                 "bond_count": counts["bonds"],

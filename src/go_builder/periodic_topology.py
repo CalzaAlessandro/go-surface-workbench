@@ -34,6 +34,7 @@ from .ff_v3 import (
     assign_gaff2_v31,
     assign_gaff2_v32,
     base_preset,
+    preset_notice,
     resolve_force_field_preset,
     verify_v3_bundle,
     verify_v31_bundle,
@@ -96,7 +97,7 @@ def load_v3_frcmod_parameters(
     """Load the selected v3-family frcmod tables after bundle verification."""
     resolved_preset = resolve_force_field_preset(preset)
     if resolved_preset == "gaff2_current":
-        raise ValueError("Direct periodic topology builder supports gaff2_v3, gaff2_v3.1 and gaff2_v3.2 only")
+        raise ValueError("The direct topology writer supports the gaff2_v3 family only")
     if verified_bundle is not None:
         bundle = verified_bundle
     else:
@@ -539,7 +540,7 @@ def build_v3_parmed_structure(
 
     resolved_preset = resolve_force_field_preset(preset)
     if resolved_preset == "gaff2_current":
-        raise ValueError("Direct periodic topology builder supports gaff2_v3, gaff2_v3.1 and gaff2_v3.2 only")
+        raise ValueError("The direct topology writer supports the gaff2_v3 family only")
     cell_meta = validate_periodic_model(model, require_periodic=not allow_finite)
     frc = load_v3_frcmod_parameters(reference_dir=reference_dir, preset=resolved_preset)
     bundle = frc["bundle"]
@@ -991,6 +992,7 @@ def export_periodic_gromacs(
                 "roundtrip_verified": verification,
                 "itp_bond_precision_upgraded": bonds_upgraded,
                 "preset": ff_meta.get("preset", "gaff2_v3"),
+                **preset_notice(resolved_preset),
                 "charge_model": ff_meta.get("charge_model"),
                 "periodic_lattice_correction": meta["periodic_lattice_correction"],
                 "atom_count": meta["atom_count"],
@@ -1139,6 +1141,7 @@ def export_periodic_openmm(
                 "exceptions_use_periodic": True,
                 "xml_sha256": hashlib.sha256(xml_bytes).hexdigest(),
                 "preset": ff_meta.get("preset", "gaff2_v3"),
+                **preset_notice(resolved_preset),
                 "charge_model": ff_meta.get("charge_model"),
                 "periodic_lattice_correction": meta["periodic_lattice_correction"],
                 "atom_count": counts["atoms"],
@@ -1279,6 +1282,7 @@ def _export_direct_amber(
             "custom_combination": bool(ff_meta.get("custom_combination", False)),
             "improper_convention": meta["improper_convention"],
             "preset": ff_meta.get("preset", "gaff2_v3"),
+            **preset_notice(resolved_preset),
             "charge_model": ff_meta.get("charge_model"),
             "periodic_lattice_correction": meta["periodic_lattice_correction"],
             "parameterized": True,

@@ -8,6 +8,7 @@ import pytest
 from go_builder.build import build_sheet
 from go_builder.ff_v3 import assign_gaff2_v3
 from go_builder.graft_template import write_graft_template
+from go_builder.topology import prepare_amber
 
 
 @pytest.fixture(scope="module")
@@ -75,6 +76,16 @@ def test_protein_charges_never_cover_the_grafted_atom(step, tmp_path):
         assert not filled
     else:
         assert filled and not filled & {"N", "H", "CA", "HA"}
+
+
+@pytest.mark.parametrize("preset", ["gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1"])
+def test_corrected_presets_are_refused_with_the_reason(grafted, preset, tmp_path):
+    with pytest.raises(ValueError, match="averages the improper torsions.*Use gaff2_v3"):
+        write_graft_template(grafted, tmp_path / "t", preset=preset)
+    with pytest.raises(ValueError, match="averages the improper torsions"):
+        prepare_amber(grafted, tmp_path / "a", preset=preset, parameter_templates={})
+    result = write_graft_template(grafted, tmp_path / "t")
+    assert "do not cover grafted sheets yet" in result["preset_notice"]
 
 
 def test_unknown_formal_charges_are_refused(grafted, tmp_path):

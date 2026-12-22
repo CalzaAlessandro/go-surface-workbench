@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .ff_v3 import DEFAULT_AMBER_PRESET, base_preset
+
 EDGE_EXTENSION_GROUPS = ("phenol", "ether", "lactone")
 HIGH_OXIDATION_O_OVER_C = 0.25
 
@@ -19,16 +21,17 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
     lines = []
     edge = sorted({g for g in groups if g in EDGE_EXTENSION_GROUPS})
     if "lactol" in groups:
-        lines.append(
-            "Preset         : gaff2_v3.2 (needed for lactol; its lactol terms are provisional, fitted "
-            "on two model compounds)"
-        )
+        preset = "gaff2_v3.2.1"
+        why = "needed for lactol; its lactol terms are provisional, fitted on two model compounds"
     elif edge:
-        lines.append(
-            f"Preset         : gaff2_v3.1 (needed for {', '.join(edge)}; narrower validation than gaff2_v3)"
-        )
+        preset = "gaff2_v3.1.1"
+        why = f"needed for {', '.join(edge)}; narrower validation than {DEFAULT_AMBER_PRESET}"
     else:
-        lines.append("Preset         : gaff2_v3 (default)")
+        preset, why = DEFAULT_AMBER_PRESET, "default"
+    if model.get("metadata", {}).get("requires_parameterization"):
+        why = f"grafted sheet: {preset} does not cover grafts yet, and here the energy depends on atom order"
+        preset = base_preset(preset)
+    lines.append(f"Preset         : {preset} ({why})")
     lines.append("Charges        : L0_v2 (default; the bonded torsions were fitted with these charges)")
     if model.get("metadata", {}).get("requires_parameterization"):
         lines.append(
