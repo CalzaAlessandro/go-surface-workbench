@@ -11,6 +11,10 @@ LAYERONE_PRESET_NAMES = ("GOX8-P935", "REGOX8-P980", "REGOX8-P995", "REGOX8-P999
 TEMPLATE_PRESET_NAMES = ("template-go-ph7", "template-go-island", "template-rgo")
 PRESET_NAMES = LAYERONE_PRESET_NAMES + TEMPLATE_PRESET_NAMES
 
+# One carboxyl for every twelve basal groups: about 2.5 % of the carbons at O/C 0.35 and
+# 1 % at O/C 0.12. The GOX8 table of the LayerOne presets has 3.2 % at O/C 0.43 and 1.1 % at 0.19.
+TEMPLATE_PREFERENCES = {"OH": 8, "epoxide": 4, "carboxyl": 1}
+
 _TEMPLATE_RECIPES: dict[str, dict] = {
     "template-go-ph7": {
         "name": "template-go-ph7",
@@ -22,10 +26,10 @@ _TEMPLATE_RECIPES: dict[str, dict] = {
         "seed": 42,
         "composition": {
             "o_over_c": 0.35,
-            "priority": ["OH", "epoxide", "COOH", "COO"],
+            "preferences": dict(TEMPLATE_PREFERENCES),
             "ph": 7.0,
         },
-        "placement": "random",
+        "placement": "irregular_island",
     },
     "template-go-island": {
         "name": "template-go-island",
@@ -38,7 +42,7 @@ _TEMPLATE_RECIPES: dict[str, dict] = {
         "holes": {"distribution": "mixed", "percent_vacancies": 8.0},
         "composition": {
             "o_over_c": 0.35,
-            "priority": ["OH", "epoxide", "COOH", "COO"],
+            "preferences": dict(TEMPLATE_PREFERENCES),
             "ph": 7.0,
         },
         "placement": {"mode": "island", "n_islands": 2},
@@ -53,17 +57,20 @@ _TEMPLATE_RECIPES: dict[str, dict] = {
         "seed": 42,
         "composition": {
             "o_over_c": 0.12,
-            "priority": ["OH", "epoxide", "COOH", "COO"],
+            "preferences": dict(TEMPLATE_PREFERENCES),
             "ph": 7.0,
         },
-        "placement": "random",
+        "placement": "irregular_island",
     },
 }
 
 _TEMPLATE_DESCRIPTIONS: dict[str, str] = {
-    "template-go-ph7": "Illustrative 4x4 nm oxidized GO sheet at pH 7.0 (O/C=0.35, random placement).",
-    "template-go-island": "Illustrative 5x5 nm porous GO sheet with 8% mixed vacancies and 2 oxygen islands (O/C=0.35, pH 7.0).",
-    "template-rgo": "Illustrative 4x4 nm reduced GO sheet at pH 7.0 (O/C=0.12, random placement).",
+    "template-go-ph7": "Illustrative 4x4 nm oxidized GO sheet at pH 7.0 (O/C=0.35, irregular oxidized region, "
+    "carboxyls on about 2.5 % of the carbons, in line with the GOX8 table).",
+    "template-go-island": "Illustrative 5x5 nm porous GO sheet with 8% mixed vacancies and 2 oxygen islands "
+    "(O/C=0.35, pH 7.0, carboxyls on about 2.5 % of the carbons, in line with the GOX8 table).",
+    "template-rgo": "Illustrative 4x4 nm reduced GO sheet at pH 7.0 (O/C=0.12, irregular oxidized region, "
+    "carboxyls on about 1 % of the carbons, in line with the GOX8 table).",
 }
 
 
@@ -129,7 +136,7 @@ def resolve_preset(name: str, *, seed: int | None = None) -> tuple[dict, dict]:
             "source_composition": {
                 "basis": "illustrative_starting_template_not_measured",
                 "target_O_C_atomic_ratio": comp["o_over_c"],
-                "priority": list(comp["priority"]),
+                "preferences": dict(comp["preferences"]),
                 "ph": comp["ph"],
             },
             "constructed_composition": {

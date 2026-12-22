@@ -18,7 +18,8 @@ probe_radius_angstrom = 1.4
 
 [composition]
 o_over_c = 0.35
-priority = ["OH", "epoxide", "COOH", "COO"]
+# About 2.5 % of the carbons carry a carboxyl, in line with the GOX8 table of the presets
+preferences = { OH = 8, epoxide = 4, carboxyl = 1 }
 mode = "balanced"
 ph = 7.4
 pka = 4.5

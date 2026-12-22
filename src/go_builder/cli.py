@@ -408,7 +408,8 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             "--place",
             dest="placement",
             choices=("random", "island", "irregular_island", "dispersed"),
-            help="Functional group spatial placement mode (default: random)",
+            help="Where the basal groups go (default: irregular_island, a few oxidized regions next "
+            "to clean graphene; recipe files without a placement and the GOX8 presets use random)",
         )
         place_group.add_argument(
             "--placement",
@@ -1340,6 +1341,14 @@ def _resolve_build_recipe(args: argparse.Namespace) -> tuple[dict, dict | None]:
 
     if graft_ph:
         cli_overrides["ph"] = args.ph
+
+    # A recipe file or preset without a placement keeps the builder default, so it gives one sheet.
+    if (
+        not (args.preset or args.recipe)
+        and recipe.get("placement") is None
+        and (recipe.get("groups") or recipe.get("composition"))
+    ):
+        recipe["placement"] = "irregular_island"
 
     steps = _resolve_functionalize_steps(args, recipe)
     if steps is not None:
