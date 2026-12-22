@@ -79,9 +79,25 @@ PATCH_PARENTS = {
 }
 
 
+# Added to r0 in covalently periodic sheets only; finite flakes keep the released value. With
+# r0(ga-ga) = 1.390 A the infinite graphene lattice relaxes to C-C = 1.403 A (finite QM models never
+# contained an infinite lattice); +0.0195 A moves the minimum to 1.420 A. See
+# research_trials/2026-12-02_lattice_r0_tradeoff.
+# Each preset declares its own shift by name: a preset that is not listed here has none.
+PERIODIC_BOND_R0_SHIFT_A: dict[str, dict[tuple[str, str], float]] = {
+    "gaff2_v3": {("ga", "ga"): 0.0195},
+    "gaff2_v3.1": {("ga", "ga"): 0.0195},
+    "gaff2_v3.2": {("ga", "ga"): 0.0195},
+    "gaff2_v3.0.1": {("ga", "ga"): 0.0195},
+    "gaff2_v3.1.1": {("ga", "ga"): 0.0195},
+    "gaff2_v3.2.1": {("ga", "ga"): 0.0195},
+}
+
+
 def base_preset(preset: str) -> str:
     """Released preset whose perception, charges and atom types ``preset`` uses."""
     return PATCH_PARENTS.get(preset, preset)
+
 
 FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
     "gaff2_v3": {
@@ -286,7 +302,13 @@ def resolve_force_field_preset(name: str | None) -> str:
 def list_force_field_presets() -> list[dict[str, Any]]:
     """Return metadata records for packaged AMBER GO force-field presets."""
     order = ("gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", *PATCH_PARENTS, "gaff2_current")
-    return [dict(FORCE_FIELD_PRESETS[k]) for k in order]
+    return [
+        {
+            **FORCE_FIELD_PRESETS[k],
+            "periodic_bond_r0_shift_A": {"-".join(p): v for p, v in PERIODIC_BOND_R0_SHIFT_A.get(k, {}).items()},
+        }
+        for k in order
+    ]
 
 
 def _verify_bundle_common(

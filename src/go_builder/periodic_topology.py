@@ -29,6 +29,7 @@ from .ff_v3 import (
     DEFAULT_AMBER_PRESET,
     EPX_COLOR_TYPES,
     PATCH_PARENTS,
+    PERIODIC_BOND_R0_SHIFT_A,
     assign_gaff2_v3,
     assign_gaff2_v31,
     assign_gaff2_v32,
@@ -523,13 +524,6 @@ def _verify_epoxide_angles(parm: Any) -> None:
         raise ValueError(f"Missing epoxide angle at atom {next(iter(expected))[0].idx}")
 
 
-# Lattice correction for covalently periodic sheets only. With the released r0(ga-ga) = 1.390 A the infinite
-# graphene lattice relaxes to C-C = 1.403 A (finite QM models never contained an infinite lattice); +0.0195 A
-# moves the minimum to 1.420 A. Finite flakes keep the released value. See
-# research_trials/2026-12-02_lattice_r0_tradeoff.
-PERIODIC_BOND_R0_SHIFT_A = {("ga", "ga"): 0.0195}
-
-
 def build_v3_parmed_structure(
     model: dict[str, Any],
     *,
@@ -612,7 +606,8 @@ def build_v3_parmed_structure(
         pmd_atoms.append(p_atom)
 
     # Bonds + adjacency
-    covalently_periodic = bool(cell_meta.get("covalently_infinite"))
+    r0_shift = PERIODIC_BOND_R0_SHIFT_A.get(resolved_preset, {})
+    shift_applied = bool(r0_shift and cell_meta.get("covalently_infinite"))
     shifted_bonds: dict[str, dict] = {}
     adj: list[list[int]] = [[] for _ in range(n_atoms)]
     infinite_ids = set(cell_meta.get("infinite_atom_ids", ()))
@@ -623,13 +618,13 @@ def build_v3_parmed_structure(
         adj[j].append(i)
         bk = (min(atom_types_list[i], atom_types_list[j]), max(atom_types_list[i], atom_types_list[j]))
         # A finite molecule sharing the box with a periodic sheet keeps the released r0.
-        shift = int(b["a"]) in infinite_ids and bk in PERIODIC_BOND_R0_SHIFT_A
+        shift = int(b["a"]) in infinite_ids and bk in r0_shift
         if (bk, shift) not in bond_type_cache:
             if bk not in frc["bonds"]:
                 raise ValueError(f"Missing BOND parameters in {frcmod_name} for {bk[0]}-{bk[1]}")
             kb, req = frc["bonds"][bk]
             if shift:
-                original, req = req, req + PERIODIC_BOND_R0_SHIFT_A[bk]
+                original, req = req, req + r0_shift[bk]
                 shifted_bonds["-".join(bk)] = {"r0_original_A": original, "r0_applied_A": req, "n_bonds": 0}
             bt = pmd.BondType(kb, req, list=structure.bond_types)
             structure.bond_types.append(bt)
@@ -793,14 +788,16 @@ def build_v3_parmed_structure(
         "improper_convention": convention or "single",
         "dist3_14_pair_count": len(dist3_pairs),
         "periodic_lattice_correction": {
-            "applied": covalently_periodic,
-            "bond_r0_shift_A": {"-".join(k): v for k, v in PERIODIC_BOND_R0_SHIFT_A.items()} if covalently_periodic else {},
+            "applied": shift_applied,
+            "bond_r0_shift_A": {"-".join(k): v for k, v in r0_shift.items()} if shift_applied else {},
             "shifted_bonds": shifted_bonds,
             "reason": (
                 "calibrated on pristine periodic graphene (C-C 1.420 A instead of 1.403 A); oxidized "
                 "sheets (O/C 0.25-0.33) still expanded 1.1-1.7 % over the built cell with a free plane; "
                 "finite molecules unchanged"
-            ),
+            )
+            if r0_shift
+            else f"{resolved_preset} declares no lattice shift: finite and periodic sheets share one r0",
         },
         "topology_index_to_model_id": [int(a["id"]) for a in atoms],
         "model_id_to_topology_index": id_to_idx,

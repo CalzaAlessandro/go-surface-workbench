@@ -311,10 +311,51 @@ def test_lattice_correction_applies_to_covalently_periodic_sheets_only(tmp_path)
     assert result["periodic_lattice_correction"]["applied"] is True
     parm = pmd.load_file(result["topology"])
     lengths = {round(b.type.req, 5) for b in parm.bonds if b.atom1.type == b.atom2.type == "ga"}
-    assert lengths == {round(released + PERIODIC_BOND_R0_SHIFT_A[("ga", "ga")], 5)}
+    assert lengths == {round(released + PERIODIC_BOND_R0_SHIFT_A["gaff2_v3.0.1"][("ga", "ga")], 5)}
     finite = build_v3_parmed_structure(build_sheet({"nx": 4, "ny": 4, "seed": 1}), allow_finite=True)
     assert finite[2]["periodic_lattice_correction"]["applied"] is False
     assert {round(b.type.req, 5) for b in finite[0].bonds if b.atom1.type == b.atom2.type == "ga"} == {round(released, 5)}
+
+
+def test_a_new_preset_has_no_lattice_shift_unless_it_declares_one(tmp_path, monkeypatch):
+    """Registered as a copy of the default with r0(ga-ga) = 1.42 A: flake and infinite sheet must agree."""
+    import hashlib
+    import json
+    import re
+
+    from go_builder import ff_v3
+
+    name, parent = "gaff2_trial", "gaff2_v3.0.1"
+    folder = tmp_path / name
+    folder.mkdir()
+    source = ff_v3._resolve_reference_dir(parent)
+    for path in source.iterdir():
+        raw = path.read_bytes()
+        if path.suffix == ".frcmod":
+            raw, changed = re.subn(rb"(?m)^(ga-ga\s+\S+\s+)\S+", rb"\g<1>1.42000", raw)
+            assert changed == 1
+        (folder / path.name.replace(parent, name)).write_bytes(raw)
+    manifest = json.loads((folder / "PROVENANCE.json").read_text())
+    (folder / "PROVENANCE.json").unlink()
+    manifest["files"] = {p.name: {"sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in folder.iterdir()}
+    (folder / "PROVENANCE.json").write_text(json.dumps(manifest))
+    monkeypatch.setitem(ff_v3.FORCE_FIELD_PRESETS, name, {**ff_v3.FORCE_FIELD_PRESETS[parent], "preset_id": name})
+    monkeypatch.setitem(ff_v3._PRESET_ALIASES, name, name)
+    monkeypatch.setitem(ff_v3.PATCH_PARENTS, name, "gaff2_v3")
+
+    sheet = build_sheet({"nx": 6, "ny": 6, "seed": 2, "pbc": [True, True, False], "vacuum": 30})
+
+    def written(model):
+        parm, _, meta = build_v3_parmed_structure(model, preset=name, allow_finite=True, reference_dir=folder)
+        return {round(b.type.req, 5) for b in parm.bonds if b.atom1.type == b.atom2.type == "ga"}, meta
+
+    assert written(build_sheet({"nx": 4, "ny": 4, "seed": 1}))[0] == {1.42}
+    lengths, meta = written(sheet)
+    assert lengths == {1.42}
+    assert meta["periodic_lattice_correction"]["applied"] is False
+    assert "declares no lattice shift" in meta["periodic_lattice_correction"]["reason"]
+    monkeypatch.setitem(ff_v3.PERIODIC_BOND_R0_SHIFT_A, name, {("ga", "ga"): 0.01})
+    assert written(sheet)[0] == {1.43}
 
 
 def test_lattice_correction_ignores_how_a_finite_flake_is_written_in_the_cell():
