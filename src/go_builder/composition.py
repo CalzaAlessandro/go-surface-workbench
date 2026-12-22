@@ -14,7 +14,7 @@ from numbers import Real
 
 import numpy as np
 
-from .build import GROUPS, _bipartite_matching, _max_matching, build_sheet
+from .build import GROUPS, _bipartite_matching, _build_sheet, _max_matching
 from .model import adjacency
 
 # pH of the built system when neither a pH nor a deprotonation fraction is given.
@@ -49,6 +49,13 @@ DEFAULT_WEIGHTS = {
 }
 
 
+def valid_ph(value) -> float:
+    ph = _finite_real(value, "ph")
+    if not 0.0 <= ph <= 14.0:
+        raise ValueError(f"ph must be between 0 and 14, got {ph:g}")
+    return ph
+
+
 def _positive_number(value, label, allow_zero=False):
     if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
         raise ValueError(f"{label} must be a finite number")
@@ -79,6 +86,7 @@ def resolve_composition(
     _scaffold: dict | None = None,
     _jitter_seed: int | None = None,
     _weight_multipliers: dict[str, float] | None = None,
+    _sublattice_excess: int | None = None,
 ):
     """Return (exact-count recipe, composition report).
 
@@ -88,9 +96,11 @@ def resolve_composition(
     group. Alternatively pass `priority` as an ordered list of groups in
     decreasing preference order (e.g. ["OH", "epoxide"]). `mode` may be
     "balanced" (default) or "random" (samples reproducible weights over enabled
-    groups using `seed` or `recipe.get("seed", 0)`). Optionally specify `ph`
-    (with `pka`, default 4.5) or `deprotonation_fraction` in [0, 1] to partition
-    enabled carboxyl weight (`COOH` + `COO` + `carboxyl`) via Henderson-Hasselbalch.
+    groups using `seed` or `recipe.get("seed", 0)`). Optionally specify `ph` in
+    [0, 14] (with `pka`, default 4.5) or `deprotonation_fraction` in [0, 1]. The
+    counts are then solved with one carboxyl kind (`COOH` + `COO` + `carboxyl`),
+    which is split afterwards, so the state never changes the other counts. A
+    composition without carboxyls stays without them.
     """
     try:
         from scipy.optimize import Bounds, LinearConstraint, milp
@@ -123,7 +133,7 @@ def resolve_composition(
         raise ValueError("seed must be an integer >= 0")
 
     pka_val = _finite_real(pka, "pka")
-    ph_val = None if ph is None else _finite_real(ph, "ph")
+    ph_val = None if ph is None else valid_ph(ph)
     target_deprot = None
     if deprotonation_fraction is not None:
         target_deprot = _finite_real(deprotonation_fraction, "deprotonation_fraction")
@@ -198,11 +208,12 @@ def resolve_composition(
     if enabled_set is not None and target_deprot is not None:
         allow_coo = ("COO" in enabled_set) or ("carboxyl" in enabled_set)
         allow_cooh = ("COOH" in enabled_set) or ("carboxyl" in enabled_set)
-        if not allow_coo and (ph_val is not None or target_deprot > 0.0):
+        titratable = allow_coo or allow_cooh
+        if titratable and not allow_coo and (ph_val is not None or target_deprot > 0.0):
             raise ValueError(
                 "enabled_groups excludes 'COO'; include 'COO' or 'carboxyl' to apply ph or deprotonation_fraction > 0"
             )
-        if not allow_cooh and (ph_val is not None or target_deprot < 1.0):
+        if titratable and not allow_cooh and (ph_val is not None or target_deprot < 1.0):
             raise ValueError(
                 "enabled_groups excludes 'COOH'; include 'COOH' or 'carboxyl' to apply ph or deprotonation_fraction < 1"
             )
@@ -236,12 +247,6 @@ def resolve_composition(
         weights = dict.fromkeys(GROUPS, 0.0)
         for group in ("OH", "epoxide", "COOH", "COO"):
             weights[group] = 1.0
-    elif target_deprot is not None:
-        weights = dict.fromkeys(GROUPS, 0.0)
-        weights["OH"] = 8.0
-        weights["epoxide"] = 4.0
-        weights["COOH"] = 2.0
-        weights["COO"] = 1.0
     else:
         weights = dict(DEFAULT_WEIGHTS)
 
@@ -268,17 +273,17 @@ def resolve_composition(
             "'carboxyl' mixed with explicit COOH/COO requires ph or deprotonation_fraction"
         )
 
-    if target_deprot is not None:
-        carboxyl_total = weights["COOH"] + weights["COO"] + carboxyl_pref
-        if carboxyl_total <= 0.0:
-            raise ValueError(
-                "ph/deprotonation_fraction requires positive COOH, COO, or carboxyl preference"
-            )
-        weights["COO"] = carboxyl_total * target_deprot
-        weights["COOH"] = carboxyl_total * (1.0 - target_deprot)
+    # With a pH or a fraction, COOH stands for every carboxyl until the counts are
+    # solved. Splitting earlier would let the protonation state change the counts.
+    coupled = target_deprot is not None
+    if coupled:
+        weights["COOH"] += weights["COO"] + carboxyl_pref
+        weights["COO"] = 0.0
+    titratable = not coupled or weights["COOH"] > 0.0
 
     if not sum(weights.values()):
         raise ValueError("At least one group preference must be positive")
+    named = {g for g in GROUPS if weights[g] > 0.0} if preferences or priority else set()
 
     if _scaffold is None:
         base = copy.deepcopy(recipe)
@@ -286,7 +291,7 @@ def resolve_composition(
         base.pop("composition", None)
         base.pop("c_over_o", None)
         base.pop("o_over_c", None)
-        scaffold = build_sheet(base)
+        scaffold = _build_sheet(base)
     else:
         scaffold = _scaffold
 
@@ -348,42 +353,20 @@ def resolve_composition(
         comp_rng = random.Random(effective_seed)
         active = [g for g in GROUPS if weights[g] > 0.0 and capacities[g] > 0]
         has_user_weights = preferences is not None or priority is not None
-        if target_deprot is not None and ("COOH" in active or "COO" in active):
+        for g in active:
             if has_user_weights:
-                carb_w = (weights["COOH"] + weights["COO"]) * comp_rng.uniform(0.35, 2.2)
+                weights[g] *= comp_rng.uniform(0.35, 2.2)
             else:
-                carb_w = comp_rng.expovariate(1.0) + 0.05
-            weights["COO"] = carb_w * target_deprot if "COO" in active else 0.0
-            weights["COOH"] = carb_w * (1.0 - target_deprot) if "COOH" in active else 0.0
-            for g in active:
-                if g not in ("COOH", "COO"):
-                    if has_user_weights:
-                        weights[g] *= comp_rng.uniform(0.35, 2.2)
-                    else:
-                        weights[g] = comp_rng.expovariate(1.0) + 0.05
-        else:
-            for g in active:
-                if has_user_weights:
-                    weights[g] *= comp_rng.uniform(0.35, 2.2)
-                else:
-                    weights[g] = comp_rng.expovariate(1.0) + 0.05
+                weights[g] = comp_rng.expovariate(1.0) + 0.05
         for g in GROUPS:
             if g not in active:
                 weights[g] = 0.0
 
     if _jitter_seed is not None:
         j_rng = random.Random(_jitter_seed)
-        if target_deprot is not None and (weights["COOH"] > 0.0 or weights["COO"] > 0.0):
-            carb_w = (weights["COOH"] + weights["COO"]) * j_rng.uniform(0.65, 1.35)
-            weights["COO"] = carb_w * target_deprot
-            weights["COOH"] = carb_w * (1.0 - target_deprot)
-            for g in GROUPS:
-                if g not in ("COOH", "COO") and weights[g] > 0.0:
-                    weights[g] *= j_rng.uniform(0.65, 1.35)
-        else:
-            for g in GROUPS:
-                if weights[g] > 0.0:
-                    weights[g] *= j_rng.uniform(0.65, 1.35)
+        for g in GROUPS:
+            if weights[g] > 0.0:
+                weights[g] *= j_rng.uniform(0.65, 1.35)
 
     if _weight_multipliers is not None:
         for g in GROUPS:
@@ -439,13 +422,33 @@ def resolve_composition(
         [basal, max_epx, edge, max_carboxyl, max_carboxyl, max_eph, max_ept], dtype=float
     )
     maximum = np.where(np.array([weights[g] for g in GROUPS]) > 0, maximum, 0)
-    solution = milp(
-        c=np.r_[np.zeros(n_groups), 1 / (ideal + 1)],
-        integrality=np.r_[np.ones(n_groups), np.zeros(n_groups)],
-        bounds=Bounds(np.zeros(2 * n_groups), np.r_[maximum, np.full(n_groups, np.inf)]),
-        constraints=LinearConstraint(np.array(rows), lower, upper),
-        options={"time_limit": 10},
-    )
+
+    def solve(excess):
+        cost = np.r_[np.zeros(n_groups), 1 / (ideal + 1)]
+        integral = np.r_[np.ones(n_groups), np.zeros(n_groups)]
+        top = np.r_[maximum, np.full(n_groups, np.inf)]
+        matrix, low_rows, high_rows = np.array(rows), list(lower), list(upper)
+        if excess is not None:
+            # Hydroxyls and carbonyls remove one pi site each. A closed shell needs
+            # single = OH + carbonyl >= |excess| with single - |excess| = 2k.
+            cost, integral, top = np.r_[cost, 0], np.r_[integral, 1], np.r_[top, n]
+            matrix = np.c_[matrix, np.zeros(len(matrix))]
+            pairs = np.zeros(2 * n_groups + 1)
+            pairs[[0, 2]], pairs[-1] = 1, -2
+            matrix = np.vstack((matrix, pairs))
+            low_rows.append(abs(excess))
+            high_rows.append(abs(excess))
+        return milp(
+            c=cost,
+            integrality=integral,
+            bounds=Bounds(np.zeros(len(top)), top),
+            constraints=LinearConstraint(matrix, low_rows, high_rows),
+            options={"time_limit": 10},
+        )
+
+    solution = solve(_sublattice_excess)
+    if not solution.success and _sublattice_excess is not None:
+        solution = solve(None)
     if not solution.success:
         if solution.status == 2:
             raise ValueError(
@@ -453,6 +456,12 @@ def resolve_composition(
             )
         raise RuntimeError(f"Composition solver did not finish: {solution.message}")
     counts = np.rint(solution.x[:n_groups]).astype(int)
+    if coupled:
+        # Half-up rounding keeps the ionised count monotonic in pH.
+        counts[4] = math.floor(counts[3] * target_deprot + 0.5)
+        counts[3] -= counts[4]
+        weights["COO"] = weights["COOH"] * target_deprot
+        weights["COOH"] -= weights["COO"]
     final_c = n + int(extra_c @ counts)
     final_o = int(oxygen @ counts)
     actual = final_c / final_o
@@ -493,11 +502,20 @@ def resolve_composition(
         report["requested_O_over_C"] = requested_o_over_c
     if mode == "random":
         report["composition_seed"] = effective_seed
-    if target_deprot is not None:
+    missing = sorted(
+        "carboxyl" if coupled and g == "COOH" else g
+        for g in named
+        if counts[GROUPS.index(g)] + (counts[4] if coupled and g == "COOH" else 0) == 0
+    )
+    if missing:
+        report["requested_groups_without_sites"] = missing
+    if coupled:
         total_carboxyl = int(counts[3] + counts[4])
         report["protonation"] = {
             "mode": (
-                "explicit_deprotonation_fraction"
+                "nothing_to_titrate"
+                if not titratable
+                else "explicit_deprotonation_fraction"
                 if deprotonation_fraction is not None
                 else "henderson_hasselbalch"
             ),

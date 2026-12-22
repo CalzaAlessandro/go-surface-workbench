@@ -111,7 +111,11 @@ def test_irregular_island_separates_from_compact_island_and_random():
             "lx_nm": 3.6,
             "ly_nm": 3.6,
             "seed": seed,
-            "composition": {"o_over_c": 0.35, "ph": 7.4},
+            "composition": {
+                "o_over_c": 0.35,
+                "ph": 7.4,
+                "priority": ["OH", "epoxide", "COOH", "COO"],
+            },
         }
         m_rnd = build_sheet({**base_recipe, "placement": "random"})
         m_cmp = build_sheet({**base_recipe, "placement": {"mode": "island", "n_islands": 2}})
@@ -359,8 +363,8 @@ def test_cli_irregular_island_clar_and_config_templates(tmp_path):
     json_path = tmp_path / "tpl.json"
     toml_path.write_text(render_annotated_toml_template(), encoding="utf-8")
     json_path.write_text(render_annotated_json_template(), encoding="utf-8")
-    assert load_config(toml_path)["placement"]["mode"] == "random"
-    assert load_config(json_path)["placement"]["mode"] == "random"
+    assert load_config(toml_path)["placement"]["mode"] == "irregular_island"
+    assert load_config(json_path)["placement"]["mode"] == "irregular_island"
 
 
 def test_geometry_integrity_ester_lactone_co_single_bond():

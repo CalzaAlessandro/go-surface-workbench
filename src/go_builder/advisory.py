@@ -7,7 +7,8 @@ from typing import Any
 
 import numpy as np
 
-from .model import adjacency
+from .electronic import analyze_aromatic_electronic_structure
+from .model import _minimum_image_delta, adjacency
 
 # Graphene sheet area per carbon atom from r_CC = 1.42 A: (3*sqrt(3)/4) * 1.42^2 / 100 nm^2
 AREA_PER_SHEET_CARBON_NM2 = 0.026195
@@ -32,6 +33,159 @@ _IGB_FOR_RADII = {
     "bondi": 7,
     "mbondi3": 8,
 }
+
+
+# Carboxylates on edge carbons fewer than three bonds apart sit 2.5-3 A apart; the
+# spacing rule of the placement keeps them beyond 4 A until it runs out of sites.
+CLOSE_CARBOXYLATES_ANGSTROM = 4.0
+# The most oxidised sheet of the GOX8 table (docs/LAYERONE_PRESETS.md) has 19
+# carboxyls on 595 carbons at O/C 0.43. Small flakes have more edge per carbon, so
+# the share of edge carbons must be high as well (GOX8-P935: about one in ten).
+MANY_CARBOXYLATES_PER_CARBON = 19 / 595
+MANY_CARBOXYLATES_PER_EDGE_CARBON = 0.2
+# Phenols have a pKa near 10: from here at least a tenth of them would be ionised.
+HIGH_PH = 9.0
+
+
+def _count_text(counts: dict[str, int]) -> str:
+    return ", ".join(f"{name}={n}" for name, n in counts.items()) or "none"
+
+
+def requested_and_built_groups(model: dict[str, Any]) -> tuple[dict[str, int], dict[str, int]]:
+    """Group counts asked for and placed, before any epoxide reaction."""
+    metadata = model["metadata"]
+    built = next(
+        (e["group_counts"] for e in metadata.get("events", ()) if e.get("operation") == "build_sheet"),
+        {},
+    )
+    requested = metadata.get("composition", {}).get("requested_group_counts", built)
+    return tuple({g: n for g, n in counts.items() if n} for counts in (requested, built))
+
+
+def _carboxylate_warning(model, carbons, by_id, neighbours) -> str | None:
+    sites = [g for g in model["metadata"]["groups"] if g["type"] == "COO"]
+    if len(sites) < 2:
+        return None
+    points = np.array(
+        [
+            next(by_id[i]["position"] for i in g["atom_ids"] if by_id[i]["name"] == "C4")
+            for g in sites
+        ],
+        dtype=float,
+    )
+    cell = np.asarray(model["cell"], dtype=float)
+    delta = points[:, None] - points[None]
+    if any(model["pbc"]):
+        delta = _minimum_image_delta(delta, model["pbc"], cell, np.linalg.inv(cell))
+    gaps = np.linalg.norm(delta, axis=2) + np.diag(np.full(len(sites), np.inf))
+    closest = float(gaps.min())
+    n_close = int((gaps.min(axis=1) < CLOSE_CARBOXYLATES_ANGSTROM).sum())
+    n_edge = sum(1 for i in carbons if len(neighbours[i] & carbons) == 2)
+    n_carbon = sum(1 for a in model["atoms"] if a["element"] == "C")
+    per_carbon, per_edge = len(sites) / n_carbon, len(sites) / max(1, n_edge)
+    many = (
+        per_carbon > MANY_CARBOXYLATES_PER_CARBON
+        and per_edge > MANY_CARBOXYLATES_PER_EDGE_CARBON
+    )
+    if not many and not n_close:
+        return None
+    density = len(sites) / (len(carbons) * AREA_PER_SHEET_CARBON_NM2)
+    return (
+        f"Crowded carboxylates: {len(sites)} COO- on {n_edge} edge carbons "
+        f"({100 * per_carbon:.1f} % of all C, -{density:.2f} e/nm²), closest C···C {closest:.2f} Å, "
+        f"{n_close} within {CLOSE_CARBOXYLATES_ANGSTROM:g} Å of another. Neighbours this crowded "
+        "would not all be ionised, and the model ignores that. "
+        + (
+            "Ask for fewer carboxyls or a larger sheet (the most oxidised GOX8 sheet has "
+            f"{100 * MANY_CARBOXYLATES_PER_CARBON:.1f} % of all C)."
+            if many
+            else "Try another seed or ask for fewer carboxyls."
+        )
+    )
+
+
+def assess_built_sheet(model: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    """Return the warnings of a freshly built sheet and a short surface description."""
+    metadata = model["metadata"]
+    recipe = metadata.get("recipe", {})
+    report = metadata.get("composition", {})
+    by_id = {a["id"]: a for a in model["atoms"]}
+    neighbours = {i: {n for n, _, _ in bonds} for i, bonds in adjacency(model).items()}
+    carbons = {
+        i for i, a in by_id.items()
+        if a["element"] == "C" and a["metadata"].get("role") == "sheet_carbon"
+    }
+    messages: list[str] = []
+
+    wanted, got = report.get("requested_O_over_C"), report.get("actual_O_over_C")
+    if isinstance(wanted, (int, float)) and abs(got - wanted) > max(0.02, 0.05 * wanted):
+        messages.append(
+            f"Requested O/C {wanted:.3f}, built {got:.3f}: the sheet is too small or too crowded to "
+            "reach the target accurately; rebuild it larger or relax the group preferences."
+        )
+    requested, built = requested_and_built_groups(model)
+    if report.get("protonation"):
+        # Which carboxyls are ionised is not part of the request.
+        requested, built = (
+            {**{g: n for g, n in c.items() if g not in ("COOH", "COO")},
+             "carboxyl": c.get("COOH", 0) + c.get("COO", 0)}
+            for c in (requested, built)
+        )
+    if requested != built:
+        messages.append(
+            f"The groups asked for did not all fit. Requested: {_count_text(requested)}. Built: "
+            f"{_count_text(built)}. Enlarge the sheet, lower O/C or change the group preferences "
+            "to get closer to the request."
+        )
+
+    grafts = any(
+        step.get("reaction", "graft") == "graft" for step in recipe.get("functionalize") or []
+    )
+    protonation = report.get("protonation", {})
+    if protonation.get("mode") == "nothing_to_titrate" and not grafts:
+        stated = (
+            f"pH {protonation['ph']:g}" if protonation["ph"] is not None
+            else "The deprotonation fraction"
+        )
+        messages.append(
+            f"{stated} has nothing to titrate: the composition has no carboxyls, and none were "
+            "added. Name 'carboxyl' in the priority or preferences to include them."
+        )
+    ph = protonation.get("ph")
+    ph = recipe.get("ph") if ph is None else ph
+    neutral = sorted({g["type"] for g in metadata["groups"]} & {"OH", "phenol"})
+    if ph is not None and ph >= HIGH_PH and neutral:
+        messages.append(
+            f"At pH {ph:g} phenols (pKa near 10) start to lose protons and some hydroxyls may "
+            f"follow, but this model keeps every {' and '.join(neutral)} neutral. The real sheet "
+            "is probably more negative than this one."
+        )
+    crowded = _carboxylate_warning(model, carbons, by_id, neighbours)
+    if crowded:
+        messages.append(crowded)
+
+    pi = analyze_aromatic_electronic_structure(model, compute_huckel=False)
+    unpaired = pi["n_aromatic_sp2_carbons"] - 2 * pi["kekule_matched_bonds"]
+    if unpaired:
+        messages.append(
+            f"{unpaired} sp2 carbon(s) cannot be paired in any Kekulé structure (a radical pattern "
+            "in the bond graph). Build with --clar, or clar = true in a recipe, to avoid them."
+        )
+
+    hydroxyls = [g["site_ids"][0] for g in metadata["groups"] if g["type"] == "OH"]
+    oxidised = {i for i in carbons if any(by_id[n]["element"] == "O" for n in neighbours[i])}
+    isolated = sum(1 for site in hydroxyls if not neighbours[site] & oxidised)
+    surface = {
+        "hydroxyls": len(hydroxyls),
+        "isolated_hydroxyls": isolated,
+        "isolated_hydroxyl_fraction": isolated / len(hydroxyls) if hydroxyls else None,
+        "clean_area_fraction": pi["intact_sp2_ring_fraction"],
+        "definitions": (
+            "isolated: no neighbouring carbon bonded to oxygen; clean area: share of carbon "
+            "hexagons without an oxidised carbon"
+        ),
+    }
+    return messages, surface
 
 
 def _sheet_normal(coords: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

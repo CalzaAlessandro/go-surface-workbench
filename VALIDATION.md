@@ -136,6 +136,25 @@ on active cases and exact parameter identity on inactive controls.
 Independent confirmation is pending. Periodic sheets and molecular
 partners will require additional tests, including longer dynamics in water.
 
+## Placement modes
+
+The same 220 sheets were built with three placement modes and the Kekulé filter on:
+2, 3, 4, 6 and 8 nm squares, finite and periodic, at O/C 0.1, 0.2, 0.35 and 0.45, with and
+without carboxyls, plus sheets with holes, a hexagon, a ribbon, a one-sided sheet and three
+fixed recipes; one to five seeds each, up to 4,622 atoms. A build was stopped after 240 s.
+
+| Mode | Built | Median time | Slowest | Isolated hydroxyls (median) | Clean area (median) |
+|---|---|---|---|---|---|
+| `random` | 210/220 | 0.22 s | 32 s | 21 % | 8 % |
+| `irregular_island` | 220/220 | 0.24 s | 3.1 s | 3 % | 26 % |
+| `dispersed` | 201/220 | 1.0 s | over 240 s | 66 % | 1 % |
+
+All failures of `random`, and all but one of `dispersed`, are at O/C 0.45. On this evidence
+`irregular_island` is the default of the command line and of two templates. The comparison
+is about building sheets. It does not show which pattern a given material has. With
+`faces: up` or `down` every hydroxyl is isolated in all three modes, because two on
+neighbouring carbons do not fit on one face.
+
 ## Hydroxyl placement and mixed AMBER systems
 
 The builder now considers the direct matching partner when a hydroxyl

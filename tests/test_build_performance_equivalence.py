@@ -121,6 +121,9 @@ def test_vectorized_collision_screen_matches_original_scalar_reference(
 
 
 def _model_hash(model):
+    # The surface summary and warnings describe the sheet; the hashes predate them.
+    for key in ("surface", "warnings"):
+        model["metadata"].pop(key, None)
     payload = json.dumps(model, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     return hashlib.sha256(payload).hexdigest()
 

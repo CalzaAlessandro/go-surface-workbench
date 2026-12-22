@@ -233,9 +233,9 @@ probe_radius_angstrom = 1.4       # Probe radius for accessible pore area diagno
 [composition]
 o_over_c = 0.35                   # Atomic O/C ratio (scalar or [low, high]); mutually exclusive with c_over_o
 # c_over_o = 2.86                 # Alternative atomic C/O ratio (scalar or [low, high])
-priority = ["OH", "epoxide", "COOH", "COO"]  # Ordered preference list; or use preferences = { OH = 2, epoxide = 1 }
+preferences = { OH = 8, epoxide = 4, carboxyl = 1 }  # Relative weights; or an ordered list: priority = ["OH", "epoxide", "carboxyl"]
 mode = "balanced"                 # "balanced" (default) | "random"
-ph = 7.0                          # Partition carboxylates via Henderson-Hasselbalch (or use deprotonation_fraction = 0.9)
+ph = 7.0                          # 0 to 14: share of the carboxyls built as carboxylates; never adds groups (or deprotonation_fraction = 0.9)
 pka = 4.5                         # Effective carboxyl pKa (default: 4.5)
 # enabled_groups = ["OH", "epoxide", "carbonyl", "COOH", "COO"]
 
@@ -250,7 +250,7 @@ pka = 4.5                         # Effective carboxyl pKa (default: 4.5)
 
 # --- Spatial Placement ---
 [placement]
-mode = "random"                   # "random" (default) | "island" | "irregular_island" | "dispersed"
+mode = "irregular_island"         # "random" (default when this table is absent) | "island" | "irregular_island" | "dispersed"
 # Additional options when mode = "island" or "irregular_island":
 # style = "compact"               # "compact" (default for "island") | "irregular" (branched Lerf-Klinowski)
 # branching = 0.65                # Branching intensity in [0.0, 1.0] for irregular islands
@@ -346,13 +346,13 @@ def render_annotated_json_template() -> str:
         },
         "composition": {
             "o_over_c": 0.35,
-            "priority": ["OH", "epoxide", "COOH", "COO"],
+            "preferences": {"OH": 8, "epoxide": 4, "carboxyl": 1},
             "mode": "balanced",
             "ph": 7.0,
             "pka": 4.5,
         },
         "placement": {
-            "mode": "random",
+            "mode": "irregular_island",
         },
         "clar": {
             "enabled": True,
