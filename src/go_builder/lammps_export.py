@@ -586,6 +586,7 @@ def export_periodic_lammps(
         "charge_model": ff_meta.get("charge_model"),
         "frcmod_sha256": meta["frcmod_sha256"],
         "periodic_lattice_correction": meta["periodic_lattice_correction"],
+        "bond_rule": meta["bond_rule"],
         "bundle_provenance_sha256": meta["bundle_provenance_sha256"],
         "cutoff_ang": resolved_cutoff_ang,
         "conventions": {

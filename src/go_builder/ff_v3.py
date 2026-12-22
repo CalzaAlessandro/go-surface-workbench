@@ -117,10 +117,11 @@ def preset_notice(preset: str | None, *, grafted: bool = False) -> dict[str, str
 
 def graft_preset_error(preset: str) -> str:
     """Why a corrected preset cannot start a grafted sheet."""
+    also = " (its bond lengths and one angle class also differ)" if preset in BOND_RULE_PRESETS else ""
     return (
         f"{preset} cannot be used for grafted sheets: it averages the improper torsions of every sp2 carbon, and "
         f"LEaP, which builds grafted sheets, writes one per centre. Use {base_preset(preset)}: same atom types and "
-        "charges, but its energy depends on atom order"
+        f"charges, but its energy depends on atom order{also}"
     )
 
 

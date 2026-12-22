@@ -5,12 +5,17 @@ pair of atom types; the rule adds to r0, and multiplies K, bond by bond:
 
 - aromatic C-C (both carbons ``ga`` or ``gb``): ``offset + slope * (P - P_ref)``, with P the Hueckel
   bond order of the sheet's own pi network;
-- sp3 C-C outside the epoxide ring: one shift per class;
+- C-C between an sp3 carbon and another sp3 or an aromatic carbon, outside the epoxide ring: one
+  shift per class;
 - epoxide C-C: r0 shift and K factor by the number of oxygenated carbons bonded to the pair, and for
   an isolated epoxide by whether another oxygenated carbon lies within three C-C bonds;
 - epoxide C-O: a common shift, plus or minus an asymmetry when one carbon of the pair has more
   oxygenated neighbours than the other;
 - C-OH on sp3 carbon: by the number of oxygenated neighbours.
+
+"Oxygenated" means an sp3 carbon that carries OH or an epoxide oxygen. A C=O carbon does not count:
+no molecule in the fit has one beside an sp3 carbon. Such bonds keep the frcmod values and are
+reported as ``C-C:sp3-carbonyl``.
 
 The same rule and numbers serve finite and covalently periodic sheets. Coordinates never enter.
 LEaP and the static force-field files look bonds up by atom type and cannot express any of this.
@@ -29,6 +34,8 @@ AROMATIC_TYPES = ("ga", "gb")
 # Bond orders of an infinite pi network are summed over a Gamma-centred mesh that is at least this
 # long in real space; 80 A leaves less than 1e-5 A in r0 (tests/test_bond_rules.py).
 K_MESH_LENGTH_A = 80.0
+
+OUTSIDE_FIT = "C-C:sp3-carbonyl"
 
 _SHAPE: dict[str, dict[str, Any]] = {
     "aromatic_CC": dict.fromkeys(("offset_A", "slope_A", "reference_order", "kT_beta")),
@@ -232,6 +239,8 @@ def bond_adjustments(
             elif (sp3[i] and aromatic[j]) or (sp3[j] and aromatic[i]):
                 key = "epoxide-sp2" if (i if sp3[i] else j) in partner else "sp3-sp2"
                 out[number] = (f"sp3_CC:{key}", sp3_shift[key], 1.0)
+            elif sp3[i] != sp3[j] and any(oxygen[k] and len(adj[k]) == 1 for k in adj[j if sp3[i] else i]):
+                out[number] = (OUTSIDE_FIT, 0.0, 1.0)
         elif (carbon[i] and oxygen[j]) or (carbon[j] and oxygen[i]):
             c, o = (i, j) if carbon[i] else (j, i)
             if c in partner and o in adj[partner[c]]:

@@ -1853,6 +1853,7 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
     stream = sys.stderr if error else sys.stdout
     timestamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
     level = "WARNING" if result.get("status") == "INCOMPLETE" else "ERROR" if error else "INFO"
+    result = {**result, **{k: v for k, v in (result.get("bond_rule") or {}).items() if k == "bond_rule_notice"}}
     summary = {
         key: result[key]
         for key in (
@@ -1864,6 +1865,8 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
             "provenance",
             "preset",
             "preset_notice",
+            "bond_rule_notice",
+            "bond_rule_limitation",
             "box_notice",
             "kspace_notice",
             "charge_model",

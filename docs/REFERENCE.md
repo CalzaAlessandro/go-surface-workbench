@@ -613,17 +613,21 @@ manifest). The six `gaff2_v3*` presets add 0.0195 Å to `ga-ga`, so graphene kee
 #### Bond-by-bond lengths (`gaff2_v4-candidate`, under test)
 
 This preset is not for production: its values may change, and every export says so
-(`preset_notice`). It keeps the atom types, charges, torsions and Lennard-Jones terms of
+(`preset_notice` in its manifest). It keeps the atom types, charges, torsions and Lennard-Jones terms of
 `gaff2_v3.0.1` and changes one angle row. C–C and C–O bonds get their length, and the epoxide C–C
 also its stiffness, from the bond graph:
 
 | Bond | Depends on |
 |---|---|
 | aromatic C–C | pi bond order of the sheet (Hückel, one electron per carbon) |
-| C–C outside the epoxide ring, with an sp³ carbon | sp³–sp³, epoxide–sp² or other sp³–sp² |
+| C–C outside the epoxide ring, sp³ to sp³ or aromatic carbon | sp³–sp³, epoxide–sp² or other sp³–sp² |
 | epoxide C–C | oxygenated carbons bonded to the pair: none, one, two or more; if none, whether another lies within three bonds |
 | epoxide C–O | which of its two carbons has more oxygenated neighbours |
 | C–OH on the sheet | oxygenated neighbours of the carbon |
+
+"Oxygenated" means an sp³ carbon with OH or an epoxide oxygen. No molecule in the fit has C=O beside
+an sp³ carbon: that C–C bond keeps the length of its atom types, C=O does not count as a neighbour,
+and `bond_rule_notice` says how many such bonds there are.
 
 Finite and periodic sheets use the same rule and numbers, without a lattice shift. Coordinates
 and atom order do not matter. The numbers are in `BOND_RULE.json` beside the frcmod, the code in
@@ -631,8 +635,8 @@ and atom order do not matter. The numbers are in `BOND_RULE.json` beside the frc
 
 The Amber, GROMACS, LAMMPS and OpenMM files hold one value per bond. A frcmod, and so LEaP,
 has one value per pair of atom types: use `--run` or `--direct-periodic`, never the LEaP input.
-The bond orders need a dense diagonalization: 10 s for 4,000 atoms, 1 min for 9,000 and
-5 min with about 4 GB of memory for 15,000 (one laptop, one sheet without oxygen).
+The bond orders need a dense diagonalization: 10 s for 4,000 atoms, 1 min and 4 GB of memory
+for 9,000, 5 min and at least 7 GB for 15,000 (one laptop).
 
 A finite flake can be prepared without a box (`IFBOX=0`). Its graphical
 bounding cell has no physical role. The GROMACS export then writes a box that

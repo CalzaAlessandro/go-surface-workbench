@@ -25,7 +25,7 @@ from typing import Any
 
 import numpy as np
 
-from .bond_rules import bond_adjustments, parse_bond_rule
+from .bond_rules import OUTSIDE_FIT, bond_adjustments, parse_bond_rule
 from .ff_v3 import (
     BOND_RULE_PRESETS,
     DEFAULT_AMBER_PRESET,
@@ -787,6 +787,13 @@ def build_v3_parmed_structure(
             )
             n_impropers += 1
 
+    bond_rule_notice = {}
+    if OUTSIDE_FIT in bond_classes:
+        bond_rule_notice["bond_rule_notice"] = (
+            f"{len(bond_classes[OUTSIDE_FIT])} bond(s) join an sp3 carbon to a C=O carbon, a pattern absent from the fit: "
+            "they keep the length of the atom types, and C=O does not count as an oxygenated neighbour"
+        )
+
     structure.coordinates = np.asarray([a["position"] for a in atoms], dtype=float)
     if cell_meta["is_periodic"]:
         structure.box = [*cell_meta["box_lengths_A"], *cell_meta["box_angles_deg"]]
@@ -825,6 +832,7 @@ def build_v3_parmed_structure(
                 k: {"n_bonds": len(v), "r0_min_A": round(min(v), 6), "r0_max_A": round(max(v), 6)}
                 for k, v in sorted(bond_classes.items())
             } if frc["bond_rule"] else {},
+            **bond_rule_notice,
         },
         "topology_index_to_model_id": [int(a["id"]) for a in atoms],
         "model_id_to_topology_index": id_to_idx,
@@ -1022,6 +1030,7 @@ def export_periodic_gromacs(
                 **preset_notice(resolved_preset),
                 "charge_model": ff_meta.get("charge_model"),
                 "periodic_lattice_correction": meta["periodic_lattice_correction"],
+                "bond_rule": meta["bond_rule"],
                 "atom_count": meta["atom_count"],
                 "bond_count": meta["bond_count"],
                 "angle_count": meta["angle_count"],
@@ -1172,6 +1181,7 @@ def export_periodic_openmm(
                 **preset_notice(resolved_preset),
                 "charge_model": ff_meta.get("charge_model"),
                 "periodic_lattice_correction": meta["periodic_lattice_correction"],
+                "bond_rule": meta["bond_rule"],
                 "atom_count": counts["atoms"],
                 "bond_count": counts["bonds"],
                 "angle_count": counts["angles"],

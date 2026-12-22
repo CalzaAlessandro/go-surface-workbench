@@ -136,6 +136,32 @@ def test_epoxide_classes_and_colours():
     assert "epoxide_CC:isolated" not in crowded
 
 
+def test_hydroxyl_classes_follow_the_oxygenated_neighbours():
+    """Carbon 0 carries OH and touches 0, 1, 2 or 3 carbons with OH."""
+    rule = parse_bond_rule(RULE)
+    for n, key in enumerate(("no_neighbour", "one_neighbour", "crowded", "crowded")):
+        elements, bonds = ["C", "O", "H", "C", "C", "C"], [(0, 1), (1, 2), (0, 3), (0, 4), (0, 5)]
+        for k in range(3, 3 + n):  # OH and two hydrogens make the neighbour sp3
+            m = len(elements)
+            elements += ["O", "H", "H", "H"]
+            bonds += [(k, m), (m, m + 1), (k, m + 2), (k, m + 3)]
+        terms = bond_rules.bond_adjustments(elements, ["x"] * len(elements), [(*b, (0, 0, 0)) for b in bonds], rule)
+        assert terms[0] == (f"hydroxyl_CO:{key}", rule["hydroxyl_CO_shift_A"][key], 1.0)
+
+
+def test_carbonyl_beside_sp3_is_left_alone_and_reported():
+    """C(=O) bonded to an epoxide carbon: base length, not a neighbour, and a notice."""
+    elements, bonds = ["C", "C", "O", "C", "O", "H", "H", "H"], [(0, 1), (0, 2), (1, 2), (0, 3), (3, 4), (0, 5), (1, 6), (1, 7)]
+    terms = bond_rules.bond_adjustments(elements, ["x"] * 8, [(*b, (0, 0, 0)) for b in bonds], parse_bond_rule(RULE))
+    assert terms[0][0] == "epoxide_CC:isolated"
+    assert terms[3] == (bond_rules.OUTSIDE_FIT, 0.0, 1.0)
+    recipe = {"nx": 4, "ny": 12, "pbc": [False] * 3, "seed": 219247, "clar": False,
+              "holes": [{"size": 24, "seed_atom": 38}], "groups": {"OH": 13, "carbonyl": 1}}  # fmt: skip
+    rule = _bonds(build_sheet(recipe))[1]["bond_rule"]
+    assert rule["classes"][bond_rules.OUTSIDE_FIT]["n_bonds"] >= 1 and "C=O" in rule["bond_rule_notice"]
+    assert "bond_rule_notice" not in _bonds(_sheet(6, 6, OH=2))[1]["bond_rule"]
+
+
 @pytest.mark.parametrize("damage,message", [
     (lambda r: r.pop("sp3_CC_shift_A"), "sp3_CC_shift_A"),
     (lambda r: r["epoxide_CC"].pop("crowded"), "epoxide_CC"),
