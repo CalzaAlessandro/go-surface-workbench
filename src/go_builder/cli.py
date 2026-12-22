@@ -8,11 +8,12 @@ import math
 import shlex
 import subprocess
 import sys
+import warnings
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from .errors import PlacementError
+from .errors import BuildWarning, PlacementError
 from .execution import submit_slurm
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -328,8 +329,10 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         comp_group.add_argument(
             "--ph",
             type=float,
-            help="pH of the built system (default 7): sheet carboxyls (composition, pKa=4.5) "
-            "and the protonation of grafted molecules follow it",
+            help="pH of the built system, 0 to 14 (7 if not given). It sets how many of the "
+            "carboxyls in the composition are ionised (pKa 4.5) and the protonation of grafted "
+            "molecules. It never adds or moves groups. To get carboxyls, name them, e.g. "
+            "--priority OH epoxide carboxyl",
         )
         comp_group.add_argument(
             "--priority",
@@ -1398,19 +1401,6 @@ def _edge_motifs_summary(model: dict) -> dict:
     }
 
 
-def _composition_warning(model: dict) -> str | None:
-    report = model.get("metadata", {}).get("composition") or {}
-    wanted, got = report.get("requested_O_over_C"), report.get("actual_O_over_C")
-    if not isinstance(wanted, (int, float)) or not isinstance(got, (int, float)):
-        return None
-    if abs(got - wanted) <= max(0.02, 0.05 * wanted):
-        return None
-    return (
-        f"Requested O/C {wanted:.3f}, built {got:.3f}: the sheet is too small or too crowded to "
-        "reach the target accurately; rebuild it larger or relax the group preferences."
-    )
-
-
 def _protonation_lines(entry: dict) -> list[str]:
     lines = []
     for record in entry.get("protonation", []):
@@ -1475,6 +1465,13 @@ def _functionalization_lines(model: dict) -> list[str]:
     return lines
 
 
+def _requested_groups_line(model: dict) -> str:
+    from .advisory import _count_text, requested_and_built_groups
+
+    requested, built = requested_and_built_groups(model)
+    return f"{_count_text(requested)}   |   Built: {_count_text(built)}"
+
+
 def _build_display_context(model: dict, recipe: dict, written_files: dict[str, str]) -> dict:
     from .model import check_geometry_integrity, compute_chemistry_summary
     from .recommend import recommended_settings
@@ -1510,7 +1507,9 @@ def _build_display_context(model: dict, recipe: dict, written_files: dict[str, s
         "written_files": dict(written_files),
         "effective_recipe": recipe,
         "functionalization": _functionalization_lines(model),
-        "composition_warning": _composition_warning(model),
+        "warnings": metadata.get("warnings", []),
+        "surface": metadata.get("surface"),
+        "requested_groups": _requested_groups_line(model),
     }
 
 
@@ -1699,12 +1698,22 @@ def format_build_report(ctx: dict) -> str:
         [
             "Placement",
             f"  Mode           : {place_str}   |   Faces: {ctx.get('faces', 'both')}",
-            "",
         ]
     )
+    if ctx.get("requested_groups"):
+        lines.append(f"  Requested      : {ctx['requested_groups']}")
+    surface = ctx.get("surface")
+    if surface:
+        n_oh, alone = surface["hydroxyls"], surface["isolated_hydroxyls"]
+        share = f"{alone}/{n_oh} ({100 * alone / n_oh:.0f}%)" if n_oh else "no OH"
+        lines.append(
+            f"  Isolated OH    : {share}   |   "
+            f"Clean area (intact sp2 rings): {100 * surface['clean_area_fraction']:.0f}%"
+        )
+    lines.append("")
 
-    if ctx.get("composition_warning"):
-        lines.extend(["Composition Warning", f"  {ctx['composition_warning']}", ""])
+    if ctx.get("warnings"):
+        lines.extend(["Warnings", *(f"  - {text}" for text in ctx["warnings"]), ""])
 
     if ctx.get("functionalization"):
         lines.append("Epoxide Reactions")
@@ -2114,14 +2123,17 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                         "placement validation and force-field parameterization selection are pending. "
                         "No model was written."
                     )
-            model = build_sheet(recipe)
+            with warnings.catch_warnings():
+                # The report below prints them, from the model metadata.
+                warnings.simplefilter("ignore", BuildWarning)
+                model = build_sheet(recipe)
             if provenance is not None:
                 model.setdefault("metadata", {})["preset"] = _update_preset_provenance(
                     provenance, recipe, model
                 )
         elif stage == "functionalize" and (args.graft or args.open_epoxides is not None):
-            from .build import _apply_functionalization, _finite_real
-            from .composition import DEFAULT_PH
+            from .build import _apply_functionalization
+            from .composition import DEFAULT_PH, valid_ph
 
             if args.recipe or args.id is not None or args.count is not None:
                 raise ValueError("--graft/--open-epoxides replace --recipe, --id and --count")
@@ -2132,10 +2144,11 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             if stated is None:
                 stated = metadata.get("composition", {}).get("protonation", {}).get("ph")
             ph = args.ph if args.ph is not None else DEFAULT_PH if stated is None else stated
-            ph = _finite_real(ph, "ph")
+            ph = valid_ph(ph)
             seed = args.seed if args.seed is not None else metadata.get("seed", 0)
             model = _apply_functionalization(model, steps, seed, ph)
         elif stage == "functionalize":
+            from .build import _pad_ribbon_cell
             from .functionalize import open_epoxides
 
             if args.recipe is None:
@@ -2162,6 +2175,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             # the fixed-carbon convention for externally relaxed coordinates.
             constructed = source.get("metadata", {}).get("geometry_status") == "constructed_unrelaxed"
             model = open_epoxides(source, recipe, product_geometry=constructed)
+            _pad_ribbon_cell(model, float(source["metadata"].get("recipe", {}).get("vacuum", 40)))
         else:
             from .topology import import_amber
 
@@ -2179,23 +2193,33 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
         if sdf_path and has_image_bonds:
             raise ValueError("SDF cannot preserve periodic image bonds; use JSON")
 
-        save_model(model, args.output)
-        if args.pdb:
-            write_pdb(model, args.pdb, allow_undercoordinated=(stage == "import"))
-        if xyz_path:
-            write_xyz(model, xyz_path)
-        if extxyz_path:
-            write_extxyz(model, extxyz_path)
-        if mol2_path:
-            write_mol2(model, mol2_path)
-        if sdf_path:
-            write_sdf(model, sdf_path)
-        if cif_path:
-            write_cif(model, cif_path)
-        if write_cfg_path is not None:
-            from .config import dump_config
+        from .config import dump_config
 
-            dump_config(recipe, write_cfg_path)
+        def write_pdb_file(value, path):
+            write_pdb(value, path, allow_undercoordinated=(stage == "import"))
+
+        written = []
+        for path, writer, value in (
+            (args.output, save_model, model),
+            (args.pdb, write_pdb_file, model),
+            (xyz_path, write_xyz, model),
+            (extxyz_path, write_extxyz, model),
+            (mol2_path, write_mol2, model),
+            (sdf_path, write_sdf, model),
+            (cif_path, write_cif, model),
+            (write_cfg_path, dump_config, recipe),
+        ):
+            if path is None:
+                continue
+            try:
+                writer(value, path)
+            except BaseException as error:
+                # All destinations were free above. Leave none of ours behind, so
+                # that the same command can be run again.
+                for done in written if isinstance(error, FileExistsError) else [*written, path]:
+                    Path(done).unlink(missing_ok=True)
+                raise
+            written.append(path)
 
         written_files: dict[str, str] = {"output": str(args.output)}
         if args.pdb:
@@ -2247,6 +2271,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                 if metadata.get("formal_charges_unknown")
                 else sum(a.get("formal_charge", 0) for a in model["atoms"])
             ),
+            **({"warnings": metadata["warnings"]} if metadata.get("warnings") else {}),
             "geometry_status": metadata.get("geometry_status", "imported_coordinates"),
             "electron_parity": metadata.get("electron_parity", "unknown"),
             "requires_parameterization": metadata.get("requires_parameterization", False)

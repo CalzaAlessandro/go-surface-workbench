@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 
+class BuildWarning(UserWarning):
+    """A sheet was built, but part of it needs the user's attention.
+
+    The same text is stored in the model under ``metadata["warnings"]``.
+    """
+
+
 class PlacementError(ValueError):
     """A valid request could not be fulfilled; no partial model is returned.
 

@@ -11,17 +11,19 @@ from __future__ import annotations
 import copy
 import math
 import random
+import warnings
 from collections import deque
 from numbers import Real
 
 import numpy as np
 
+from .advisory import assess_built_sheet
 from .electronic import (
     IncrementalKekuleMatcher,
     _bipartite_coloring,
     analyze_aromatic_electronic_structure,
 )
-from .errors import PlacementError
+from .errors import BuildWarning, PlacementError
 from .model import (
     _build_spatial_cells,
     _compute_scaffold_diameter_nm,
@@ -5164,7 +5166,7 @@ def _composition_size_hint(recipe: dict) -> str:
 def build_sheet(recipe: dict) -> dict:
     """Build one decorated sheet from a recipe; see docs/REFERENCE.md."""
     try:
-        return _build_sheet(recipe)
+        model = _build_sheet(recipe)
     except PlacementError as error:
         _enlarge_for_groups(error, recipe)
         raise
@@ -5172,6 +5174,12 @@ def build_sheet(recipe: dict) -> dict:
         if not str(error).startswith("No integer composition"):
             raise
         raise ValueError(f"{error}. {_composition_size_hint(recipe)}") from error
+    messages, model["metadata"]["surface"] = assess_built_sheet(model)
+    if messages:
+        model["metadata"]["warnings"] = messages
+    for message in messages:
+        warnings.warn(message, BuildWarning, stacklevel=2)
+    return model
 
 
 def _build_sheet(recipe: dict) -> dict:
