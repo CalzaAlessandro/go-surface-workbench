@@ -57,7 +57,7 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
 def dynamics_advice(periodic: bool, net_charge: float = 0.0) -> list[str]:
     """Engine and barostat advice for explicit-solvent dynamics."""
     lines = ["Geometry       : constructed, unrelaxed; minimize before dynamics"]
-    lines.append("Water / ions   : OPC + Li/Merz (default) or TIP3P + Joung-Cheatham; do not mix the pairs")
+    lines.append("Water / ions   : OPC + Li/Merz (default), or TIP3P or TIP4P-Ew + Joung-Cheatham; do not mix the pairs")
     if abs(net_charge) > 0.5:
         lines.append(f"Net charge     : {net_charge:+.0f} e; add counter-ions (--solvate does this)")
     if periodic:

@@ -67,7 +67,11 @@ def _add_solvation_arguments(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="Also write a solvated, neutralized system under solvated/ (needs AmberTools; the dry system is kept)",
     )
-    parser.add_argument("--water", choices=("opc", "tip3p"), help="Water model for --solvate (default: opc)")
+    parser.add_argument(
+        "--water",
+        choices=("opc", "tip3p", "tip4pew"),
+        help="Water model for --solvate, with its matched Na+/Cl- (default: opc; tip4pew is TIP4P-Ew)",
+    )
     size = parser.add_mutually_exclusive_group()
     size.add_argument(
         "--buffer",

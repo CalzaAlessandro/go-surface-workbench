@@ -23,6 +23,7 @@ from scipy.spatial import cKDTree
 WATER_MODELS = {
     "opc": ("leaprc.water.opc", "OPCBOX", "Li/Merz 12-6 monovalent ions for OPC"),
     "tip3p": ("leaprc.water.tip3p", "TIP3PBOX", "Joung-Cheatham monovalent ions for TIP3P"),
+    "tip4pew": ("leaprc.water.tip4pew", "TIP4PEWBOX", "Joung-Cheatham monovalent ions for TIP4P-Ew"),
 }
 WATER_MOLARITY = 55.4  # mol/L, pure water near 298 K
 DEFAULT_BUFFER_ANGSTROM = 10.0
@@ -311,6 +312,31 @@ def _lj_gromacs(atom):
     return float(atom.rmin) * 2.0 ** (5.0 / 6.0) * 0.1, float(atom.epsilon) * 4.184
 
 
+def _site_weight(water_template) -> float:
+    """Weight w of a four-site water: site = O + w (H1 - O) + w (H2 - O), from the bond lengths."""
+    _, atoms, bonds = water_template
+    d_oh = next(req for i, j, _, req in bonds if i == 0 and atoms[j].atomic_number == 1)
+    d_hh = next(req for i, j, _, req in bonds if atoms[i].atomic_number == 1 and atoms[j].atomic_number == 1)
+    d_oe = next(req for i, j, _, req in bonds if i == 0 and atoms[j].atomic_number == 0)
+    return d_oe / (2.0 * np.sqrt(d_oh**2 - (d_hh / 2.0) ** 2))
+
+
+def _place_virtual_sites(molecules, water_template):
+    """Put the fourth site where the parameters want it.
+
+    The TIP4PEWBOX of AmberTools stores it 0.150 A from the oxygen, the TIP4P value; frcmod.tip4pew
+    has 0.125 A. Some engines keep the site as read for the first energy. Boxes that already agree
+    (OPC) are returned untouched.
+    """
+    if molecules.shape[1] != 4:
+        return molecules
+    oxygen = molecules[:, 0]
+    sites = oxygen + _site_weight(water_template) * (molecules[:, 1] + molecules[:, 2] - 2.0 * oxygen)
+    if np.linalg.norm(sites - molecules[:, 3], axis=1).max() < 0.005:
+        return molecules
+    return np.concatenate([molecules[:, :3], sites[:, None]], axis=1)
+
+
 def _water_itp(water, water_template, sodium_template, chloride_template):
     """GROMACS atom types and molecule types built from the AmberTools template parameters."""
     _, atoms, bonds = water_template
@@ -339,8 +365,7 @@ def _water_itp(water, water_template, sodium_template, chloride_template):
         f"1 2 1 {d_oh:.10f} 462750.4", f"1 3 1 {d_oh:.10f} 462750.4", f"2 3 1 {d_hh:.10f} 462750.4", "#endif",
     ]
     if len(atoms) == 4:
-        d_oe = next(req for i, j, _, req in bonds if i == 0 and atoms[j].atomic_number == 0) * 0.1
-        weight = d_oe / (2.0 * np.sqrt(d_oh**2 - (d_hh / 2.0) ** 2))
+        weight = _site_weight(water_template)
         lines += ["", "[ virtual_sites3 ]", f"4 1 2 3 1 {weight:.10f} {weight:.10f}"]
     everyone = range(1, len(atoms) + 1)
     lines += ["", "[ exclusions ]"]
@@ -509,6 +534,7 @@ def solvate_amber(
         if water_box.residues[0].atoms[0].atomic_number != 8:
             raise ValueError("Water template must list oxygen first")
         water_template = _template_molecule(water_box.residues[0])
+        molecules = _place_virtual_sites(molecules, water_template)
         by_charge = {round(r.atoms[0].charge): r for r in ions.residues}
         sodium_template, chloride_template = _template_molecule(by_charge[1]), _template_molecule(by_charge[-1])
 

@@ -599,7 +599,7 @@ uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/p
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--water` | `opc` | `opc` (Li/Merz ions) or `tip3p` (Joung-Cheatham ions), from the installed AmberTools |
+| `--water` | `opc` | `opc` (Li/Merz ions), `tip3p` or `tip4pew` (TIP4P-Ew; both with the Joung-Cheatham ions of that water), from the installed AmberTools |
 | `--buffer A` | `10` | water around the solute, measured from atom centres (see the box rule below) |
 | `--box X Y Z` | — | explicit orthorhombic box (periodic: X and Y must equal the cell); used as given, except that `--pmemd-periodic` may raise z |
 | `--ion-conc M` | `0.15` | NaCl added after neutralization, scaled by the number of waters |

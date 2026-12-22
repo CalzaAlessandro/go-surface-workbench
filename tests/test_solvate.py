@@ -1,6 +1,7 @@
 """Explicit-solvent boxes: geometry helpers, assembly with a synthetic water template, AmberTools runs."""
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -15,6 +16,9 @@ from go_builder.pmemd_periodic import FROZEN_MASS, crosses_boundary, write_pmemd
 from go_builder.solvate import (
     CUTOFF_FACTOR_PMEMD_CUDA,
     SHRINK_PERIODIC_WATER_Z,
+    WATER_MODELS,
+    _place_virtual_sites,
+    _water_itp,
     choose_ion_sites,
     engine_limits,
     ion_counts,
@@ -237,7 +241,7 @@ def test_pmemd_inputs_refuse_a_finite_solute(tmp_path, water_templates):
 
 
 @pytest.mark.skipif(not AMBERTOOLS, reason="AmberTools unavailable")
-@pytest.mark.parametrize("water", ["opc", "tip3p"])
+@pytest.mark.parametrize("water", ["opc", "tip3p", "tip4pew"])
 @pytest.mark.parametrize("periodic", [True, False])
 def test_ambertools_water_gives_a_neutral_system_sander_can_read(tmp_path, water, periodic):
     if periodic:
@@ -254,7 +258,75 @@ def test_ambertools_water_gives_a_neutral_system_sander_can_read(tmp_path, water
     assert result["n_na"] - result["n_cl"] == -round(result["solute_net_charge"])
     full = pmd.load_file(result["files"]["prmtop"])
     assert full.ptr("IFBOX") == 1
-    assert full.ptr("NUMEXTRA") == (result["n_water"] if water == "opc" else 0)
+    assert full.ptr("NUMEXTRA") == (0 if water == "tip3p" else result["n_water"])
+
+
+def test_four_site_water_keeps_the_site_distance_in_gromacs():
+    """TIP4P-Ew geometry of frcmod.tip4pew: O-H 0.9572, H-H 1.5136, O-site 0.1250 A."""
+    assert WATER_MODELS["tip4pew"][:2] == ("leaprc.water.tip4pew", "TIP4PEWBOX")
+    water = [_template_atom("O", "OW", 8, 0.0, 16.0, 1.775931, 0.16275),
+             _template_atom("H1", "HW", 1, 0.52422, 1.008, 0.0, 0.0),
+             _template_atom("H2", "HW", 1, 0.52422, 1.008, 0.0, 0.0),
+             _template_atom("EPW", "EP", 0, -1.04844, 0.0, 0.0, 0.0)]
+    bonds = [(0, 1, 553.0, 0.9572), (0, 2, 553.0, 0.9572), (0, 3, 553.0, 0.125), (1, 2, 553.0, 1.5136)]
+    ion = lambda name, number, charge: (name, [_template_atom(name, name, number, charge, 1.0, 1.0, 0.1)], [])
+    types, text = _water_itp("tip4pew", ("WAT", water, bonds), ion("Na+", 11, 1.0), ion("Cl-", 17, -1.0))
+    assert [t.split()[0] for t in types] == ["OW_tip4pew", "HW_tip4pew", "EP_tip4pew", "Na_tip4pew", "Cl_tip4pew"]
+    a, b = map(float, re.search(r"4 1 2 3 1 (\S+) (\S+)", text).groups())
+    height = np.sqrt(0.9572**2 - (1.5136 / 2) ** 2)
+    assert a == b and 2 * a * height == pytest.approx(0.125, abs=1e-8)
+
+    # TIP4PEWBOX of AmberTools holds the site at 0.150 A; a site already in place is not touched
+    stored = np.array([[[0, 0, 0], [0.7568, height, 0], [-0.7568, height, 0], [0, 0.150, 0]]]) + 3.0
+    moved = _place_virtual_sites(stored, ("WAT", water, bonds))
+    np.testing.assert_allclose(moved[0, 3] - moved[0, 0], [0, 0.125, 0], atol=1e-8)
+    np.testing.assert_array_equal(moved[:, :3], stored[:, :3])
+    assert _place_virtual_sites(moved, ("WAT", water, bonds)) is moved
+
+
+@pytest.mark.skipif(not AMBERTOOLS, reason="AmberTools unavailable")
+def test_tip4pew_files_carry_the_ambertools_parameters(tmp_path):
+    """Charges, geometry, virtual site and ions against the frcmod files that tleap loads."""
+    folder = Path(shutil.which("tleap")).resolve().parents[1] / "dat" / "leap" / "parm"
+
+    def row(name, pattern):
+        # the last match: ion names also occur under MASS, before NONBON
+        found = re.findall(rf"(?m)^[ \t]*{pattern}[ \t]+([-\d.]+)[ \t]+([-\d.]+)", (folder / name).read_text())
+        return tuple(map(float, found[-1]))
+
+    model = build_sheet({**FINITE, "groups": {"OH": 2, "COO": 2}})
+    dry = prepare_amber(model, tmp_path / "dry", run=True)
+    result = solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip4pew")
+    assert result["ion_parameters"].endswith("for TIP4P-Ew")
+    full = pmd.load_file(result["files"]["prmtop"], xyz=result["files"]["inpcrd"])
+    assert sum(a.charge for a in full.atoms) == pytest.approx(0.0, abs=1e-3)
+    assert result["n_na"] == result["n_cl"] + 2
+
+    water = next(r for r in full.residues if r.name == "WAT")
+    oxygen, h1, h2, site = water.atoms
+    assert (oxygen.rmin, oxygen.epsilon) == pytest.approx(row("frcmod.tip4pew", "OW"), abs=1e-5)
+    assert [oxygen.charge, h1.charge, site.charge] == pytest.approx([0.0, 0.52422, -1.04844], abs=1e-5)
+    lengths = {frozenset((b.atom1.name, b.atom2.name)): b.type.req for b in full.bonds if b.atom1.residue is water}
+    for (a, b), pattern in {("O", "H1"): "OW-HW", ("H1", "H2"): "HW-HW", ("O", "EPW"): "OW-EP"}.items():
+        assert lengths[frozenset((a, b))] == pytest.approx(row("frcmod.tip4pew", pattern)[1], abs=1e-4)
+    for ion in ("Na+", "Cl-"):
+        atom = next(a for a in full.atoms if a.type == ion)
+        assert (atom.rmin, atom.epsilon) == pytest.approx(row("frcmod.ionsjc_tip4pew", re.escape(ion)), abs=1e-5)
+
+    text = Path(result["files"]["top"]).read_text()
+    d_oh, d_hh = (10 * float(v) for v in re.search(r"\[ settles \]\n1 1 (\S+) (\S+)", text).groups())
+    weights = [float(v) for v in re.search(r"\[ virtual_sites3 \]\n4 1 2 3 1 (\S+) (\S+)", text).groups()]
+    assert (d_oh, d_hh) == pytest.approx((0.9572, 1.5136), abs=1e-4)
+    # the GROMACS site must fall where the Amber coordinates put it, 0.125 A from the oxygen
+    xyz = np.array(full.coordinates)[[a.idx for a in water.atoms]]
+    built = xyz[0] + weights[0] * (xyz[1] - xyz[0]) + weights[1] * (xyz[2] - xyz[0])
+    np.testing.assert_allclose(built, xyz[3], atol=2e-3)
+    assert np.linalg.norm(built - xyz[0]) == pytest.approx(0.125, abs=1e-3)
+    ions = {r[0]: (float(r[-2]) * 10 * 2 ** (1 / 6) / 2, float(r[-1]) / 4.184) for r in
+            (line.split() for line in text.splitlines()) if r and r[0] in ("Na_tip4pew", "Cl_tip4pew")
+            and len(r) > 5 and r[4] == "A"}  # fmt: skip
+    assert ions["Na_tip4pew"] == pytest.approx(row("frcmod.ionsjc_tip4pew", r"Na\+"), abs=1e-5)
+    assert ions["Cl_tip4pew"] == pytest.approx(row("frcmod.ionsjc_tip4pew", "Cl-"), abs=1e-5)
 
 
 def test_solvation_refuses_to_change_periodic_seam_bonds(tmp_path, water_templates):
