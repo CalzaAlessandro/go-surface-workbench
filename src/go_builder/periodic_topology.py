@@ -788,10 +788,10 @@ def build_v3_parmed_structure(
             n_impropers += 1
 
     bond_rule_notice = {}
-    if OUTSIDE_FIT in bond_classes:
+    outside = [f"{len(bond_classes[c])} bond(s) {text}" for c, text in OUTSIDE_FIT.items() if c in bond_classes]
+    if outside:
         bond_rule_notice["bond_rule_notice"] = (
-            f"{len(bond_classes[OUTSIDE_FIT])} bond(s) join an sp3 carbon to a C=O carbon, a pattern absent from the fit: "
-            "they keep the length of the atom types, and C=O does not count as an oxygenated neighbour"
+            "outside the fit of the bond rule, kept at the values of the atom types: " + "; ".join(outside)
         )
 
     structure.coordinates = np.asarray([a["position"] for a in atoms], dtype=float)

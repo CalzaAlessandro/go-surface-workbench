@@ -151,15 +151,35 @@ def test_hydroxyl_classes_follow_the_oxygenated_neighbours():
 
 def test_carbonyl_beside_sp3_is_left_alone_and_reported():
     """C(=O) bonded to an epoxide carbon: base length, not a neighbour, and a notice."""
-    elements, bonds = ["C", "C", "O", "C", "O", "H", "H", "H"], [(0, 1), (0, 2), (1, 2), (0, 3), (3, 4), (0, 5), (1, 6), (1, 7)]
+    elements, bonds = ["C", "C", "O", "C", "O", "C", "C", "C"], [(0, 1), (0, 2), (1, 2), (0, 3), (3, 4), (0, 5), (1, 6), (1, 7)]
     terms = bond_rules.bond_adjustments(elements, ["x"] * 8, [(*b, (0, 0, 0)) for b in bonds], parse_bond_rule(RULE))
     assert terms[0][0] == "epoxide_CC:isolated"
-    assert terms[3] == (bond_rules.OUTSIDE_FIT, 0.0, 1.0)
+    assert terms[3] == (bond_rules.CARBONYL, 0.0, 1.0)
     recipe = {"nx": 4, "ny": 12, "pbc": [False] * 3, "seed": 219247, "clar": False,
               "holes": [{"size": 24, "seed_atom": 38}], "groups": {"OH": 13, "carbonyl": 1}}  # fmt: skip
     rule = _bonds(build_sheet(recipe))[1]["bond_rule"]
-    assert rule["classes"][bond_rules.OUTSIDE_FIT]["n_bonds"] >= 1 and "C=O" in rule["bond_rule_notice"]
+    assert rule["classes"][bond_rules.CARBONYL]["n_bonds"] >= 1 and "C=O" in rule["bond_rule_notice"]
     assert "bond_rule_notice" not in _bonds(_sheet(6, 6, OH=2))[1]["bond_rule"]
+
+
+@pytest.mark.parametrize("kind,hydrogens", [("epoxide_eph", 1), ("epoxide_ept", 2)])
+def test_edge_epoxides_keep_the_default_values(kind, hydrogens):
+    """Three bonds of the ring as in the default preset; the class is reported."""
+    model = _sheet(6, 6, False, **{kind: 1})
+    new, meta = _bonds(model)
+    old, _ = _bonds(model, DEFAULT_AMBER_PRESET)
+    element = {a["id"]: a["element"] for a in model["atoms"]}
+    near = {}
+    for pair in new:
+        for i in pair:
+            near.setdefault(i, set()).update(pair - {i})
+    (oxygen,) = [i for i, e in element.items() if e == "O"]
+    a, b = near[oxygen]
+    assert sum(element[k] == "H" for c in (a, b) for k in near[c]) == hydrogens
+    for pair in ((a, b), (a, oxygen), (b, oxygen)):
+        assert new[frozenset(pair)] == old[frozenset(pair)]
+    assert meta["bond_rule"]["classes"][bond_rules.EDGE_EPOXIDE]["n_bonds"] == 3
+    assert "edge epoxides" in meta["bond_rule"]["bond_rule_notice"]
 
 
 @pytest.mark.parametrize("damage,message", [

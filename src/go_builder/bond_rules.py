@@ -14,8 +14,8 @@ pair of atom types; the rule adds to r0, and multiplies K, bond by bond:
 - C-OH on sp3 carbon: by the number of oxygenated neighbours.
 
 "Oxygenated" means an sp3 carbon that carries OH or an epoxide oxygen. A C=O carbon does not count:
-no molecule in the fit has one beside an sp3 carbon. Such bonds keep the frcmod values and are
-reported as ``C-C:sp3-carbonyl``.
+no molecule in the fit has one beside an sp3 carbon. That C-C bond, and every bond of an epoxide with
+a C-H ring carbon (sheet or pore edge), keep the frcmod values: see ``OUTSIDE_FIT``.
 
 The same rule and numbers serve finite and covalently periodic sheets. Coordinates never enter.
 LEaP and the static force-field files look bonds up by atom type and cannot express any of this.
@@ -35,7 +35,12 @@ AROMATIC_TYPES = ("ga", "gb")
 # long in real space; 80 A leaves less than 1e-5 A in r0 (tests/test_bond_rules.py).
 K_MESH_LENGTH_A = 80.0
 
-OUTSIDE_FIT = "C-C:sp3-carbonyl"
+CARBONYL, EDGE_EPOXIDE = "C-C:sp3-carbonyl", "epoxide:edge"
+# Patterns no molecule of the fit has. Their bonds keep the values of the atom types.
+OUTSIDE_FIT = {
+    CARBONYL: "join an sp3 carbon to a C=O carbon; C=O does not count as an oxygenated neighbour",
+    EDGE_EPOXIDE: "belong to edge epoxides (a ring carbon with H)",
+}
 
 _SHAPE: dict[str, dict[str, Any]] = {
     "aromatic_CC": dict.fromkeys(("offset_A", "slope_A", "reference_order", "kT_beta")),
@@ -211,6 +216,8 @@ def bond_adjustments(
             if carbon[a] and carbon[b] and b in adj[a]:
                 partner[a], partner[b] = b, a
 
+    edge_epoxide = {c for c, p in partner.items() if any(elements[k] == "H" for k in adj[c] + adj[p])}
+
     def neighbours(c, other=None):
         return sum(oxygenated[k] for k in adj[c] if k != other)
 
@@ -227,7 +234,9 @@ def bond_adjustments(
     pi_bonds = []
     for number, (i, j, _) in enumerate(bonds):
         if carbon[i] and carbon[j]:
-            if partner.get(i) == j:
+            if partner.get(i) == j and i in edge_epoxide:
+                out[number] = (EDGE_EPOXIDE, 0.0, 1.0)
+            elif partner.get(i) == j:
                 count = neighbours(i, j) + neighbours(j, i)
                 key = level[min(2, count)] if count else "isolated_oxygen_near" if oxygen_near(i, j) else "isolated"
                 term = rule["epoxide_CC"][key]
@@ -240,10 +249,12 @@ def bond_adjustments(
                 key = "epoxide-sp2" if (i if sp3[i] else j) in partner else "sp3-sp2"
                 out[number] = (f"sp3_CC:{key}", sp3_shift[key], 1.0)
             elif sp3[i] != sp3[j] and any(oxygen[k] and len(adj[k]) == 1 for k in adj[j if sp3[i] else i]):
-                out[number] = (OUTSIDE_FIT, 0.0, 1.0)
+                out[number] = (CARBONYL, 0.0, 1.0)
         elif (carbon[i] and oxygen[j]) or (carbon[j] and oxygen[i]):
             c, o = (i, j) if carbon[i] else (j, i)
-            if c in partner and o in adj[partner[c]]:
+            if c in edge_epoxide and o in adj[partner[c]]:
+                out[number] = (EDGE_EPOXIDE, 0.0, 1.0)
+            elif c in partner and o in adj[partner[c]]:
                 tilt = int(np.sign(neighbours(c, partner[c]) - neighbours(partner[c], c)))
                 name = {-1: "fewer_neighbours", 0: "equal", 1: "more_neighbours"}[tilt]
                 out[number] = (f"epoxide_CO:{name}", co["common"] + tilt * co["asymmetry"], 1.0)

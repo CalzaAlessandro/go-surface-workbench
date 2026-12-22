@@ -625,9 +625,10 @@ also its stiffness, from the bond graph:
 | epoxide C–O | which of its two carbons has more oxygenated neighbours |
 | C–OH on the sheet | oxygenated neighbours of the carbon |
 
-"Oxygenated" means an sp³ carbon with OH or an epoxide oxygen. No molecule in the fit has C=O beside
-an sp³ carbon: that C–C bond keeps the length of its atom types, C=O does not count as a neighbour,
-and `bond_rule_notice` says how many such bonds there are.
+"Oxygenated" means an sp³ carbon with OH or an epoxide oxygen. Two patterns are absent from the fit
+and keep the values of their atom types: a C–C bond between an sp³ carbon and C=O (which does not
+count as a neighbour), and the bonds of an edge epoxide, one with H on a ring carbon.
+`bond_rule_notice` says how many such bonds a sheet has.
 
 Finite and periodic sheets use the same rule and numbers, without a lattice shift. Coordinates
 and atom order do not matter. The numbers are in `BOND_RULE.json` beside the frcmod, the code in
