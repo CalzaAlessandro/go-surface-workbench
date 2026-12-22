@@ -151,7 +151,7 @@ def test_force_field_preset_resolution_and_listing():
     presets = list_force_field_presets()
     names = [p["name"] for p in presets]
     assert names == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2",
-                     "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_current"]
+                     "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_v4-candidate", "gaff2_current"]
     assert [p["name"] for p in presets if p["default"]] == ["gaff2_v3.0.1"]
     for alias in ("gaff2_v3.1", "gaff2-go-1.1", "v3.1"):
         assert resolve_force_field_preset(alias) == "gaff2_v3.1"
@@ -848,7 +848,7 @@ def test_cli_list_presets_and_openmm_script(tmp_path):
     payload = json.loads(res_json.stdout)
     assert payload["status"] == "AVAILABLE_FORCE_FIELD_PRESETS"
     assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2",
-                     "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_current"]
+                     "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_v4-candidate", "gaff2_current"]
 
     prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
     inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"

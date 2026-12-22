@@ -1,0 +1,181 @@
+"""Bond terms from the bond graph (``gaff2_v4-candidate``)."""
+
+import json
+import math
+from copy import deepcopy
+
+import numpy as np
+import pytest
+
+from go_builder import bond_rules
+from go_builder.bond_rules import huckel_bond_orders, parse_bond_rule
+from go_builder.build import build_sheet
+from go_builder.ff_v3 import DEFAULT_AMBER_PRESET, _resolve_reference_dir
+from go_builder.periodic_topology import build_v3_parmed_structure, export_periodic_amber
+from go_builder.topology import prepare_amber
+
+PRESET = "gaff2_v4-candidate"
+RULE = (_resolve_reference_dir(PRESET) / "BOND_RULE.json").read_bytes()
+
+
+def _sheet(nx, ny, periodic=True, seed=3, **groups):
+    return build_sheet({"nx": nx, "ny": ny, "pbc": [periodic, periodic, False], "seed": seed, "groups": groups,
+                        "clar": bool(groups)})  # fmt: skip
+
+
+def _bonds(model, preset=PRESET):
+    """(r0, K) of each bond, keyed by the model's atom ids."""
+    parm, _, meta = build_v3_parmed_structure(model, preset=preset, allow_finite=True)
+    ids = meta["topology_index_to_model_id"]
+    return {frozenset((ids[b.atom1.idx], ids[b.atom2.idx])): (b.type.req, b.type.k) for b in parm.bonds}, meta
+
+
+def _close(a, b, tolerance=2e-6):
+    assert a.keys() == b.keys()
+    assert max(abs(a[k][0] - b[k][0]) for k in a) < tolerance
+    assert max(abs(a[k][1] - b[k][1]) for k in a) < 1e-3
+
+
+def test_huckel_textbook_values():
+    ring = [(i, (i + 1) % 6) for i in range(6)]
+    assert huckel_bond_orders(6, ring, kT=1e-3) == pytest.approx([2 / 3] * 6, abs=1e-9)
+    butadiene = huckel_bond_orders(4, [(0, 1), (1, 2), (2, 3)], kT=1e-3)
+    assert butadiene == pytest.approx([0.894427, 0.447214, 0.894427], abs=1e-6)
+
+
+def test_graphene_bond_order_and_length():
+    bonds, meta = _bonds(_sheet(6, 6))
+    r0 = np.array([v[0] for v in bonds.values()])
+    assert np.ptp(r0) < 2e-6
+    # infinite graphene: P = 0.5249
+    assert r0[0] == pytest.approx(1.39014 + 0.004557 - 0.2194266 * (0.52487 - 0.6), abs=2e-5)
+    assert not meta["periodic_lattice_correction"]["applied"]
+
+
+def test_mesh_equals_an_explicit_supercell(monkeypatch):
+    model = _sheet(4, 4, OH=2, epoxide=1)
+    one, meta = _bonds(model)
+    nx, ny = (math.ceil(bond_rules.K_MESH_LENGTH_A / s) for s in meta["box_lengths_A"][:2])
+    n, cell = len(model["atoms"]), np.array(model["cell"])
+    big = deepcopy(model)
+    big["cell"] = (cell * [[nx], [ny], [1]]).tolist()
+    big["atoms"], big["bonds"] = [], []
+    for p in range(nx):
+        for q in range(ny):
+            base = (p * ny + q) * n
+            for a in model["atoms"]:
+                big["atoms"].append({**deepcopy(a), "id": a["id"] + base, "resid": a["resid"] + p * ny * 999 + q * 999,
+                                     "position": (np.array(a["position"]) + p * cell[0] + q * cell[1]).tolist()})  # fmt: skip
+            for b in model["bonds"]:
+                u, v, _ = b.get("image") or (0, 0, 0)
+                other = ((p + u) % nx * ny + (q + v) % ny) * n
+                big["bonds"].append({**b, "a": b["a"] + base, "b": b["b"] + other,
+                                     "image": [(p + u) // nx, (q + v) // ny, 0]})  # fmt: skip
+    big["metadata"] = {}
+    monkeypatch.setattr(bond_rules, "K_MESH_LENGTH_A", 1.0)
+    monkeypatch.setitem(huckel_bond_orders.__kwdefaults__, "mesh_length", 1.0)  # one k-point
+    many, _ = _bonds(big)
+    for pair, value in many.items():
+        a, b = (1 + (i - 1) % n for i in pair)
+        assert value[0] == pytest.approx(one[frozenset((a, b))][0], abs=2e-6)
+
+
+@pytest.mark.parametrize("periodic", [True, False])
+def test_atom_order_does_not_matter(periodic):
+    model = _sheet(6, 6, periodic, OH=4, epoxide=3)
+    reference, _ = _bonds(model)
+    order = np.random.default_rng(4).permutation(len(model["atoms"]))
+    new_id = {model["atoms"][old]["id"]: i for i, old in enumerate(order, 1)}
+    moved = deepcopy(model)
+    moved["atoms"] = [{**moved["atoms"][old], "id": i} for i, old in enumerate(order, 1)]
+    moved["bonds"] = [{**b, "a": new_id[b["b"]], "b": new_id[b["a"]], "image": [-v for v in b.get("image") or (0, 0, 0)]}
+                      for b in reversed(moved["bonds"])]  # fmt: skip
+    moved["metadata"] = {}
+    found, _ = _bonds(moved)
+    _close({frozenset(new_id[i] for i in k): v for k, v in reference.items()}, found)
+
+
+def test_finite_and_periodic_share_the_values():
+    """A cell face crossed by a finite molecule changes nothing; the middle of a flake tends to graphene."""
+    flake = _sheet(10, 10, False)
+    finite, _ = _bonds(flake)
+    adjacency = {}
+    for b in flake["bonds"]:
+        adjacency.setdefault(b["a"], set()).add(b["b"])
+        adjacency.setdefault(b["b"], set()).add(b["a"])
+    centre = np.mean([a["position"] for a in flake["atoms"]], axis=0)
+    middle = min(flake["atoms"], key=lambda a: math.dist(a["position"], centre))["id"]
+    mean = np.mean([finite[frozenset((middle, k))][0] for k in adjacency[middle]])
+    graphene = next(iter(_bonds(_sheet(6, 6))[0].values()))[0]
+    assert mean == pytest.approx(graphene, abs=2e-3)
+
+
+def test_winding_ignores_faces_crossed_by_finite_networks():
+    ring = [(i, (i + 1) % 6) for i in range(6)]
+    images = np.zeros((6, 2), int)
+    images[1], images[4] = (1, 0), (-1, 0)  # out through one face and back
+    assert huckel_bond_orders(6, ring, images, (9.0, 9.0)) == pytest.approx(huckel_bond_orders(6, ring), abs=1e-12)
+
+
+def test_no_aromatic_bond_left():
+    elements, types = ["C", "C", "O", "H"], ["g6", "g6", "gm", "gw"]
+    terms = bond_rules.bond_adjustments(elements, types, [(0, 1, (0, 0, 0)), (1, 2, (0, 0, 0)), (2, 3, (0, 0, 0))],
+                                        parse_bond_rule(RULE))  # fmt: skip
+    assert [t[0] for t in terms] == ["type"] * 3
+    assert huckel_bond_orders(3, []).size == 0
+
+
+def test_epoxide_classes_and_colours():
+    def classes(model):
+        return _bonds(model)[1]["bond_rule"]["classes"]
+
+    alone = classes(_sheet(10, 8, epoxide=1))
+    assert {k for k in alone if k.startswith("epoxide_CC")} == {"epoxide_CC:isolated"}
+    crowded = classes(_sheet(6, 4, epoxide=6, OH=4))
+    assert sum(v["n_bonds"] for k, v in crowded.items() if k.startswith("epoxide_CC")) == 6
+    assert "epoxide_CC:isolated" not in crowded
+
+
+@pytest.mark.parametrize("damage,message", [
+    (lambda r: r.pop("sp3_CC_shift_A"), "sp3_CC_shift_A"),
+    (lambda r: r["epoxide_CC"].pop("crowded"), "epoxide_CC"),
+    (lambda r: r["aromatic_CC"].update(slope_A=float("nan")), "finite"),
+    (lambda r: r["aromatic_CC"].update(slope_A="0.1"), "finite"),
+    (lambda r: r["epoxide_CC"]["crowded"].update(k_factor=0), "positive"),
+    (lambda r: r.update(extra=1), "unknown"),
+    (lambda r: r.update(rule="other"), "Unknown"),
+])  # fmt: skip
+def test_a_damaged_rule_is_refused(damage, message):
+    rule = json.loads(RULE)
+    damage(rule)
+    with pytest.raises(ValueError, match=message):
+        parse_bond_rule(rule)
+
+
+def test_candidate_differs_from_the_default_only_where_declared():
+    """Title and one angle class in the frcmod; same charges; same types and charges on a sheet."""
+    ours, default = (_resolve_reference_dir(p) for p in (PRESET, DEFAULT_AMBER_PRESET))
+    pairs = zip((ours / f"GO_{PRESET}.frcmod").read_text().splitlines()[1:],
+                (default / f"GO_{DEFAULT_AMBER_PRESET}.frcmod").read_text().splitlines()[1:], strict=True)  # fmt: skip
+    changed = [new.split()[:3] for new, old in pairs if new != old]
+    assert len(changed) == 24
+    for types, k, theta in changed:
+        first, centre, last = types.split("-")
+        assert {first, centre, last} <= {"gx", "gy", "gz", "ge"} and centre not in (first, last)
+        assert (float(k), float(theta)) == (31.13, 115.013)
+    assert (ours / "L0_v2_charges.json").read_bytes() == (default / "L0_v2_charges.json").read_bytes()
+    sheet = _sheet(6, 6, OH=4, epoxide=3)
+    new, old = (build_v3_parmed_structure(sheet, preset=p)[0] for p in (PRESET, DEFAULT_AMBER_PRESET))
+    assert [(a.type, a.charge) for a in new.atoms] == [(a.type, a.charge) for a in old.atoms]
+
+
+def test_candidate_is_announced_and_never_the_default(tmp_path):
+    assert PRESET != DEFAULT_AMBER_PRESET
+    result = export_periodic_amber(_sheet(6, 6, OH=2, epoxide=2), tmp_path / "p", preset=PRESET)
+    assert "candidate" in result["preset_notice"] and result["bond_rule"]["applied"]
+    finite = _sheet(5, 5, False, OH=2)
+    done = prepare_amber(finite, tmp_path / "f", run=True, preset=PRESET)
+    assert done["writer"] == "direct" and done["bond_rule"]["applied"]
+    inputs = prepare_amber(finite, tmp_path / "leap", preset=PRESET)
+    assert not inputs["parameterized"] and "bond by bond" in inputs["bond_rule_limitation"]
+    assert "saveAmberParm" not in (tmp_path / "leap" / "tleap.in").read_text()

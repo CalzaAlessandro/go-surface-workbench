@@ -76,7 +76,10 @@ PATCH_PARENTS = {
     "gaff2_v3.0.1": "gaff2_v3",
     "gaff2_v3.1.1": "gaff2_v3.1",
     "gaff2_v3.2.1": "gaff2_v3.2",
+    "gaff2_v4-candidate": "gaff2_v3",
 }
+# Presets whose r0 and K also depend on the bond graph (``BOND_RULE.json``, see ``bond_rules``).
+BOND_RULE_PRESETS = ("gaff2_v4-candidate",)
 
 
 # Added to r0 in covalently periodic sheets only; finite flakes keep the released value. With
@@ -101,6 +104,9 @@ def base_preset(preset: str) -> str:
 
 def preset_notice(preset: str | None, *, grafted: bool = False) -> dict[str, str]:
     """``{"preset_notice": sentence}`` for a superseded preset, to merge into a result; else empty."""
+    if preset in BOND_RULE_PRESETS:
+        return {"preset_notice": f"{preset} is a candidate under test: its values may change; do not use it for "
+                                 f"production ({DEFAULT_AMBER_PRESET} is the default)"}
     for patch, parent in PATCH_PARENTS.items():
         if preset == parent:
             advice = ("the corrected presets do not cover grafted sheets yet" if grafted
@@ -213,6 +219,24 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
             "angle value is provisional. The lactol terms stay provisional."
         ),
     },
+    "gaff2_v4-candidate": {
+        "name": "gaff2_v4-candidate",
+        "preset_id": "gaff2_v4-candidate",
+        "version": "4.0.0-candidate",
+        "tier": "candidate",
+        "default": False,
+        "charge_model": "l0_v2",
+        "frcmod_filename": "GO_gaff2_v4-candidate.frcmod",
+        "bonded_model": (
+            "gaff2_v3.0.1 angles, torsions, averaged impropers and LJ; r0 and K of C-C and C-O bonds "
+            "from the bond graph (BOND_RULE.json), the same for finite and periodic sheets"
+        ),
+        "status": "candidate_values_not_final",
+        "description": (
+            "Under test, not for production. Bond lengths follow the pi bond order and the crowding of the "
+            "epoxides, with no separate lattice correction. Charges as gaff2_v3."
+        ),
+    },
     "gaff2_current": {
         "name": "gaff2_current",
         "preset_id": "gaff2_current",
@@ -257,6 +281,8 @@ _PRESET_ALIASES = {
     "gaff2_v3.2.1": "gaff2_v3.2.1",
     "gaff2-v3.2.1": "gaff2_v3.2.1",
     "v3.2.1": "gaff2_v3.2.1",
+    "gaff2_v4-candidate": "gaff2_v4-candidate",
+    "v4-candidate": "gaff2_v4-candidate",
     "gaff2_current": "gaff2_current",
     "gaff2-current": "gaff2_current",
     "current": "gaff2_current",
@@ -395,6 +421,7 @@ def _verify_bundle_common(
         "l0_v2_sha256": files[charges_name]["sha256"],
         "l0_v2_bytes": payload_bytes[charges_name],
         "lib_bytes": lib_bytes,
+        "bond_rule_bytes": payload_bytes.get("BOND_RULE.json"),
     }
 
 
@@ -403,15 +430,16 @@ def verify_v3_bundle(
 ) -> dict[str, Any]:
     """Verify presence and SHA-256 checksums of every file of ``gaff2_v3`` or its patch preset."""
     ref_dir = Path(reference_dir or _resolve_reference_dir(preset)).resolve()
-    required_files = {
-        f"GO_{preset}.frcmod",
-        "L0_v2_charges.json",
+    static_files = {
         f"leaprc.go_{preset}",
         f"GO_{preset}_ffnonbonded.itp",
         f"GO_{preset}_ffbonded.itp",
         f"GO_{preset}_openmm.xml",
         f"GO_{preset}_lammps.inc",
-    } | {f"{res}_{preset}.lib" for res in V3_RESIDUE_NAMES}
+    }
+    if preset in BOND_RULE_PRESETS:  # files that look bonds up by type cannot hold the rule
+        static_files = {"BOND_RULE.json"}
+    required_files = {f"GO_{preset}.frcmod", "L0_v2_charges.json"} | static_files | {f"{res}_{preset}.lib" for res in V3_RESIDUE_NAMES}
     return _verify_bundle_common(
         ref_dir,
         label=preset,

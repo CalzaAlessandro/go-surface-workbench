@@ -23,9 +23,10 @@ import numpy as np
 import parmed as pmd
 import pytest
 
+from go_builder.bond_rules import bond_adjustments, parse_bond_rule
 from go_builder.composition import resolve_composition
 from go_builder.ff import assign_current_fragments
-from go_builder.ff_v3 import FORCE_FIELD_PRESETS, _resolve_reference_dir
+from go_builder.ff_v3 import BOND_RULE_PRESETS, FORCE_FIELD_PRESETS, _resolve_reference_dir
 from go_builder.lammps_export import export_lammps, export_periodic_lammps
 from go_builder.periodic_topology import (
     build_v3_parmed_structure,
@@ -38,14 +39,15 @@ from go_builder.topology import export_gromacs, export_openmm
 DATA = Path(__file__).parent / "data" / "preset_numbers.json"
 STORED = json.loads(DATA.read_text()) if DATA.is_file() else {"sheets": {}, "numbers": {}}
 V30, V31, V32 = (("gaff2_v3", "gaff2_v3.0.1"), ("gaff2_v3.1", "gaff2_v3.1.1"), ("gaff2_v3.2", "gaff2_v3.2.1"))
+CANDIDATE = ("gaff2_v4-candidate",)  # one r0 per bond, no lattice shift
 SHEETS = {
-    "finite_core": V30 + V31 + V32,
+    "finite_core": V30 + V31 + V32 + CANDIDATE,
     "finite_edge": V31 + V32,
     "finite_lactol": V32,
-    "periodic_core": V30 + V31 + V32,
+    "periodic_core": V30 + V31 + V32 + CANDIDATE,
 }
 CASES = [(preset, sheet) for sheet, presets in SHEETS.items() for preset in presets]
-LATTICE_SHIFT_A = {("ga", "ga"): 0.0195}  # every preset released so far, covalently periodic sheets only
+LATTICE_SHIFT_A = {("ga", "ga"): 0.0195}  # every preset without a bond rule, covalently periodic sheets only
 COULOMB = 332.0637  # kcal A / (mol e^2)
 KJ = 4.184
 
@@ -124,7 +126,10 @@ def _numbers(preset, sheet):
     parm, _, meta = build_v3_parmed_structure(_sheet(sheet), preset=preset, allow_finite=True)
     bonds = {}
     for b in parm.bonds:
-        bonds["-".join(sorted((b.atom1.type, b.atom2.type)))] = [b.type.k, round(b.type.req, 6)]
+        pair = "-".join(sorted((b.atom1.type, b.atom2.type)))
+        if preset in BOND_RULE_PRESETS:
+            pair = "{}-{}".format(*sorted((b.atom1.idx, b.atom2.idx)))
+        bonds[pair] = [round(b.type.k, 6), round(b.type.req, 6)]
     return {
         "frcmod_sha256": meta["frcmod_sha256"],
         "types": " ".join(a.type for a in parm.atoms),
@@ -207,7 +212,17 @@ def _expected(preset, model, types, ids):
     for i, j in pairs:
         key = tuple(sorted((types[i], types[j])))
         k, r0 = source["bond"][key]
-        out["bond"][i, j] = (k, r0 + (LATTICE_SHIFT_A.get(key, 0.0) if periodic else 0.0))
+        shift = periodic and preset not in BOND_RULE_PRESETS
+        out["bond"][i, j] = (k, r0 + (LATTICE_SHIFT_A.get(key, 0.0) if shift else 0.0))
+    if preset in BOND_RULE_PRESETS:  # the rule itself is tested in test_bond_rules.py
+        rule = parse_bond_rule((_resolve_reference_dir(preset) / "BOND_RULE.json").read_bytes())
+        element = {a["id"]: a["element"] for a in model["atoms"]}
+        rows = [(index[b["a"]], index[b["b"]], tuple(b["image"])) for b in model["bonds"]]
+        lengths = [math.dist(v, (0, 0, 0)) for v in model["cell"]] if periodic else (1.0, 1.0, 1.0)
+        terms = bond_adjustments([element[i] for i in ids], types, rows, rule, cell_lengths=lengths)
+        for pair, (_, change, factor) in zip(pairs, terms, strict=True):
+            k, r0 = out["bond"][pair]
+            out["bond"][pair] = (k * factor, r0 + change)
     for j, around in near.items():
         for i, k in combinations(sorted(around), 2):
             out["angle"][i, j, k] = source["angle"][min(types[i], types[k]), types[j], max(types[i], types[k])]

@@ -14,6 +14,7 @@ import pytest
 from go_builder.build import build_sheet
 from go_builder.cli import main
 from go_builder.ff_v3 import (
+    BOND_RULE_PRESETS,
     PATCH_PARENTS,
     resolve_force_field_preset,
     verify_v3_bundle,
@@ -29,7 +30,7 @@ from go_builder.periodic_topology import (
 from go_builder.solvate import periodic_cell_xy, solvate_amber
 from go_builder.topology import prepare_amber
 
-PATCHED = sorted(PATCH_PARENTS)
+PATCHED = sorted(set(PATCH_PARENTS) - set(BOND_RULE_PRESETS))  # the others: test_bond_rules.py
 VERIFY = {"gaff2_v3": verify_v3_bundle, "gaff2_v3.1": verify_v31_bundle, "gaff2_v3.2": verify_v32_bundle}
 COLOURS = ("gx", "gy", "gz", "ge")
 THREE_EPOXIDE = (83.1076, 109.82109)  # provisional

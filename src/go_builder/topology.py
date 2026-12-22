@@ -29,6 +29,7 @@ from .advisory import (
 )
 from .ff import DEFAULT_REFERENCE, assign_current_fragments, normalize_libraries
 from .ff_v3 import (
+    BOND_RULE_PRESETS,
     EDGE_PRESETS,
     PATCH_PARENTS,
     RES_COLORS_EPX,
@@ -555,6 +556,11 @@ def prepare_amber(
         result["improper_limitation"] = (
             "Historical preset with order-dependent impropers and colour-dependent angles. "
             "For reconstruction use the matching patch preset with --run."
+        )
+    if resolved_preset in BOND_RULE_PRESETS:
+        result["bond_rule_limitation"] = (
+            "This preset sets C-C and C-O bonds bond by bond; the frcmod and the LEaP input hold base values only. "
+            "Use --run for finite sheets or --direct-periodic."
         )
     if run:
         completed = subprocess.run(

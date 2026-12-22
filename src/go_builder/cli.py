@@ -540,7 +540,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             default=None,
             help=(
                 "AMBER development default: gaff2_v3.0.1. Edge extensions: gaff2_v3.1.1 and gaff2_v3.2.1. "
-                "Use --run or --direct-periodic for averaged impropers. Earlier presets stay usable, but their energy depends on atom order."
+                "Use --run or --direct-periodic for averaged impropers. gaff2_v4-candidate (one bond length per bond) is under test. Earlier presets stay usable, but their energy depends on atom order."
             ),
         )
         parser.add_argument(

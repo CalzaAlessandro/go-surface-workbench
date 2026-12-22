@@ -1,0 +1,43 @@
+{
+  "rule": "huckel_bond_order_v1",
+  "status": "candidate: the epoxide C-C and C-O values may still change",
+  "source": "joint fit of C-C, epoxide and C-OH lengths and epoxide C-C stiffness to 34 molecules, wB97X-D/6-311++G(d,p), 22 December 2026",
+  "aromatic_CC": {
+    "offset_A": 0.004557,
+    "slope_A": -0.2194266,
+    "reference_order": 0.6,
+    "kT_beta": 0.05
+  },
+  "sp3_CC_shift_A": {
+    "sp3-sp3": -0.0186862,
+    "epoxide-sp2": -0.0110979,
+    "sp3-sp2": -0.0148867
+  },
+  "epoxide_CC": {
+    "isolated_oxygen_near": {
+      "r0_shift_A": 0.0292975,
+      "k_factor": 0.2230209
+    },
+    "isolated": {
+      "r0_shift_A": 0.1325692,
+      "k_factor": 0.2230209
+    },
+    "one_neighbour": {
+      "r0_shift_A": -0.0113354,
+      "k_factor": 0.643037
+    },
+    "crowded": {
+      "r0_shift_A": -0.0469307,
+      "k_factor": 1.0663661
+    }
+  },
+  "epoxide_CO_shift_A": {
+    "common": -0.0034356,
+    "asymmetry": -0.0191628
+  },
+  "hydroxyl_CO_shift_A": {
+    "no_neighbour": 0.0173426,
+    "one_neighbour": -0.0043401,
+    "crowded": -0.0294043
+  }
+}

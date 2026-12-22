@@ -25,7 +25,9 @@ from typing import Any
 
 import numpy as np
 
+from .bond_rules import bond_adjustments, parse_bond_rule
 from .ff_v3 import (
+    BOND_RULE_PRESETS,
     DEFAULT_AMBER_PRESET,
     EPX_COLOR_TYPES,
     PATCH_PARENTS,
@@ -202,6 +204,8 @@ def load_v3_frcmod_parameters(
     expected = "I2_full_average" if resolved_preset in PATCH_PARENTS else None
     if bundle["provenance"]["conventions"].get("improper_convention") != expected:
         raise ValueError(f"Incorrect improper convention for {resolved_preset}")
+    if (resolved_preset in BOND_RULE_PRESETS) != (bundle["bond_rule_bytes"] is not None):
+        raise ValueError(f"Bond rule missing or unexpected for {resolved_preset}")
 
     return {
         "bundle": bundle,
@@ -212,6 +216,7 @@ def load_v3_frcmod_parameters(
         "dihe_wildcard": dict(dihe_wildcard),
         "impropers": impropers,
         "nonbon": nonbon,
+        "bond_rule": parse_bond_rule(bundle["bond_rule_bytes"]) if bundle["bond_rule_bytes"] else None,
     }
 
 
@@ -613,24 +618,38 @@ def build_v3_parmed_structure(
     adj: list[list[int]] = [[] for _ in range(n_atoms)]
     infinite_ids = set(cell_meta.get("infinite_atom_ids", ()))
     bond_type_cache: dict[tuple, pmd.BondType] = {}
-    for b in assigned["bonds"]:
+    adjustments = [("type", 0.0, 1.0)] * len(assigned["bonds"])
+    if frc["bond_rule"]:
+        adjustments = bond_adjustments(
+            [a["element"] for a in atoms],
+            atom_types_list,
+            [(id_to_idx[int(b["a"])], id_to_idx[int(b["b"])],
+              _parse_int_image(b.get("image"), model["pbc"], "bond")) for b in assigned["bonds"]],
+            frc["bond_rule"],
+            cell_lengths=cell_meta["box_lengths_A"] if cell_meta["is_periodic"] else (1.0, 1.0, 1.0),
+        )
+    bond_classes: dict[str, list[float]] = {}
+    for b, (bond_class, r0_change, k_factor) in zip(assigned["bonds"], adjustments, strict=True):
         i, j = id_to_idx[int(b["a"])], id_to_idx[int(b["b"])]
         adj[i].append(j)
         adj[j].append(i)
         bk = (min(atom_types_list[i], atom_types_list[j]), max(atom_types_list[i], atom_types_list[j]))
         # A finite molecule sharing the box with a periodic sheet keeps the released r0.
         shift = int(b["a"]) in infinite_ids and bk in r0_shift
-        if (bk, shift) not in bond_type_cache:
+        type_key = (bk, shift, round(r0_change, 6), round(k_factor, 6))
+        if type_key not in bond_type_cache:
             if bk not in frc["bonds"]:
                 raise ValueError(f"Missing BOND parameters in {frcmod_name} for {bk[0]}-{bk[1]}")
             kb, req = frc["bonds"][bk]
             if shift:
                 original, req = req, req + r0_shift[bk]
                 shifted_bonds["-".join(bk)] = {"r0_original_A": original, "r0_applied_A": req, "n_bonds": 0}
+            kb, req = kb * type_key[3], req + type_key[2]
             bt = pmd.BondType(kb, req, list=structure.bond_types)
             structure.bond_types.append(bt)
-            bond_type_cache[(bk, shift)] = bt
-        structure.bonds.append(pmd.Bond(pmd_atoms[i], pmd_atoms[j], type=bond_type_cache[(bk, shift)]))
+            bond_type_cache[type_key] = bt
+        structure.bonds.append(pmd.Bond(pmd_atoms[i], pmd_atoms[j], type=bond_type_cache[type_key]))
+        bond_classes.setdefault(bond_class, []).append(bond_type_cache[type_key].req)
         if shift:
             shifted_bonds["-".join(bk)]["n_bonds"] += 1
 
@@ -799,6 +818,13 @@ def build_v3_parmed_structure(
             )
             if r0_shift
             else f"{resolved_preset} declares no lattice shift: finite and periodic sheets share one r0",
+        },
+        "bond_rule": {
+            "applied": frc["bond_rule"] is not None,
+            "classes": {
+                k: {"n_bonds": len(v), "r0_min_A": round(min(v), 6), "r0_max_A": round(max(v), 6)}
+                for k, v in sorted(bond_classes.items())
+            } if frc["bond_rule"] else {},
         },
         "topology_index_to_model_id": [int(a["id"]) for a in atoms],
         "model_id_to_topology_index": id_to_idx,
@@ -1287,6 +1313,7 @@ def _export_direct_amber(
             **preset_notice(resolved_preset),
             "charge_model": ff_meta.get("charge_model"),
             "periodic_lattice_correction": meta["periodic_lattice_correction"],
+            "bond_rule": meta["bond_rule"],
             "parameterized": True,
             "topology": str(top_path),
             "coordinates": str(crd_path),
