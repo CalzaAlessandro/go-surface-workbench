@@ -50,6 +50,10 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.3",
 ]
+# Lets CI evaluate the exported OpenMM files; the package itself never needs it.
+engines = [
+    "openmm>=8.2",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

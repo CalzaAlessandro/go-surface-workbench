@@ -183,8 +183,8 @@ def test_atom_zero_as_centre_and_neighbour_survives_the_prmtop(preset, tmp_path)
 
     model = build_sheet({"nx": 3, "ny": 3, "seed": 1})
     rng = np.random.default_rng(1)
-    for atom in model["atoms"]:
-        atom["position"] = (np.asarray(atom["position"]) + rng.normal(0.0, 0.08, 3)).tolist()
+    for atom in model["atoms"]:  # 0.03 A stays inside the bond-length screen of the writers
+        atom["position"] = (np.asarray(atom["position"]) + rng.normal(0.0, 0.03, 3)).tolist()
     parm, _, _ = build_v3_parmed_structure(model, preset=preset, allow_finite=True)
     centres = _impropers_by_centre(parm)
     assert 0 in centres

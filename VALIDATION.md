@@ -189,7 +189,7 @@ The default parameters remain unchanged.
   - `GROMACS .top/.itp` (exact `.inpcrd` coords) vs `OpenMM native`: `max|ΔE| = 5.43e-6 kJ/mol`, `max|ΔF| = 3.36e-5 kJ/(mol·nm)`;
   - **`sander` 24.0** vs `OpenMM native`: `max|ΔE| = 0.0267 kJ/mol`, `max|ΔF| = 0.0212 kJ/(mol·nm)`;
   - Separately, across all 58 benchmark models only acceptance, rejection and charges were checked: `52/52` in-domain accepted, `6/6` unsupported edge-motif models rejected, `0.0 e` maximum charge discrepancy.
-  - These comparisons are archived campaign results; CI runs the unit tests and the quickstart only.
+  - These comparisons are archived campaign results; CI runs the unit tests and the quickstart. The tests include OpenMM single-point energies of the exported files, but no `sander`, GROMACS or LAMMPS run.
 
 ## Optional Edge-Motif Extension (`gaff2_v3.1` / GAFF2-GO 1.1)
 - Adds phenolic, ether and lactone edge motifs (`12` additional atom types); `gaff2_v3` output is unchanged by the extension; shared motifs differ between the two presets only by charge rounding (`≤ 0.5 × 10⁻⁶ e` per atom in the regression tests).

@@ -12,7 +12,7 @@ jobs:
   test:
     # Serialized-coordinate regression baselines were recorded on macOS/arm64.
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -23,10 +23,14 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies from lockfile
-        run: uv sync --frozen
+        run: uv sync --frozen --group engines
+
+      # Without this check a missing OpenMM would silently skip the energy tests.
+      - name: Check that OpenMM is available
+        run: uv run --frozen --group engines python -c "import openmm; print(openmm.__version__)"
 
       - name: Run unit test suite
-        run: uv run pytest -v
+        run: uv run --frozen --group engines pytest -v
 
       - name: Run minimal example
         run: uv run python examples/quickstart/run_quickstart.py --output-dir "$RUNNER_TEMP/quickstart"
