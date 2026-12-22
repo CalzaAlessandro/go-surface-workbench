@@ -4646,6 +4646,113 @@ def _decorate(
     )
 
 
+def _ionise_carboxyls(model, count):
+    """Turn `count` COOH groups into COO-, leaving every other atom where it is.
+
+    The farthest acid from those already ionised goes next, so a higher count
+    always contains a lower one and charges stay apart while they can.
+    """
+    acids = [g for g in model["metadata"]["groups"] if g["type"] == "COOH"]
+    if not count:
+        return
+    by_id = {a["id"]: a for a in model["atoms"]}
+    carbon = {
+        g["id"]: next(i for i in g["atom_ids"] if by_id[i]["name"] == "C4") for g in acids
+    }
+    where = {gid: by_id[cid]["position"] for gid, cid in carbon.items()}
+    gaps = {gid: math.inf for gid in where}
+    chosen = []
+    while len(chosen) < count:
+        pick = max(gaps, key=lambda gid: (round(gaps[gid], 6), -gid))
+        chosen.append(pick)
+        del gaps[pick]
+        for gid in gaps:
+            gaps[gid] = min(gaps[gid], _min_img_xy_dist(where[gid], where[pick], model))
+    protons = set()
+    for group in acids:
+        if group["id"] not in chosen:
+            continue
+        atoms = {by_id[i]["name"]: by_id[i] for i in group["atom_ids"]}
+        proton = atoms.pop("HK")["id"]
+        protons.add(proton)
+        group["type"] = "COO"
+        group["atom_ids"] = [i for i in group["atom_ids"] if i != proton]
+        for atom in atoms.values():
+            atom["resname"] = "CBD"
+            atom["metadata"]["group"] = "COO"
+        atoms["OK"]["formal_charge"] = -1
+    _remove_atoms(model, protons)
+
+    # Give each carboxylate two equal C-O bonds in the plane of its acid. Where a
+    # neighbour is in the way, the oxygens stay as they were in the acid.
+    cell = np.asarray(model["cell"], dtype=float)
+    pbc = model["pbc"]
+    inv_cell = np.linalg.inv(cell) if any(pbc) else None
+    half_angle = math.radians(63.0)
+    ids = np.array([a["id"] for a in model["atoms"]])
+    elements = np.array([a["element"] for a in model["atoms"]])
+    coords = np.array([a["position"] for a in model["atoms"]], dtype=float)
+    row = {int(i): k for k, i in enumerate(ids)}
+    for group in acids:
+        if group["type"] != "COO":
+            continue
+        site = group["site_ids"][0]
+        center, oj, ok = (
+            row[next(i for i in group["atom_ids"] if by_id[i]["name"] == name)]
+            for name in ("C4", "OJ", "OK")
+        )
+        axis = _minimum_image(coords[center] - coords[row[site]], model)
+        axis /= np.linalg.norm(axis)
+        side = coords[oj] - coords[center]
+        side -= (side @ axis) * axis
+        side /= np.linalg.norm(side)
+        along, across = 1.26 * math.cos(half_angle) * axis, 1.26 * math.sin(half_angle) * side
+        new = (coords[center] + along + across, coords[center] + along - across)
+        others = ~np.isin(ids, [ids[center], ids[oj], ids[ok]])
+        free, _, _ = _score_candidate_atoms(
+            [(pos, "O", set(), {site}) for pos in new],
+            coords[others], ids[others], elements[others],
+            pbc=pbc, cell=cell, inv_cell=inv_cell,
+        )
+        if free:
+            for index, pos in zip((oj, ok), new, strict=True):
+                coords[index] = pos
+                by_id[int(ids[index])]["position"] = [float(v) for v in pos]
+
+
+def _require_requested_groups(report, requested, counts, last_error, *, fixed_weights, coupled):
+    """Refuse a composition from which a group that was asked for has disappeared."""
+    label = {"COOH": "carboxyl"} if coupled else {}
+    lost = set(report.get("requested_groups_without_sites", ()))
+    if fixed_weights:
+        lost |= {label.get(g, g) for g in GROUPS if requested[g] and not counts[g]}
+    if not lost:
+        return
+    names = ", ".join(sorted(lost))
+    edge_only = lost <= {"carbonyl", "carboxyl", "COOH", "COO", "epoxide_eph", "epoxide_ept"}
+    raise PlacementError(
+        f"No room for a requested group: {names}. "
+        + (
+            "The sheet has no edge or hole rim to carry it."
+            if edge_only and not report["edge_site_capacity"]
+            else "The composition can only be built without it."
+        ),
+        # A group that rounds to zero was still asked for: count it as one.
+        requested=dict.fromkeys(sorted(lost), 1)
+        | {label.get(g, g): n for g, n in requested.items() if n},
+        achieved=last_error.achieved if last_error is not None else None,
+        capacity={
+            "eligible_edge_carbons": report["edge_site_capacity"],
+            "eligible_basal_carbons": report["basal_site_capacity"],
+        },
+        suggestions=[
+            f"Leave {names} out of the composition" if edge_only and not report["edge_site_capacity"]
+            else "Enlarge the sheet",
+            "Change the O/C target or the group preferences",
+        ],
+    )
+
+
 def _cap_edges(model, *, spatial_grid=None, by_id=None, adj=None, coords_by_id=None):
     if adj is None:
         adj = adjacency(model)
@@ -5228,8 +5335,6 @@ def _build_sheet(recipe: dict) -> dict:
     if not isinstance(requested, dict) or set(requested) - set(GROUPS + OPT_IN_GROUPS):
         raise ValueError("Unknown functional group")
     comp_spec = _parse_composition_spec(recipe)
-    if comp_spec is not None and any(s.get("reaction", "graft") == "graft" for s in functionalize_steps):
-        _ph_only_for_grafts(comp_spec)
     raw_specs, fixed, has_relative = _parse_group_requests(requested)
     faces = recipe.get("faces", "both")
     if faces not in ("both", "up", "down"):
@@ -5288,6 +5393,7 @@ def _build_sheet(recipe: dict) -> dict:
         has_coupled_carboxyl = (
             comp_spec["ph"] is not None or comp_spec["deprotonation_fraction"] is not None
         )
+        requested_report = None
 
         for comp_attempt in range(12):
             resolved_counts = None
@@ -5317,6 +5423,7 @@ def _build_sheet(recipe: dict) -> dict:
                         pka=comp_spec["pka"],
                         deprotonation_fraction=comp_spec["deprotonation_fraction"],
                         _scaffold=model,
+                        _sublattice_excess=clar_comp_parity_base,
                     )
                 elif comp_spec["mode"] == "random":
                     attempt_seed = base_comp_seed + (comp_attempt * 13 + sub_try) * 7919
@@ -5333,6 +5440,7 @@ def _build_sheet(recipe: dict) -> dict:
                         pka=comp_spec["pka"],
                         deprotonation_fraction=comp_spec["deprotonation_fraction"],
                         _scaffold=model,
+                        _sublattice_excess=clar_comp_parity_base,
                         _weight_multipliers=w_mult,
                     )
                 else:
@@ -5354,6 +5462,7 @@ def _build_sheet(recipe: dict) -> dict:
                         pka=comp_spec["pka"],
                         deprotonation_fraction=comp_spec["deprotonation_fraction"],
                         _scaffold=model,
+                        _sublattice_excess=clar_comp_parity_base,
                         _jitter_seed=jitter_seed,
                         _weight_multipliers=w_mult,
                     )
@@ -5365,12 +5474,24 @@ def _build_sheet(recipe: dict) -> dict:
                         or abs(clar_comp_parity_base) > k_single_cand
                     ) and sub_try < sub_tries - 1:
                         continue
+                if has_coupled_carboxyl:
+                    # Place every carboxyl as COOH; the pH only picks which ones ionise.
+                    cand_counts = {
+                        **cand_counts, "COOH": cand_counts["COOH"] + cand_counts["COO"], "COO": 0
+                    }
                 sig = tuple(cand_counts[g] for g in GROUPS)
                 if sig not in tried_counts or comp_attempt == 0:
                     resolved_counts = cand_counts
                     break
             if resolved_counts is None:
-                resolved_counts = attempt_report["group_counts"]
+                resolved_counts = cand_counts
+            if requested_report is None:
+                requested_report, requested_counts = attempt_report, resolved_counts
+            _require_requested_groups(
+                attempt_report, requested_counts, resolved_counts, last_error,
+                fixed_weights=comp_spec["mode"] == "balanced",
+                coupled=has_coupled_carboxyl,
+            )
             tried_counts.add(tuple(resolved_counts[g] for g in GROUPS))
             has_p2 = (
                 resolved_counts["epoxide_eph"] > 0 or resolved_counts["epoxide_ept"] > 0
@@ -5386,13 +5507,26 @@ def _build_sheet(recipe: dict) -> dict:
                     placement_spec=placement_spec,
                     has_p2=has_p2,
                     max_attempts=(
-                        16 if comp_attempt < 11 else max(128, clar_spec["max_attempts"])
+                        min(16, clar_spec["max_attempts"])
+                        if comp_attempt < 11
+                        else clar_spec["max_attempts"]
                     ),
                     clar_spec=clar_spec,
                 )
-                final_counts = resolved_counts
+                final_counts = attempt_report["group_counts"]
                 comp_report = attempt_report
                 comp_report["composition_attempts"] = comp_attempt + 1
+                comp_report["request"] = {
+                    key: copy.deepcopy(comp_spec[key])
+                    for key in (
+                        "o_over_c", "c_over_o", "preferences", "priority", "enabled_groups",
+                        "mode", "ph", "deprotonation_fraction",
+                    )
+                    if comp_spec[key] is not None
+                }
+                comp_report["placement_weights"] = comp_report["group_preferences"]
+                comp_report["group_preferences"] = requested_report["group_preferences"]
+                comp_report["requested_group_counts"] = requested_report["group_counts"]
                 break
             except PlacementError as exc:
                 last_error = exc
@@ -5473,6 +5607,8 @@ def _build_sheet(recipe: dict) -> dict:
             raise last_error
         model = decorated_model
         counts = final_counts
+        if has_coupled_carboxyl:
+            _ionise_carboxyls(model, counts["COO"])
     else:
         counts = _resolve_group_counts(model, raw_specs, has_relative)
         has_p2 = (
@@ -5557,31 +5693,21 @@ def _validated_functionalize_steps(raw) -> list[dict]:
     return raw
 
 
-def _ph_only_for_grafts(spec: dict) -> None:
-    """A stated pH must not force carboxyls on a composition whose groups exclude them."""
-    if spec["ph"] is None or spec["deprotonation_fraction"] is not None:
-        return
-    limits = [spec[key] for key in ("priority", "preferences", "enabled_groups") if spec[key]]
-    carboxyl = {"COOH", "COO", "carboxyl"}
-    if limits and any(not carboxyl & set(names) for names in limits):
-        spec["ph"] = None
-
-
 def _graft_ph(recipe: dict) -> float:
     """The build pH that graft protonation follows: composition.ph, top-level ph, or 7."""
-    from .composition import DEFAULT_PH
+    from .composition import DEFAULT_PH, valid_ph
 
     composition = recipe.get("composition")
     inner = composition.get("ph") if isinstance(composition, dict) else None
     outer = recipe.get("ph")
     if outer is not None:
-        outer = _finite_real(outer, "ph")
-        if inner is not None and _finite_real(inner, "ph") != outer:
+        outer = valid_ph(outer)
+        if inner is not None and valid_ph(inner) != outer:
             raise ValueError("ph and composition.ph differ; set the build pH once")
         if all(s.get("reaction", "graft") != "graft" for s in recipe.get("functionalize") or []):
             raise ValueError("Top-level ph sets graft protonation; use composition.ph for the sheet")
     value = outer if outer is not None else inner
-    return DEFAULT_PH if value is None else _finite_real(value, "ph")
+    return DEFAULT_PH if value is None else valid_ph(value)
 
 
 def _apply_functionalization(model: dict, steps: list[dict], seed: int, ph: float) -> dict:
