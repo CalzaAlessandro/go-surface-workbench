@@ -462,6 +462,10 @@ def check_geometry_integrity(
         else np.asarray(model["cell"], dtype=float)
     )
     inv_cell = np.linalg.inv(cell) if any(pbc) else None
+    # Engines repeat a periodic cell along all three axes, also where no bond
+    # crosses it, so contacts are searched across every face of the box.
+    if any(pbc):
+        pbc = [True, True, True]
 
     coords = np.asarray([atom["position"] for atom in atoms], dtype=float)
     atom_ids = np.fromiter((atom["id"] for atom in atoms), dtype=np.int64, count=len(atoms))

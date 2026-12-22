@@ -907,6 +907,13 @@ def _apply_holes(model, recipe, rng, *, bond_length: float = 1.42):
     holes = sorted(holes, key=_hole_priority)
 
     for hole in holes:
+        if not set(hole) & _HOLE_PROFILE_KEYS and ("size" in hole or {"center", "radius"} <= set(hole)):
+            known = {"size", "seed_atom"} if "size" in hole else {"center", "radius"}
+            if set(hole) - known:
+                raise ValueError(
+                    f"Unknown hole keys: {sorted(set(hole) - known)}; use center and radius, "
+                    "size and seed_atom, or a hole profile"
+                )
         available = ids - removed
         is_profile = bool(set(hole) & _HOLE_PROFILE_KEYS)
         if is_profile:
@@ -1113,6 +1120,11 @@ def _apply_holes(model, recipe, rng, *, bond_length: float = 1.42):
                     removed.add(aid)
                     if aid in available:
                         legacy_hits.add(aid)
+            if not legacy_hits:
+                raise ValueError(
+                    f"Hole at center {[float(v) for v in center]} with radius {radius:g} A removes no carbon; "
+                    "move it onto the sheet (coordinates in A) or enlarge it"
+                )
             direct_removed_ids.update(legacy_hits)
             legacy_hole_events += 1
         elif "size" in hole:
@@ -4940,15 +4952,26 @@ def _model_dimensions_nm(model) -> tuple[list[float], list[float]]:
     return cell_nm, extent_nm
 
 
+def _pad_ribbon_cell(model, vacuum: float) -> None:
+    """Leave `vacuum` between a ribbon and its images across the free in-plane axis."""
+    if sum(model["pbc"][:2]) != 1:
+        return
+    axis = model["pbc"].index(False)
+    along = [a["position"][axis] for a in model["atoms"]]
+    model["cell"][axis][axis] = max(along) - min(along) + vacuum
+
+
 def _enlarge_for_groups(error: PlacementError, recipe: dict) -> None:
     """Prepend an explicit rebuild-larger estimate to a failed decoration."""
     if any(text.startswith("SHEET TOO SMALL") for text in error.suggestions):
         return
     requested = error.requested or {}
     capacity = error.capacity or {}
-    edge = sum(requested.get(g, 0) for g in ("carbonyl", "COOH", "COO", "epoxide_eph", "phenol"))
+    edge = sum(requested.get(g, 0) for g in ("carbonyl", "carboxyl", "COOH", "COO", "epoxide_eph", "phenol"))
     edge += 2 * sum(requested.get(g, 0) for g in ("epoxide_ept", *FUSED_EDGE_GROUPS))
     basal = requested.get("OH", 0) + 2 * requested.get("epoxide", 0) + requested.get("epoxide_eph", 0)
+    if edge and capacity.get("eligible_edge_carbons") == 0:
+        return  # A periodic sheet without holes has no edge at any size.
     scales = []
     # Edge sites grow with the sheet length, basal sites with its area.
     if capacity.get("eligible_edge_carbons") and edge > capacity["eligible_edge_carbons"]:
@@ -5230,6 +5253,7 @@ def _build_sheet(recipe: dict) -> dict:
         cut_radius=cut_radius_a,
     )
     _apply_holes(model, recipe, rng, bond_length=length)
+    _pad_ribbon_cell(model, vacuum)
 
     clar_comp_parity_base = None
     if clar_spec["enabled"]:
@@ -5468,6 +5492,8 @@ def _build_sheet(recipe: dict) -> dict:
             clar_spec=clar_spec,
         )
 
+    _pad_ribbon_cell(model, vacuum)
+
     # GGG is a one-atom library fragment, so each pristine carbon needs a
     # distinct residue while retaining its original atom ID and graph order.
     next_resid = max(a.get("resid", 1) for a in model["atoms"]) + 1
@@ -5573,8 +5599,11 @@ def _apply_functionalization(model: dict, steps: list[dict], seed: int, ph: floa
         model = open_epoxides(model, {"seed": seed, **step}, product_geometry=True)
     if "composition" in model["metadata"]:
         model["metadata"]["composition"]["measured_before_functionalization"] = True
+    _pad_ribbon_cell(model, float(model["metadata"].get("recipe", {}).get("vacuum", 40)))
     for key in ("dimensions", "morphology"):
         if key in model["metadata"]:
             cell_nm, extent_nm = _model_dimensions_nm(model)
             model["metadata"][key]["extent_nm"] = extent_nm
+            if "cell_nm" in model["metadata"][key]:
+                model["metadata"][key]["cell_nm"] = cell_nm
     return model
