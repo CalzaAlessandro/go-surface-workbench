@@ -62,8 +62,8 @@ to list specific options.
 Sheets can be generated either directly from CLI flags / TOML configs or from JSON recipe files:
 
 ```bash
-# CLI construction: 4 x 4 nm GO sheet, O/C = 0.35, pH 7.4, branched irregular islands + Clar check
-uv run python 01_build_GO.py --size 4 4 --oc 0.35 --ph 7.4 \
+# CLI construction: 4 x 4 nm GO sheet, O/C = 0.35, some carboxyls at pH 7.4, branched irregular islands + Clar check
+uv run python 01_build_GO.py --size 4 4 --oc 0.35 --priority OH epoxide carboxyl --ph 7.4 \
   --place irregular_island --islands 2 --branching 0.70 --clar --seed 42 \
   --out work/GO_irreg.json --pdb work/GO_irreg.pdb
 
@@ -85,8 +85,8 @@ Key high-level builder flags (`01_build_GO.py` / `go.py build`):
 |---|---|
 | `--size W H` | Target sheet lateral dimensions in nm |
 | `--oc VAL` / `--co VAL` | Target oxygen-to-carbon or carbon-to-oxygen ratio |
-| `--ph VAL` | pH of the built system (default 7): carboxyl (`COOH`/`COO`) balance and protonation of grafts |
-| `--place MODE` | Oxidation spatial placement: `dispersed`, `random`, `island`, or `irregular_island` |
+| `--ph VAL` | pH of the built system, 0 to 14 (default 7): how many carboxyls are ionised (`COO`) and protonation of grafts. It never adds or moves groups |
+| `--place MODE` | Oxidation spatial placement: `dispersed`, `random`, `island`, or `irregular_island` (default for sheets described by flags; see [below](#construction-details)) |
 | `--islands N`, `--island-style` | Number of oxidized island nuclei and island compactness style |
 | `--branching F` | Branching tendency `[0, 1]` for branched Lerf–Klinowski `irregular_island` growth |
 | `--holes SPEC` | Pore / vacancy specification (e.g., `mixed:5`) |
@@ -104,10 +104,10 @@ JSON recipe fields:
 |---|---|
 | `nx`, `ny` | Number of rectangular unit cells along x and y (each initially containing 4 carbons) |
 | `bond_length` | Initial C–C bond length in Å (default: `1.42`) |
-| `pbc` | `[false, false, false]` for finite flakes; `[true, true, false]` for periodic graphs |
-| `vacuum` | Box z-dimension in Å; does not add solvent |
+| `pbc` | `[false, false, false]` for finite flakes; `[true, true, false]` for periodic graphs; `[true, false, false]` or `[false, true, false]` for ribbons |
+| `vacuum` | Box z-dimension in Å; does not add solvent. In a ribbon it is also the empty space along the in-plane axis that does not repeat |
 | `vacancies` | Count or explicit list of carbon IDs to remove |
-| `holes` | List of `{center: [x, y], radius: r}` in Å or `{size: n, seed_atom: id}` |
+| `holes` | List of `{center: [x, y], radius: r}` in Å or `{size: n, seed_atom: id}`; unknown keys, and a hole that removes no carbon, are errors |
 | `groups` | Counts for `OH`, `epoxide`, `carbonyl`, `COOH`, `COO`; opt-in `epoxide_eph`, `epoxide_ept`, `phenol`, `ether`, `lactone`, `lactol`; supports explicit `count` and `id` |
 | `faces` | Face assignment for basal groups: `both`, `up`, or `down` |
 | `seed` | Reproducible random seed |
@@ -117,6 +117,23 @@ Pruning dangling carbons updates the final atom count. Hydroxyls and epoxides re
 basal aromatic sites; carbonyls and carboxyls require edge or vacancy boundaries.
 The generator reports actual group counts; requests exceeding site capacity or
 unresolvable packing collisions fail gracefully with exit code 1 without truncating counts.
+
+A `composition` (O/C or C/O target) is solved into counts, and those can shrink when the
+sheet has no room. The report then says what was requested and what was built, and warns if
+they differ. A group you named that would be missing altogether is an error. The model keeps
+your request (`metadata.composition.request`, `requested_group_counts`) next to
+`group_counts`.
+
+**Warnings of a build** appear in the report, in the JSON result, in `metadata.warnings` and,
+from Python, as `BuildWarning`. They cover: O/C or groups off target; a pH with nothing to
+titrate; a pH of 9 or more, where hydroxyls and phenols of a real sheet start to ionise but
+those of the model do not; carbons that no Kekulé structure can pair (Python builds without
+`clar`); and crowded carboxylates. Carboxylates count as crowded when two carboxyl carbons
+are closer than 4 Å, or when they sit on more than 3.2 % of all carbons (the most oxidised
+sheet of the GOX8 table, 19 of 595) and on more than one edge carbon in five. These limits
+are practical ones, not measured thresholds. `metadata.surface` holds the isolated
+hydroxyls (no oxygen on any neighbouring carbon) and the clean area (share of intact
+six-membered rings made only of sp2 carbons).
 
 `lactol` places the cyclic hemiacetal of the five-ring edge lactone (the C=O
 carbon becomes CH(OH); `faces` picks the side of the hydroxyl). Export it with
@@ -142,7 +159,7 @@ assigned hierarchically: OH and epoxides on basal planes, carbonyl/COOH/COO alon
 outer edges and pore boundaries. Each epoxide spans one C–C pair; other groups occupy
 single carbon sites without overlapping.
 
-**Placement is randomized for standard groups unless explicit IDs are supplied.**
+**Placement depends on the seed for standard groups unless explicit IDs are supplied.**
 Each attempt generates an entire candidate layout, validating COOH, COO, carbonyls,
 epoxides, and hydroxyls in sequence. Edge `-COOH` and `-COO-` groups prefer perimeter
 sites separated by at least 3 graph C–C bonds from already placed carboxyls to avoid
@@ -160,13 +177,24 @@ The level spacing depends on the supercell. The builder therefore leaves
 `huckel_gap_beta` unset (null) and rejects positive thresholds with active
 screening on any periodic axis. A zero threshold never demands a nonzero gap.
 
+A ribbon gets `vacuum` of empty space along its free in-plane axis, and the integrity check
+measures contacts across every face of a periodic cell, the free one included.
+
+**Default placement.** Sheets described by command-line flags use `irregular_island`, which
+keeps hydroxyls together and leaves clean graphene between the oxidized regions. The
+templates do too, except `template-go-island`. A recipe or config file without a `placement`,
+the GOX8 presets and the Python API use `random`, so that a stored recipe keeps giving the
+same kind of sheet. A stated placement is always followed. [VALIDATION.md](../VALIDATION.md#placement-modes)
+compares the modes.
+
 During screened basal placement and on ribbons, the search can consider all
 eligible C–C bonds before retrying with a disjoint set for dense requests.
 A single maximum matching of basal sites can omit every pair compatible with
 the full π graph. This changes seeded layouts relative to earlier versions.
 Placement modes generate starting configurations without a claim of uniform
 sampling. For explicit counts, the default search allows up to 128 attempts
-to satisfy steric and graph constraints. The `seed` parameter
+to satisfy steric and graph constraints. `clar.max_attempts` changes that limit; with a
+`composition` it is the limit for each group count tried. The `seed` parameter
 ensures exact reproducibility; `faces: both` randomly distributes basal groups between
 top and bottom faces without forcing an exact 50/50 split. Unfunctionalized edge carbons
 are saturated with hydrogen atoms to yield an initial unrelaxed starting geometry.
@@ -341,11 +369,15 @@ you simulate, not of the synthesis: which amine reacts stays your choice
   protonation state of the target pH.
 - Sheet carboxyls: counts written with `--groups`, and `COOH`/`COO` named in a
   priority or preference without a pH, stay as written. The generic `carboxyl`
-  and random composition mode follow the default pH. The default never adds
-  carboxyls to a composition that did not ask for them. A pH you state does split
-  the carboxyl share between `COOH` and `COO`, even if you named only one of them;
-  with grafts and a composition whose groups exclude carboxyls, it acts on the
-  grafts only.
+  and random composition mode follow the default pH. With a pH, the builder first
+  places all carboxyls as one kind and then ionises some of them (pKa 4.5), starting
+  from those farthest apart. The same recipe and seed therefore give the same carbons,
+  groups and sites at any pH, and a carboxyl ionised at one pH stays so at every higher
+  one. No pH, stated or default, adds carboxyls to a composition that has none: the build
+  then warns that there is nothing to titrate. Values outside 0 to 14 are refused.
+- To compare pH values, keep the `composition` in the recipe and change only its `ph`.
+  Explicit `COOH` and `COO` counts are placed one kind after the other, so two sheets
+  with different counts also differ in where the groups sit.
 - `02_open_epoxides.py --recipe` applies no pH; it grafts the recipe as prepared.
 - `--junction neutral|protonated` sets the state of all grafted nitrogens and
   replaces any junction keys of the config. `neutral` leaves the amine formed by

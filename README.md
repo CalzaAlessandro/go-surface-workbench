@@ -36,7 +36,7 @@
 ## Features
 
 - **Controllable graphene oxide architectures:** Build rectangular, hexagonal or circular sheets (finite or periodic) with user-defined lateral size, `O/C` or `C/O` oxidation level, pH-aware protonation states and structural vacancies/pores.
-- **Tunable spatial oxidation & $\pi$-system control:** Distribute oxygen groups in `dispersed`, `random`, compact `island` or branched Lerf–Klinowski `irregular_island` morphologies, with a Clar closed-shell Kekulé filter enabled by default in the CLI (`--clar` / `--no-clar`); a positive `--min-huckel-gap` threshold is available only for finite sheets. Periodic cells and ribbons use graph screening without a band-gap estimate.
+- **Tunable spatial oxidation & $\pi$-system control:** Distribute oxygen groups in `dispersed`, `random`, compact `island` or branched Lerf–Klinowski `irregular_island` morphologies (the last is what the command line builds unless you say otherwise), with a Clar closed-shell Kekulé filter enabled by default in the CLI (`--clar` / `--no-clar`); a positive `--min-huckel-gap` threshold is available only for finite sheets. Periodic cells and ribbons use graph screening without a band-gap estimate.
 - **Formal closed-shell Clar filter & edge-acid spacing:** By default, CLI builds (`01_build_GO.py` / `go.py build`) enforce bipartite $sp^2$ sublattice parity (`(N_A - N_B + OH + carbonyl)` even) and a perfect Kekulé matching across all four placement modes, so that every conjugated domain has a formal closed-shell Kekulé structure (this does not guarantee a stable restricted quantum-chemical wavefunction). Set `clar=True` explicitly in Python recipes to request the same filter. Edge carboxyls (`COOH`/`COO`) also prefer graph spacing $\ge 3$ C–C bonds along perimeters to avoid ortho/bay intra-edge cyclization unless site capacity requires fallback.
 - **Built-in structural verification:** Every model retains its authoritative bond graph and passes automated pre-export checks for steric clashes, bond lengths, coordination/valences and net formal charge in linear $O(N)$ runtime up to tens of thousands of atoms.
 - **Amber parameterization:** Assigns `gaff2_v3.0.1` bonded/Lennard-Jones parameters and `L0_v2` partial charges using dedicated graphene-oxide atom types designed not to collide with standard biomolecular, solvent or ion libraries (`ff19SB`, `GAFF2`, water, ions), or accepts custom per-atom charges (`--charge-model custom`).
@@ -71,12 +71,13 @@ Structures can be built from CLI flags, TOML/JSON configuration files ([`example
 ```bash
 # 4 x 4 nm GO sheet at pH 7.4 with two compact oxidized islands and 5% pores
 uv run python 01_build_GO.py \
-  --size 4 4 --oc 0.35 --ph 7.4 --place island --islands 2 --holes mixed:5 --seed 42 \
+  --size 4 4 --oc 0.35 --priority OH epoxide carboxyl --ph 7.4 \
+  --place island --islands 2 --holes mixed:5 --seed 42 \
   --out work/go.json --pdb work/go.pdb --mol2 work/go.mol2 --sdf work/go.sdf --cif work/go.cif
 
 # Branched Lerf-Klinowski island morphology with closed-shell Kekule filtering
 uv run python 01_build_GO.py \
-  --size 4 4 --oc 0.35 --ph 7.4 --place irregular_island --islands 2 --branching 0.70 --clar --seed 42 \
+  --size 4 4 --oc 0.35 --place irregular_island --islands 2 --branching 0.70 --clar --seed 42 \
   --out work/go_irreg.json
 
 # Generate a template config, build from TOML, list recipes, or run strict integrity checks
@@ -85,6 +86,8 @@ uv run python 01_build_GO.py --config examples/configs/go_island_porous.toml --o
 uv run python 01_build_GO.py --list-presets
 uv run python check_model.py --model work/go.json --strict
 ```
+
+`--ph` only decides how many of the carboxyls are ionised; it never adds groups, so name `carboxyl` to have any. The build report compares the groups you asked for with those built, gives the share of isolated hydroxyls and the clean area, and lists warnings that are also stored in the model (`metadata.warnings`).
 
 ### Parameterize and export for MD
 

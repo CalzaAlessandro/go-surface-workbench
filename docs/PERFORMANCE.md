@@ -28,8 +28,9 @@ vector collision outcomes with the scalar reference around both cutoffs. (Three 
 the four pinned hashes were intentionally updated during Blocco 1 for improved
 constructed edge-cap/functional-group geometry and orthonormal post-puckering
 frames, as documented inline in `tests/test_build_performance_equivalence.py`;
-`tests/test_passo1e_audit.py` separately guards the dense `24×24` `O/C=0.35`,
-`pH=7.4` build at `dt < 3.0 s`.)
+`tests/test_passo1e_audit.py` separately checks that the dense `24×24` `O/C=0.35`,
+`pH=7.4` build takes less than ten times the CPU time of the `12×12` one, which holds
+for linear and fails for quadratic growth on any machine.)
 
 The vectorized screen retains O(N) temporary arrays per new atom. The memory
 increase above is about 3–4% in Python-tracked peak allocation for these sizes;
