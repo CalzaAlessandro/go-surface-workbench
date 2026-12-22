@@ -980,9 +980,8 @@ def _compute_dual_regime_l0_charges(
     n_coo = sum(1 for r in roles if r == "COO_anchor")
     expected_fc = _expected_formal_charge(model, roles)
 
-    # The archived mixed P3 + carboxylate predictor includes its own anchor.
-    # The frozen P1+2 charge model starts at distance one.
-    min_distance = 0 if close_six_decimals and any(r in V31_NEW_ROLES for r in roles) else 1
+    # The rule was fitted without the anchor itself (distance zero), whatever else the sheet carries.
+    min_distance = 1
     anchor_targets: list[tuple[int, list[tuple[int, float]], float]] = []
     if abs(delta_sheet) > 0.0 and n_coo > 0:
         # A site can be reached in multiple cells within d_max. Count each

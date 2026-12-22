@@ -19,6 +19,17 @@ Regenerate their charge vectors before reusing a topology. Pin the builder at
 `b2c6f39` to reproduce the previous calculation. The fitted charge tables
 and the user-supplied charge path are unchanged.
 
+Sheets that carry a phenol, ether or lactone **and** a COO⁻ get corrected
+charges around the carboxylate (`gaff2_v3.1`, `gaff2_v3.1.1`, `gaff2_v3.2`,
+`gaff2_v3.2.1`). The rule was fitted with the ring carbon that bears the COO⁻
+left out of the redistribution. The code included it as soon as one such edge
+group was present anywhere on the sheet, and moved up to 0.03 e onto that
+carbon even with the phenol 37 Å away. The edge-group charges were fitted on
+neutral models only, so no fitted value depends on this. Files written before
+the correction show `min_acceptor_distance_bonds: 0` in their charge metadata:
+regenerate them. All other sheets keep their charges. The anionic mixed-sheet
+ESP figures below precede the correction and have not been repeated.
+
 For the three development presets above, direct Amber export checks angles
 against bonded C–O–C triangles before writing and after reading the topology.
 Each angle centred on a ring atom must occur once, with a positive finite

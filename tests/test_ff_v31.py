@@ -218,6 +218,19 @@ def test_priority3_sheets_close_at_amber_precision(n_coo):
         assert (other["atom_type"], other["charge"]) == (a["atom_type"], a["charge"])
 
 
+@pytest.mark.parametrize("preset", ["gaff2_v3.1", "gaff2_v3.1.1", "gaff2_v3.2", "gaff2_v3.2.1"])
+def test_edge_motifs_leave_the_carboxylate_rule_alone(preset):
+    """A phenol, ether or lactone anywhere on the sheet used to add part of delta_sheet to the COO- anchor."""
+    model = build_sheet({"nx": 8, "ny": 8, "seed": 5, "clar": False, "groups": {**P3_GROUPS, "COO": 1}})
+    parm, assigned, _ = build_v3_parmed_structure(model, preset=preset, allow_finite=True)
+    fixed = {"COO_anchor": 0.109331, "COO_C": 0.835809, "COO_O": -0.799783}
+    found = [(a["metadata"]["v3_role"], a["charge"]) for a in assigned["atoms"] if a["metadata"]["v3_role"] in fixed]
+    assert len(found) == 4
+    for role, charge in found:
+        assert charge == pytest.approx(fixed[role], abs=2e-6), role
+    assert assigned["metadata"]["force_field"]["charge_info"]["min_acceptor_distance_bonds"] == 1
+
+
 @pytest.fixture(scope="module")
 def cli_sheet(tmp_path_factory):
     folder = tmp_path_factory.mktemp("v31")
