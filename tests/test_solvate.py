@@ -269,7 +269,10 @@ def test_four_site_water_keeps_the_site_distance_in_gromacs():
              _template_atom("H2", "HW", 1, 0.52422, 1.008, 0.0, 0.0),
              _template_atom("EPW", "EP", 0, -1.04844, 0.0, 0.0, 0.0)]
     bonds = [(0, 1, 553.0, 0.9572), (0, 2, 553.0, 0.9572), (0, 3, 553.0, 0.125), (1, 2, 553.0, 1.5136)]
-    ion = lambda name, number, charge: (name, [_template_atom(name, name, number, charge, 1.0, 1.0, 0.1)], [])
+
+    def ion(name, number, charge):
+        return name, [_template_atom(name, name, number, charge, 1.0, 1.0, 0.1)], []
+
     types, text = _water_itp("tip4pew", ("WAT", water, bonds), ion("Na+", 11, 1.0), ion("Cl-", 17, -1.0))
     assert [t.split()[0] for t in types] == ["OW_tip4pew", "HW_tip4pew", "EP_tip4pew", "Na_tip4pew", "Cl_tip4pew"]
     a, b = map(float, re.search(r"4 1 2 3 1 (\S+) (\S+)", text).groups())

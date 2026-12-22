@@ -253,7 +253,7 @@ be read with three-dimensional periodicity.
 |---|---|
 | Structure builder | `work/finite_GO.json`, `finite_GO.pdb` (plus optional `.mol2`, `.sdf`, `.xyz`, `.cif`) |
 | Amber preparation (`--run`) | `work/amber/go.prmtop`, `go.inpcrd`, `manifest.json` |
-| Reproducibility & provenance | `work/amber/assigned_model.json`, `library_audit.json`, `PROVENANCE.json` |
+| Reproducibility & provenance | `work/amber/assigned_model.json`, `PROVENANCE.json` (plus `library_audit.json` when the inputs go through LEaP: superseded presets, grafted sheets, or no `--run`) |
 | GROMACS export | `work/gmx/go.top`, `go.itp`, `go.gro` |
 | OpenMM export | `work/openmm/go.xml` |
 

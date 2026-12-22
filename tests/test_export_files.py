@@ -1,6 +1,7 @@
 """File names, boxes and engine inputs written by the exporters."""
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,7 @@ from go_builder.periodic_topology import (
     export_periodic_gromacs,
     export_periodic_openmm,
 )
-from go_builder.topology import export_gromacs, export_openmm
+from go_builder.topology import export_gromacs, export_openmm, prepare_amber
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +39,9 @@ def test_a_dot_in_the_output_prefix_is_kept(tmp_path, finite, periodic, given, s
     metadata = {f"{stem}.manifest.json", f"{stem}.provenance.json"}
     gromacs = {f"{stem}.top", f"{stem}.itp", f"{stem}.gro"} | metadata
     lammps = {f"{stem}.data", f"{stem}.in"} | metadata
-    names = lambda folder: {p.name for p in (tmp_path / folder).iterdir()}
+
+    def names(folder):
+        return {p.name for p in (tmp_path / folder).iterdir()}
 
     export_gromacs(*finite, tmp_path / "gmx" / given)
     assert names("gmx") == gromacs
@@ -104,3 +107,16 @@ def test_lammps_input_of_an_uncharged_periodic_sheet_has_no_kspace(tmp_path, per
     text = (tmp_path / "charged.in").read_text()
     assert "lj/cut/coul/long" in text and "\nkspace_style    pppm 1.0e-5\n" in text
     assert "kspace_notice" not in charged
+
+
+def test_readme_names_the_files_the_default_preset_writes(tmp_path):
+    """The table promised library_audit.json, which only the LEaP route writes."""
+    model = build_sheet({"nx": 4, "ny": 4, "seed": 1, "groups": {"OH": 2}})
+    prepare_amber(model, tmp_path / "amber", run=True)
+    written = {p.name for p in (tmp_path / "amber").iterdir()}
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text()
+    rows = [line for line in readme.splitlines() if line.startswith("| ") and "`work/amber/" in line]
+    assert len(rows) == 2
+    promised = {Path(name).name for row in rows for name in re.findall(r"`([^`]+\.\w+)`", row.split("(plus")[0])}
+    assert promised and promised <= written
+    assert "library_audit.json" not in written
