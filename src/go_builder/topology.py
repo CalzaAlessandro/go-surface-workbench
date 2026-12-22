@@ -673,7 +673,8 @@ def _load_amber(topology, coordinates=None):
     return _load_amber_with_digests(topology, coordinates)[0]
 
 
-def _check_parameterized(structure):
+def _check_parameterized(structure, *, extra_points=False):
+    """``extra_points`` accepts the massless charge sites of four-site water, for tools that drop the solvent."""
     for bond in structure.bonds:
         if (
             bond.type is None
@@ -754,7 +755,7 @@ def _check_parameterized(structure):
     if any(
         not math.isfinite(a.charge)
         or not math.isfinite(a.mass)
-        or a.mass <= 0
+        or (a.mass <= 0 and not (extra_points and a.mass == 0 and a.atomic_number == 0))
         or not math.isfinite(a.epsilon)
         or not math.isfinite(a.rmin)
         for a in structure.atoms
