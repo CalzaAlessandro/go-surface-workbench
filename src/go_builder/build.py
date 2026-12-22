@@ -2923,6 +2923,10 @@ def _place_irregular_island_basal(
     rem_oh = int(needed_oh)
     turn = 0
     branch_len = max(2, int(round(5.0 - 2.0 * branching)))
+    # Sites that can close the pi graph after the last opening hydroxyl, and
+    # openings already found to have no room for a partner.
+    partners: set[int] | None = None
+    deferred: set[int] = set()
 
     def _try_place(
         gtype: str,
@@ -2932,7 +2936,7 @@ def _place_irregular_island_basal(
         allow_expose: bool = True,
         eligible_closers: set[int] | None = None,
     ) -> bool:
-        nonlocal group_id, rem_ep, rem_oh
+        nonlocal group_id, rem_ep, rem_oh, partners
         kek_token = None
         if matcher is not None:
             if gtype == "epoxide":
@@ -2943,6 +2947,7 @@ def _place_irregular_island_basal(
                 )
             if not ok:
                 return False
+        opening = gtype == "OH" and kek_token is not None and kek_token[0] == "expose"
         face = 1 if faces == "up" else -1 if faces == "down" else rng.choice([-1, 1])
         if not _place_group(
             model,
@@ -2957,8 +2962,18 @@ def _place_irregular_island_basal(
             spatial_grid=spatial_grid,
             by_id=by_id,
             bond_by_atom=bond_by_atom,
+            oh_closers=(
+                lambda: (
+                    v
+                    for v in matcher.closing_partners(sites[0])
+                    if eligible_closers is None or v in eligible_closers
+                )
+            ) if opening else None,
         ):
+            if opening:
+                deferred.add(sites[0])
             return False
+        partners = set(matcher.closing_partners(sites[0])) if opening else None
         if matcher is not None:
             if gtype == "epoxide":
                 matcher.commit_remove_pair(kek_token)
@@ -3013,7 +3028,8 @@ def _place_irregular_island_basal(
         return True
 
     def _collect_candidates(
-        island_idx: int, gtype: str, hop_tier: int, wanted_color: int | None = None
+        island_idx: int, gtype: str, hop_tier: int, wanted_color: int | None = None,
+        allow_expose: bool = True,
     ) -> list[list[int]]:
         """Gather candidate sites in 1-2 hop frontier (tier 0), 3-4 hop (tier 1), or global (tier 2)."""
         avail = eligible_set - used_basal
@@ -3021,6 +3037,10 @@ def _place_irregular_island_basal(
             return []
         if gtype == "OH" and wanted_color is not None and sublattice_map is not None:
             avail = {s for s in avail if sublattice_map[s] == wanted_color}
+            if allow_expose:
+                avail -= deferred
+            elif partners is not None:
+                avail &= partners
             if not avail:
                 return []
         elif gtype == "OH" and oh_quota is not None and sublattice_map is not None:
@@ -3081,13 +3101,13 @@ def _place_irregular_island_basal(
         other_ox = all_ox_basal - island_sites[island_idx]
         jitter_scale = max(0.05, 0.35 * (1.0 - 0.5 * compactness))
         scored = []
-        for sites in candidates:
-            pos = (
-                base_coords[sites[0]]
-                if len(sites) == 1
-                else _pair_midpoint(base_coords, sites[0], sites[1], base)
-            )
-            delta = _minimum_image(pos - tip_pos, base)[:2]
+        # One minimum-image call for all candidates: per-site calls dominate on periodic sheets.
+        positions = np.array([base_coords[sites[0]] for sites in candidates])
+        if len(candidates[0]) == 2:
+            seconds = np.array([base_coords[sites[1]] for sites in candidates])
+            positions = positions + 0.5 * _minimum_image(seconds - positions, base)
+        deltas = _minimum_image(positions - tip_pos, base)[:, :2].tolist()
+        for sites, delta in zip(candidates, deltas, strict=True):
             d_tip = float(math.hypot(delta[0], delta[1]))
             align = float((delta[0] * tip_vec[0] + delta[1] * tip_vec[1]) / d_tip) if d_tip > 1e-6 else 0.0
             n1_ox = max(len(nbrs1[s] & all_ox_basal) for s in sites)
@@ -3115,6 +3135,7 @@ def _place_irregular_island_basal(
                 return True
         return False
 
+    last_sweep = rem_ep + rem_oh + 1
     while rem_ep > 0 or rem_oh > 0:
         if rem_ep == 0:
             order_types = ("OH",)
@@ -3155,7 +3176,9 @@ def _place_irregular_island_basal(
             # First try frontier growth (tier 0 then tier 1) across islands
             for tier in (0, 1):
                 for k in active_order:
-                    cands = _collect_candidates(k, gtype, tier, wanted_color=w_col)
+                    cands = _collect_candidates(
+                        k, gtype, tier, wanted_color=w_col, allow_expose=oh_expose
+                    )
                     if _score_and_pick(
                         cands,
                         gtype,
@@ -3181,7 +3204,9 @@ def _place_irregular_island_basal(
                     continue
                 w_col = oh_color if gtype == "OH" else None
                 k0 = active_order[0]
-                cands = _collect_candidates(k0, gtype, 2, wanted_color=w_col)
+                cands = _collect_candidates(
+                    k0, gtype, 2, wanted_color=w_col, allow_expose=oh_expose
+                )
                 if _score_and_pick(
                     cands,
                     gtype,
@@ -3195,6 +3220,11 @@ def _place_irregular_island_basal(
                     break
 
         if not placed_step:
+            # Later groups can change the matching: try the openings once more.
+            if deferred and rem_ep + rem_oh < last_sweep:
+                last_sweep = rem_ep + rem_oh
+                deferred.clear()
+                continue
             return False, group_id
 
     return True, group_id
@@ -3727,6 +3757,9 @@ def _decorate(
                 for _, pt, _ in remaining
             ]
             placed_here = 0
+            partners = None
+            deferred = set()
+            sweep_start = 0
             while placed_here < needed and remaining:
                 wanted_col = None
                 allow_exp = True
@@ -3765,6 +3798,11 @@ def _decorate(
                             continue
                         if sub_quota[sublattice_map[cand]] <= 0:
                             continue
+                        if group_name == "OH":
+                            if allow_exp and cand in deferred:
+                                continue
+                            if not allow_exp and partners is not None and cand not in partners:
+                                continue
                     if matcher is not None and (is_pair or sub_quota is not None) and group_name not in FUSED_EDGE_GROUPS:
                         if is_pair:
                             ok_k, kek_token = matcher.check_remove_pair(cand[0], cand[1])
@@ -3775,6 +3813,7 @@ def _decorate(
                         if not ok_k:
                             continue
                     sites_arg = list(cand) if is_pair else [cand]
+                    opening = group_name == "OH" and kek_token is not None and kek_token[0] == "expose"
                     face = 1 if faces == "up" else -1 if faces == "down" else rng.choice([-1, 1])
                     if _place_group(
                         model,
@@ -3789,10 +3828,22 @@ def _decorate(
                         spatial_grid=spatial_grid,
                         by_id=by_id,
                         bond_by_atom=bond_by_atom,
+                        oh_closers=(
+                            lambda site=cand, pool=closers: (
+                                v for v in matcher.closing_partners(site) if v in pool
+                            )
+                        ) if opening else None,
                     ):
                         chosen_idx = idx
+                        partners = set(matcher.closing_partners(cand)) if opening else None
                         break
+                    if opening:
+                        deferred.add(cand)
                 if chosen_idx is None:
+                    if deferred and placed_here > sweep_start:
+                        deferred.clear()
+                        sweep_start = placed_here
+                        continue
                     return False
                 if matcher is not None and kek_token is not None:
                     if is_pair:
