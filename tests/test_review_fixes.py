@@ -3,6 +3,7 @@
 import pytest
 
 from go_builder.build import build_sheet
+from go_builder.errors import BuildWarning
 from go_builder.fragments import prepare_fragment
 from go_builder.solvate import engine_limits
 
@@ -38,7 +39,8 @@ def test_ph_with_a_composition_without_carboxyls_only_titrates_grafts():
     counts = out["metadata"]["composition"]["group_counts"]
     assert counts["COOH"] == counts["COO"] == 0
     assert out["metadata"]["functionalization_history"][-1]["protonation"][0]["ph"] == 7.0
-    with pytest.raises(ValueError, match="excludes"):
+    assert "nothing to titrate" not in " ".join(out["metadata"].get("warnings", []))
+    with pytest.warns(BuildWarning, match="nothing to titrate"):
         build_sheet({**SHEET, "composition": {**recipe["composition"]}})
 
 

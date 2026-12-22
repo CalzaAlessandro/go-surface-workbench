@@ -920,16 +920,18 @@ def test_large_sheet_48x48_scalability_and_zero_recursion_error():
     import time
     from go_builder.model import check_geometry_integrity
 
-    t0 = time.perf_counter()
-    model = build_sheet({"nx": 48, "ny": 48, "pbc": [True, True, False]})
-    elapsed_build = time.perf_counter() - t0
-    assert len(model["atoms"]) == 9216
-    t1 = time.perf_counter()
-    rep = check_geometry_integrity(model)
-    elapsed_check = time.perf_counter() - t1
-    assert rep["passed"] is True
-    assert rep["clash_count"] == 0
-    assert elapsed_build + elapsed_check < 3.0
+    def cpu_seconds(n):
+        start = time.process_time()
+        model = build_sheet({"nx": n, "ny": n, "pbc": [True, True, False]})
+        report = check_geometry_integrity(model)
+        assert len(model["atoms"]) == 4 * n * n
+        assert report["passed"] is True and report["clash_count"] == 0
+        return time.process_time() - start
+
+    # Four times the atoms: about 4 times the work if linear, 16 if quadratic. CPU time
+    # against a smaller sheet does not depend on how fast or busy the machine is.
+    small = min(cpu_seconds(24) for _ in range(2))
+    assert cpu_seconds(48) < 10.0 * small
 
 
 def test_periodic_holes_island_adaptive_composition_retry():

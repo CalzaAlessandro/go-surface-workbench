@@ -364,7 +364,13 @@ def test_exact_epoxide_matching_and_composition_ph_defaults() -> None:
     assert m3["metadata"]["resolved_group_counts"]["epoxide"] == 2
 
     m_ph = build_sheet(
-        {"nx": 4, "ny": 4, "pbc": [False, False, False], "composition": {"o_over_c": 0.35, "ph": 7.4}, "seed": 1}
+        {
+            "nx": 4,
+            "ny": 4,
+            "pbc": [False, False, False],
+            "composition": {"o_over_c": 0.35, "ph": 7.4, "priority": ["OH", "epoxide", "carboxyl"]},
+            "seed": 1,
+        }
     )
     gc_ph = m_ph["metadata"]["composition"]["group_counts"]
     assert gc_ph["COOH"] + gc_ph["COO"] > 0
@@ -470,20 +476,25 @@ def test_export_config_cli_provenance_polish(tmp_path: Path) -> None:
 
 
 def test_finite_24x24_high_density_performance() -> None:
-    t0 = time.perf_counter()
-    model = build_sheet(
-        {
-            "nx": 24,
-            "ny": 24,
-            "pbc": [False, False, False],
-            "composition": {"o_over_c": 0.35, "priority": ["OH", "epoxide", "COOH", "COO"], "ph": 7.4},
-            "seed": 1,
-        }
-    )
-    dt = time.perf_counter() - t0
-    report = check_geometry_integrity(model)
-    assert report["passed"], report
-    assert dt < 3.0
+    def cpu_seconds(n):
+        start = time.process_time()
+        model = build_sheet(
+            {
+                "nx": n,
+                "ny": n,
+                "pbc": [False, False, False],
+                "composition": {"o_over_c": 0.35, "priority": ["OH", "epoxide", "COOH", "COO"], "ph": 7.4},
+                "seed": 1,
+            }
+        )
+        seconds = time.process_time() - start
+        report = check_geometry_integrity(model)
+        assert report["passed"], report
+        return seconds
+
+    # Four times the atoms: about 4 times the CPU time if linear, 16 if quadratic.
+    small = min(cpu_seconds(12) for _ in range(2))
+    assert cpu_seconds(24) < 10.0 * small
 
 
 def test_bond_length_endpoints_and_rejection() -> None:

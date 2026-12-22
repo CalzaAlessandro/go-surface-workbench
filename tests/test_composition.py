@@ -113,8 +113,10 @@ def test_explicit_deprotonation_fraction_and_validation():
         resolve_composition(base, 5.0, {"carboxyl": 1}, ph=7.0, deprotonation_fraction=0.5)
     with pytest.raises(ValueError, match="between 0 and 1"):
         resolve_composition(base, 5.0, {"carboxyl": 1}, deprotonation_fraction=1.2)
-    with pytest.raises(ValueError, match="requires positive COOH, COO, or carboxyl"):
-        resolve_composition(base, 5.0, {"OH": 1, "epoxide": 1}, ph=7.0)
+    # A pH never adds carboxyls: without any there is nothing to titrate, and the report says so.
+    plain, plain_report = resolve_composition(base, 5.0, {"OH": 1, "epoxide": 1}, ph=7.0)
+    assert plain == resolve_composition(base, 5.0, {"OH": 1, "epoxide": 1})[0]
+    assert plain_report["protonation"]["mode"] == "nothing_to_titrate"
     default, default_report = resolve_composition(base, 5.0, {"OH": 1, "carboxyl": 1})
     assert default == resolve_composition(base, 5.0, {"OH": 1, "carboxyl": 1}, ph=7.0)[0]
     assert default_report["protonation"]["ph"] == 7.0
@@ -255,16 +257,16 @@ def test_enabled_groups_vs_ph_deprotonation_conflicts_and_extreme_ph_no_overflow
     )
     assert rec_coo["groups"]["COOH"] == 0
 
-    # Extreme pH values must not trigger OverflowError
+    # The ends of the pH scale; anything outside it is refused
     rec_low, rep_low = resolve_composition(
-        base, o_over_c=0.25, enabled_groups=["OH", "carboxyl"], ph=-400.0
+        base, o_over_c=0.25, enabled_groups=["OH", "carboxyl"], ph=0.0
     )
-    assert rep_low["protonation"]["target_deprotonation_fraction"] == 0.0
+    assert rep_low["protonation"]["target_deprotonation_fraction"] == pytest.approx(0.0, abs=1e-4)
     assert rec_low["groups"]["COO"] == 0
     rec_high, rep_high = resolve_composition(
-        base, o_over_c=0.25, enabled_groups=["OH", "carboxyl"], ph=400.0
+        base, o_over_c=0.25, enabled_groups=["OH", "carboxyl"], ph=14.0
     )
-    assert rep_high["protonation"]["target_deprotonation_fraction"] == 1.0
+    assert rep_high["protonation"]["target_deprotonation_fraction"] == pytest.approx(1.0)
     assert rec_high["groups"]["COOH"] == 0
 
     # Balanced mode zeros zero-capacity edge groups on periodic sheets without distorting basal counts
