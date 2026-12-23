@@ -573,11 +573,11 @@ atoms of a sheet residue need not be adjacent: select residues on MOL2 or topolo
 
 ```bash
 uv run python go.py graft-template --model work/GO_graft.json --output-dir work/graft_params \
-  --preset gaff2_v3 --amberhome $AMBERHOME      # --amberhome is optional
+  --preset gaff2_v3.0.1 --amberhome $AMBERHOME      # --amberhome is optional
 ```
 
-The corrected presets (`gaff2_v3.0.1`, `3.1.1`, `3.2.1`) are refused here: see
-[below](#amber-topologies-periodicity-docking--mmgbsa).
+Use `gaff2_v3.1.1` or `gaff2_v3.2.1` if the sheet has their edge groups. `gaff2_v4-candidate`
+is refused: it sets bonds one by one, and LEaP cannot.
 `template.json` pre-fills the sheet atoms from the chosen preset (taken from a copy of
 the sheet in which each graft is a hydroxyl) and, with `--amberhome`, the ff14SB charges
 of the amino-acid residues that the library describes: whole residues away from the graft
@@ -596,23 +596,31 @@ The anti-addition mechanism represents the design choice implemented in this wor
 
 ## Amber Topologies, Periodicity, Docking & MM/GBSA
 
-For ungrafted sheets the development default is `gaff2_v3.0.1`. Its
+The development default is `gaff2_v3.0.1`. Its
 edge extensions are `gaff2_v3.1.1` and `gaff2_v3.2.1`. Use `--run` for a
 finite sheet and `--direct-periodic` for a covalently repeating sheet.
 Both paths use ParmEd to write the weighted improper quartets explicitly.
-The dry-run LEaP files are diagnostic. LEaP alone selects a single improper
+For a sheet without grafts the dry-run LEaP files are diagnostic. LEaP alone selects a single improper
 and cannot reproduce this averaging. The superseded presets `gaff2_v3`,
 `gaff2_v3.1` and `gaff2_v3.2` (and the aliases `v3`, `v3.1`, `v3.2`,
 `gaff2-go-1.0`, `gaff2-go-1.1`) remain available by explicit name. Their energy
 depends on atom order: the command line and the export manifest
 (`preset_notice`) say so.
 
-Grafted sheets still need a superseded preset. LEaP builds them, and it writes one
-improper per sp2 carbon where the corrected presets average several. The
-difference is not limited to the epoxide types: on one distorted 6 x 6 sheet
-without any epoxide the improper energy was 27.0, 28.5 and 29.2 kcal/mol for three
-atom orders with `gaff2_v3`, and 28.2 kcal/mol for all of them with
-`gaff2_v3.0.1`. Atom types and charges are the same in both.
+Grafted sheets use the same presets. LEaP builds them, because the graft has GAFF2 or
+protein atom types, and writes one improper per sp2 carbon. With `--run` the builder then
+replaces those of the sheet with the averaged ones (`sheet_impropers` in the manifest).
+Do not run the `tleap.in` of a grafted sheet by hand: the averaging would be missing.
+
+- An `IMPROPER` row of the junction frcmod that covers a sheet carbon comes before the
+  preset, and is averaged over every order of the neighbours it allows.
+- Impropers centred on atoms of the grafted molecule stay as LEaP writes them. LEaP
+  chooses their order, as in any Amber system, so their energy can still change if you
+  reorder the atoms of the molecule.
+- With `gaff2_v3` the improper energy of the same grafted sheet depends on atom order.
+  On one distorted 6 x 6 sheet without grafts it was 27.0, 28.5 and 29.2 kcal/mol for
+  three orders, and 28.2 kcal/mol for all of them with `gaff2_v3.0.1`. Atom types and
+  charges are the same in both, so a filled template works with either.
 
 Bond lengths of a covalently periodic sheet can carry a shift declared by the preset
 (`PERIODIC_BOND_R0_SHIFT_A` in `ff_v3.py`; `periodic_lattice_correction` in the

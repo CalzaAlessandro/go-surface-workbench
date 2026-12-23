@@ -19,7 +19,7 @@ import re
 import tempfile
 from collections import defaultdict, deque
 from copy import deepcopy
-from itertools import combinations
+from itertools import combinations, permutations
 from pathlib import Path
 from typing import Any
 
@@ -492,11 +492,103 @@ def _average_impropers(
     return quartets
 
 
-def _verify_epoxide_angles(parm: Any) -> None:
-    """Check the final angle table against bonded triangles, independently of colour."""
+def _improper_rules(text: str) -> list[tuple[str, str, str, str, float, float, int]]:
+    """IMPROPER rows of a frcmod file: four atom types (centre third), force constant, phase, periodicity."""
+    rules, section = [], None
+    for line in text.splitlines()[1:]:
+        if line.strip()[:4] in {"MASS", "BOND", "ANGL", "DIHE", "IMPR", "NONB", "HBON", "CMAP", "LJED"}:
+            section = line.strip()[:4]
+        elif not line.strip():
+            section = None
+        elif section == "IMPR":
+            m = _DIHE_RE.match(line.rstrip())
+            try:
+                pk, phase, per = (float(v) for v in m.group(5).split()[:3])
+            except (AttributeError, ValueError) as exc:
+                raise ValueError(f"Malformed IMPROPER entry in the junction frcmod: {line!r}") from exc
+            rules.append((*(m.group(k).strip() for k in range(1, 5)), pk, phase, abs(int(round(per)))))
+    return rules
+
+
+def _improper_centre(term: Any) -> Any:
+    """Central atom of an improper read from a prmtop: third, or second when the file holds it reversed.
+
+    A prmtop cannot hold atom 1 in third or fourth place, so such a quartet is written backwards.
+    """
+    quartet = (term.atom1, term.atom2, term.atom3, term.atom4)
+    for atom in (term.atom3, term.atom2):
+        if all(other in atom.bond_partners for other in quartet if other is not atom):
+            return atom
+    raise ValueError(f"Improper without a central atom: {[a.idx + 1 for a in quartet]}")
+
+
+def _junction_impropers(
+    c_idx: int, neighbors: list[int], atom_types: list[str],
+    rules: list[tuple[str, str, str, str, float, float, int]],
+) -> list[tuple[int, int, int, int, float, float, int]] | None:
+    """First rule of the junction frcmod that covers this centre, averaged over every order it allows."""
+    for t1, t2, t3, t4, pk, phase, per in rules:
+        if t3 != atom_types[c_idx]:
+            continue
+        orders = [(a, b, d) for a, b, d in permutations(sorted(neighbors))
+                  if all(want in ("X", atom_types[i]) for want, i in ((t1, a), (t2, b), (t4, d)))]
+        if orders:
+            return [(a, b, c_idx, d, pk / len(orders), phase, per) for a, b, d in orders]
+    return None
+
+
+def average_sheet_impropers(
+    parm: Any,
+    rules: list[tuple[str, str, str, str, float, float, int]],
+    junction_rules: list[tuple[str, str, str, str, float, float, int]] = (),
+) -> dict[str, int]:
+    """Replace the improper LEaP wrote at each sp2 centre of the sheet by the averaged set, in place.
+
+    LEaP writes one improper per centre, and its quartet and rule follow the atom order. A rule of the
+    junction frcmod comes before those of the preset. Centres of the grafted molecule keep what LEaP wrote.
+    """
+    import parmed as pmd
+
+    sheet_types = {rule[2] for rule in rules}
+    types = [a.type for a in parm.atoms]
+    averaged, from_junction = {}, 0
+    for atom in parm.atoms:
+        if atom.type not in sheet_types or len(atom.bond_partners) != 3:
+            continue
+        neighbours = [a.idx for a in atom.bond_partners]
+        own = _junction_impropers(atom.idx, neighbours, types, junction_rules)
+        from_junction += own is not None
+        averaged[atom.idx] = _average_impropers(atom.idx, neighbours, types, rules) if own is None else own
+    kept = []
+    for term in parm.dihedrals:
+        if term.improper and _improper_centre(term).idx in averaged:
+            term.delete()
+        else:
+            kept.append(term)
+    parm.dihedrals[:] = kept
+    parm.dihedrals.changed = True
+    cache: dict[tuple[float, float, int], Any] = {}
+    for quartets in averaged.values():
+        for a, b, c, d, pk, phase, per in quartets:
+            if pk == 0.0:
+                continue
+            if (pk, phase, per) not in cache:
+                cache[pk, phase, per] = pmd.DihedralType(pk, per, phase, scee=0.0, scnb=0.0, list=parm.dihedral_types)
+                parm.dihedral_types.append(cache[pk, phase, per])
+            parm.dihedrals.append(pmd.Dihedral(*(parm.atoms[i] for i in (a, b, c, d)), improper=True, ignore_end=True,
+                                               type=cache[pk, phase, per]))
+    parm.remake_parm()
+    return {"averaged_centres": sum(map(bool, averaged.values())), "centres_set_by_junction_frcmod": from_junction}
+
+
+def _verify_epoxide_angles(parm: Any, *, grafted: bool = False) -> None:
+    """Check the final angle table against bonded triangles, independently of colour.
+
+    A grafted molecule may hold an epoxide of its own, with other atom types: ``grafted`` skips it.
+    """
     rings = {}
     for oxygen in parm.atoms:
-        if oxygen.atomic_number != 8:
+        if oxygen.atomic_number != 8 or (grafted and oxygen.type != "gp"):
             continue
         pair = oxygen.bond_partners
         triangle = (len(pair) == 2 and all(c.atomic_number == 6 for c in pair)

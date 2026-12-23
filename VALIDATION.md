@@ -2,9 +2,11 @@
 
 ## Development branch
 
-The default for new, ungrafted sheets is `gaff2_v3.0.1`. The two edge
+The default for new sheets is `gaff2_v3.0.1`, also when they carry grafts. The two edge
 extensions are `gaff2_v3.1.1` and `gaff2_v3.2.1`. Invariance tests cover
-atom permutations, epoxide labels and repeated cells. The three-epoxide
+atom permutations, epoxide labels and repeated cells. For grafts, LEaP followed by the averaging
+gives the terms of the direct writer on three ungrafted sheets, and on a grafted 10 x 10 sheet (glycine,
+phenylalanine) four atom orders give the same energy and forces, where `gaff2_v3` spreads by about 4 kcal/mol. The three-epoxide
 angle, the out-of-plane response of averaged impropers, and transferability
 to solvated systems still require independent physical benchmarks.
 The historical tests and measurements below apply to the stated releases.

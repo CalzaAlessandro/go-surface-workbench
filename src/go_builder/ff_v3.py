@@ -113,26 +113,23 @@ def assignment_preset(model: dict[str, Any], preset: str) -> str:
     return base_preset(preset)
 
 
-def preset_notice(preset: str | None, *, grafted: bool = False) -> dict[str, str]:
+def preset_notice(preset: str | None) -> dict[str, str]:
     """``{"preset_notice": sentence}`` for a superseded preset, to merge into a result; else empty."""
     if preset in BOND_RULE_PRESETS:
         return {"preset_notice": f"{preset} is a candidate under test: its values may change; do not use it for "
                                  f"production ({DEFAULT_AMBER_PRESET} is the default)"}
     for patch, parent in PATCH_PARENTS.items():
         if preset == parent:
-            advice = ("the corrected presets do not cover grafted sheets yet" if grafted
-                      else f"use {patch} unless you reproduce earlier work")
-            return {"preset_notice": f"{parent} is superseded: its energy depends on atom order; {advice}"}
+            return {"preset_notice": f"{parent} is superseded: its energy depends on atom order; "
+                                     f"use {patch} unless you reproduce earlier work"}
     return {}
 
 
 def graft_preset_error(preset: str) -> str:
-    """Why a corrected preset cannot start a grafted sheet."""
-    also = " (its bond lengths and one angle class also differ)" if preset in BOND_RULE_PRESETS else ""
+    """Why a bond-rule preset cannot start a grafted sheet."""
     return (
-        f"{preset} cannot be used for grafted sheets: it averages the improper torsions of every sp2 carbon, and "
-        f"LEaP, which builds grafted sheets, writes one per centre. Use {base_preset(preset)}: same atom types and "
-        f"charges, but its energy depends on atom order{also}"
+        f"{preset} cannot be used for grafted sheets: it sets C-C and C-O bonds one by one, and LEaP, which builds "
+        "grafted sheets, assigns them by atom type. Use gaff2_v3.2.1: same atom types and charges"
     )
 
 

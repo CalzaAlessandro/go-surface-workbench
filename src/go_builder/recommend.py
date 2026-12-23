@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .ff_v3 import DEFAULT_AMBER_PRESET, base_preset
+from .ff_v3 import DEFAULT_AMBER_PRESET
 
 EDGE_EXTENSION_GROUPS = ("phenol", "ether", "lactone")
 HIGH_OXIDATION_O_OVER_C = 0.25
@@ -29,8 +29,7 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
     else:
         preset, why = DEFAULT_AMBER_PRESET, "default"
     if model.get("metadata", {}).get("requires_parameterization"):
-        why = f"grafted sheet: {preset} does not cover grafts yet, and here the energy depends on atom order"
-        preset = base_preset(preset)
+        why = "for the sheet; the graft and its junction need --parameter-templates"
     lines.append(f"Preset         : {preset} ({why})")
     lines.append("Charges        : RBI, one charge per chemical role (default; the bonded torsions were fitted with these charges)")
     if model.get("metadata", {}).get("requires_parameterization"):

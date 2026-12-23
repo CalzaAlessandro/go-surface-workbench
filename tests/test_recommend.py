@@ -43,17 +43,17 @@ def test_boundary_bonds_count_sp2_neighbours_of_an_oxidized_pair():
     assert chemistry["sp2_domains"]["sp2_sp3_boundary_bonds"] == 4
 
 
-@pytest.mark.parametrize("groups,preset,parent", [
-    ({"OH": 2}, DEFAULT_AMBER_PRESET, "gaff2_v3"),
-    ({"phenol": 1}, "gaff2_v3.1.1", "gaff2_v3.1"),
-    ({"lactol": 1}, "gaff2_v3.2.1", "gaff2_v3.2"),
+@pytest.mark.parametrize("groups,preset", [
+    ({"OH": 2}, DEFAULT_AMBER_PRESET),
+    ({"phenol": 1}, "gaff2_v3.1.1"),
+    ({"lactol": 1}, "gaff2_v3.2.1"),
 ])
-def test_advice_names_a_corrected_preset(groups, preset, parent):
+def test_advice_names_a_corrected_preset(groups, preset):
     model = build_sheet({**FINITE, "groups": groups})
     line = force_field_advice(model, {})[0]
     assert line.startswith(f"Preset         : {preset} (")
     model["metadata"]["requires_parameterization"] = True
-    assert force_field_advice(model, {})[0].startswith(f"Preset         : {parent} (grafted sheet: {preset} ")
+    assert force_field_advice(model, {})[0].startswith(f"Preset         : {preset} (for the sheet; ")
 
 
 def test_superseded_presets_say_so_on_the_command_line_and_in_the_metadata(tmp_path, capsys):

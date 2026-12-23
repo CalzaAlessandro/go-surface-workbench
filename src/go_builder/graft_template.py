@@ -16,10 +16,12 @@ from pathlib import Path
 import numpy as np
 
 from .ff_v3 import (
-    PATCH_PARENTS,
+    BOND_RULE_PRESETS,
+    DEFAULT_AMBER_PRESET,
     assign_gaff2_v3,
     assign_gaff2_v31,
     assign_gaff2_v32,
+    base_preset,
     graft_preset_error,
     preset_notice,
     resolve_force_field_preset,
@@ -137,16 +139,16 @@ def _prefill_protein(entries, atoms, events, neighbours, amber_home):
     return filled
 
 
-def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=None):
+def write_graft_template(model, output_dir, *, preset=DEFAULT_AMBER_PRESET, amber_home=None):
     """Write ``template.json``, ``junction.frcmod`` and ``terms_to_cover.txt``."""
     output_dir = Path(output_dir)
     if output_dir.exists():
         raise FileExistsError(f"Choose a fresh template directory: {output_dir}")
     preset = resolve_force_field_preset(preset)
-    if preset in PATCH_PARENTS:
+    if preset in BOND_RULE_PRESETS:
         raise ValueError(graft_preset_error(preset))
-    if preset not in _ASSIGN:
-        raise ValueError(f"Graft templates start from {', '.join(_ASSIGN)}")
+    if base_preset(preset) not in _ASSIGN:
+        raise ValueError("Graft templates start from a gaff2_v3 preset")
     events = [e for e in model.get("metadata", {}).get("events", []) if e.get("operation") == "open_epoxide"
               and "fragment_atom_mapping" in e]  # fmt: skip
     if not events:
@@ -159,7 +161,7 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
             "assignment nor the charge budget can be set up. Build the sheet with go.py, or set "
             "formal_charge on every atom and remove metadata.formal_charges_unknown"
         )
-    assigned = _ASSIGN[preset](_reference_sheet(model, events))
+    assigned = _ASSIGN[base_preset(preset)](_reference_sheet(model, events), preset=preset)
     covered = {a["id"]: a for a in assigned["atoms"]}
     junction = {i for e in events for i in (e["attacked_carbon_id"], e["retained_carbon_id"], e["oxygen_id"],
                                             e["transferred_hydrogen_id"])}  # fmt: skip
@@ -232,5 +234,5 @@ def write_graft_template(model, output_dir, *, preset="gaff2_v3", amber_home=Non
         "template": str(output_dir / "template.json"), "frcmod": str(frcmod),
         "terms": str(output_dir / "terms_to_cover.txt"), "atoms": len(entries), "blank_atoms": len(blank),
         "protein_charges_prefilled": protein, "charge_budget": template["charge_budget"],
-        **preset_notice(preset, grafted=True),
+        **preset_notice(preset),
     }  # fmt: skip

@@ -744,9 +744,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--output-dir", required=True, type=Path)
         parser.add_argument(
             "--preset",
-            default="gaff2_v3",
-            help="Preset used for the sheet atoms: gaff2_v3 (default), gaff2_v3.1 or gaff2_v3.2. The corrected "
-            "presets (3.0.1, 3.1.1, 3.2.1) do not cover grafted sheets yet",
+            default="gaff2_v3.0.1",
+            help="Preset used for the sheet atoms: gaff2_v3.0.1 (default), gaff2_v3.1.1 (phenol, ether, "
+            "lactone) or gaff2_v3.2.1 (lactol)",
         )
         parser.add_argument(
             "--amberhome", type=Path,

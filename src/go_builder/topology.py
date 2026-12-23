@@ -264,7 +264,8 @@ def prepare_amber(
     """Prepare LEaP inputs or write a topology with the selected preset.
 
     With run=True, patch presets use the direct writer. LEaP alone cannot
-    represent the averaged GO impropers in a standalone frcmod.
+    represent the averaged GO impropers in a standalone frcmod. Grafted sheets
+    go through LEaP, and the sheet impropers it writes are then averaged.
 
     No bonds are reconstructed from coordinates. Existing output directories
     are protected even if overwrite=True (choose a fresh directory). Missing
@@ -294,9 +295,6 @@ def prepare_amber(
 
     if preset is None and reference_dir is not None:
         resolved_preset = "gaff2_current"
-    elif preset is None and parameter_templates is not None:
-        # Legacy covalent junctions have no direct writer yet.
-        resolved_preset = "gaff2_v3"
     else:
         resolved_preset = resolve_force_field_preset(preset)
     if charges_json is not None and charge_model != "custom":
@@ -308,9 +306,10 @@ def prepare_amber(
             "parameter_templates supplies dedicated charges and cannot be combined with explicit charge_model/charges_json overrides"
         )
 
-    if resolved_preset in PATCH_PARENTS and parameter_templates is not None:
+    grafted = parameter_templates is not None
+    if grafted and resolved_preset in BOND_RULE_PRESETS:
         raise ValueError(graft_preset_error(resolved_preset))
-    if run and resolved_preset in PATCH_PARENTS:
+    if run and resolved_preset in PATCH_PARENTS and not grafted:
         from .periodic_topology import _export_direct_amber
 
         result = _export_direct_amber(
@@ -337,7 +336,7 @@ def prepare_amber(
         from .periodic_topology import load_v3_frcmod_parameters
 
         bundle = verify_fn(reference_dir, preset=resolved_preset)
-        load_v3_frcmod_parameters(verified_bundle=bundle, preset=resolved_preset)
+        sheet_rules = load_v3_frcmod_parameters(verified_bundle=bundle, preset=resolved_preset)["impropers"]
         frcmod_name = f"GO_{resolved_preset}.frcmod"
         frcmod_sha = bundle["frcmod_sha256"]
         lib_suffix = f"_{resolved_preset}.lib"
@@ -467,7 +466,7 @@ def prepare_amber(
             add_atom_types_lines.append(f'  {{ "{tname}" "{elem}" "{hyb}" }}')
         add_atom_types_lines.append("}")
     lines = [
-        *([] if resolved_preset in PATCH_PARENTS else ["source leaprc.gaff2"]),
+        *([] if resolved_preset in PATCH_PARENTS and not grafted else ["source leaprc.gaff2"]),
         *add_atom_types_lines,
         f"loadAmberParams {frcmod_name}",
         *extra,
@@ -503,7 +502,7 @@ def prepare_amber(
     # Creating the finite solute does not automatically create a solvated system.
     # Retain requested box in the graph; users must choose solvation separately.
     lines.append("check mol")
-    if resolved_preset in PATCH_PARENTS:
+    if resolved_preset in PATCH_PARENTS and not grafted:
         lines.append("# Diagnostics only. Re-run 03_prepare_amber.py with --run for averaged impropers.")
     else:
         lines.append("saveAmberParm mol go.prmtop go.inpcrd")
@@ -526,7 +525,7 @@ def prepare_amber(
     result = {
         "status": "inputs_prepared",
         "preset": resolved_preset,
-        **preset_notice(resolved_preset, grafted=parameter_templates is not None),
+        **preset_notice(resolved_preset),
         "charge_model": ff_meta.get("charge_model"),
         "custom_combination": bool(ff_meta.get("custom_combination", False)),
         "parameterized": False,
@@ -551,7 +550,10 @@ def prepare_amber(
     if resolved_preset in PATCH_PARENTS:
         result["improper_limitation"] = (
             "LEaP writes one order-dependent improper per sp2 centre; the averaged impropers of "
-            "this preset require the direct writer. Use --run for finite sheets or --direct-periodic."
+            "this preset require " + (
+                "--run, which averages them after LEaP." if grafted
+                else "the direct writer. Use --run for finite sheets or --direct-periodic."
+            )
         )
     elif resolved_preset in PATCH_PARENTS.values():
         result["improper_limitation"] = (
@@ -585,6 +587,21 @@ def prepare_amber(
             raise ValueError(
                 f"LEaP parameterization failed (missing terms/junctions remain fatal); inspect {output_dir / 'tleap.log'}"
             )
+        if grafted and resolved_preset in PATCH_PARENTS:
+            import parmed as pmd
+
+            from .periodic_topology import (
+                _improper_rules,
+                _verify_epoxide_angles,
+                average_sheet_impropers,
+            )
+
+            parm = pmd.load_file(str(top), xyz=str(crd))
+            result["sheet_impropers"] = average_sheet_impropers(
+                parm, sheet_rules, _improper_rules((output_dir / "junction.frcmod").read_text())
+            )
+            _verify_epoxide_angles(parm, grafted=True)
+            parm.save(str(top), overwrite=True)
         imported = import_amber(top, crd)
         actual = {frozenset((b["a"], b["b"])) for b in imported["bonds"]}
         serials = {a["id"]: i for i, a in enumerate(assigned["atoms"], 1)}
@@ -1666,9 +1683,7 @@ def _link_upstream_provenance(topology, coordinates, *, top_sha: str | None = No
 
 
 def _upstream_notice(upstream):
-    return preset_notice(
-        upstream["preset"], grafted=upstream["charge_model"] == "dedicated_parameter_templates"
-    )
+    return preset_notice(upstream["preset"])
 
 
 def _upgrade_gromacs_precision(

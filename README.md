@@ -31,7 +31,7 @@
 - [License](#license)
 
 > [!NOTE]
-> The development default for ungrafted sheets is `gaff2_v3.0.1` with [RBI charges](docs/CHARGE_PRESETS.md), one charge per chemical role. It removes the dependence of selected bonded terms on atom order and equivalent epoxide labels. Physical accuracy remains under evaluation. Pin the preset and the builder revision when reproducing older structures. See [VALIDATION.md](VALIDATION.md).
+> The development default is `gaff2_v3.0.1` with [RBI charges](docs/CHARGE_PRESETS.md), one charge per chemical role. It removes the dependence of selected bonded terms on atom order and equivalent epoxide labels. Physical accuracy remains under evaluation. Pin the preset and the builder revision when reproducing older structures. See [VALIDATION.md](VALIDATION.md).
 
 ## Features
 
