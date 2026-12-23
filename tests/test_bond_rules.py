@@ -187,6 +187,16 @@ def test_layered_solver_on_difficult_networks(name, n, edges, kT, monkeypatch):
     assert np.abs(dense - layered).max() * R0_PER_ORDER < 1e-8, name
 
 
+@pytest.mark.parametrize("extra", [[], [(100, 102)]])
+def test_layered_solver_on_a_periodic_network_with_complex_phases(extra, monkeypatch):
+    """Narrow cell, so that most k-points are complex; the added bond closes a five-membered ring."""
+    n, edges = _honeycomb(4, 9)
+    images = [(0, 0)] * len(edges) + [(1, 0)] * 4 + [(0, 0)] * len(extra)
+    edges += [(4 * (27 + q) + 3, 4 * q) for q in range(4)] + extra
+    dense, layered = _both_solvers(monkeypatch, n, edges, np.array(images), (17.0, 22.0))
+    assert np.abs(dense - layered).max() * R0_PER_ORDER < 1e-8
+
+
 def test_large_and_small_networks_of_one_molecule_share_the_chemical_potential(monkeypatch):
     """A five-membered ring beside a sheet: only the sheet is above the limit, and the sheet alone would have mu = 0."""
     n, edges = _honeycomb(6, 9)
