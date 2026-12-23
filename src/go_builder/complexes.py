@@ -412,6 +412,7 @@ def _load_component(topology, coordinates, reference_coordinates=None):
             f"Unknown GB radii protocol {radius_label!r}; assign explicit compatible radii first"
         )
     radii = match.group(1)
+    require_standard_exclusions(structure)
     # Structure copies contain atoms and connectivity but no Amber flag table.
     # ChRad supports these directly; an AmberParm copy lacks RADIUS_SET and
     # incorrectly appears to have a complete flag table.
@@ -525,6 +526,34 @@ def _exclusions(structure):
         for atom in structure.atoms
         for partner in atom.nonbonded_exclusions(only_greater=True)
     }
+
+
+def _raw_exclusions(structure, atoms):
+    """Pairs excluded by the file itself, numbered within ``atoms``."""
+    counts, listed = (structure.parm_data[key] for key in ("NUMBER_EXCLUDED_ATOMS", "EXCLUDED_ATOMS_LIST"))
+    place = {atom: number for number, atom in enumerate(atoms)}
+    pairs, start = set(), 0
+    for atom, count in enumerate(counts):
+        if atom in place:
+            pairs |= {
+                tuple(sorted((place[atom], place[other - 1])))
+                for other in listed[start:start + count] if other - 1 in place
+            }
+        start += count
+    return pairs
+
+
+def require_standard_exclusions(source, atoms=None):
+    """Refuse a file whose exclusions do not follow from its bonds: ParmEd drops the others on every copy."""
+    atoms = range(len(source.atoms)) if atoms is None else [int(atom) for atom in atoms]
+    selected = source[list(atoms)] if len(atoms) < len(source.atoms) else source.copy(pmd.Structure)
+    different = _raw_exclusions(source, atoms) ^ _exclusions(selected)
+    if different:
+        first, second = min(different)
+        raise ValueError(
+            f"The topology excludes nonbonded pairs that do not follow from its bonds, or keeps some that do "
+            f"({len(different)} pairs, first: atoms {atoms[first] + 1} and {atoms[second] + 1}); they would be lost"
+        )
 
 
 def _active_pairs(structure):

@@ -52,6 +52,10 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `check_model.py` | Inspects molecular graphs, GBSA prerequisites, and selection masks |
 | `update_alignment.py` | Audits and migrates CPPTRAJ alignment inputs with automatic backups |
 
+Output prefixes may contain dots: `--output-prefix go_oc0.35` writes
+`go_oc0.35.top`. Only a file extension such as `.top`, `.data` or `.xml` at
+the end of the prefix is replaced.
+
 All commands are accessible via the `go.py` unified CLI: `fragment`, `build`,
 `functionalize`, `amber`, `gromacs`, `openmm`, `audit`, `qm`, `esp-import`, `esp`, `import`,
 `check`, `snapshot`, `dock`, `complex`, `alignment`, `decompose`, `graft-template`. Run `go.py <command> --help`
@@ -541,6 +545,20 @@ periodic boundary solvent boxes. Covalently periodic sheets can be written direc
 (`03_prepare_amber.py --direct-periodic`), but `sander`, `pmemd` and `pmemd.cuda` do not
 apply the minimum image to bonded terms across the cell: run periodic sheets with
 GROMACS (`periodic-molecules = yes`) or OpenMM, or use `--pmemd-periodic` (below). PDB coordinates do not preserve image shifts.
+
+The GROMACS export of a finite flake without a box writes one that leaves 4 nm of
+vacuum between images and says so (`box_notice`); a box already in the Amber files is kept.
+
+A periodic sheet without charges (pristine graphene) gets a LAMMPS input
+without `kspace_style`, because PPPM stops on an uncharged system. If you add
+charged molecules, use `lj/cut/coul/long` and `pppm` as in the other inputs
+(`kspace_notice`).
+
+Amber files of a sheet bonded to its images, of a molecule cut by the cell and (for
+LAMMPS) of a system in water are refused by `export-openmm` and `export-lammps`:
+those files have open boundaries for the bonds. Export a periodic sheet from its model
+with `--model`. Amber files whose excluded pairs do not follow from the bonds are
+refused when a complex, a snapshot or a water box is made from them.
 
 ### Explicit Solvent (`--solvate`)
 

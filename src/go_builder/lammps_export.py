@@ -33,11 +33,14 @@ from .ff_v3 import resolve_force_field_preset
 from .periodic_topology import _resolve_periodic_cutoff_nm, build_v3_parmed_structure
 from .topology import (
     ENGINE_SOURCES,
+    _count_waters,
     _json,
     _link_upstream_provenance,
     _load_amber_with_digests,
+    _output_path,
     _periodic_edges,
     _reduce_openmm_box_vectors,
+    _require_whole_molecules,
     _verify_supported_amber_terms,
 )
 
@@ -408,7 +411,14 @@ def _serialize_amber_parm_to_lammps(
     data_text = "\n".join(lines)
 
     # Matching LAMMPS input template
-    if is_periodic:
+    # PPPM stops on a system without charges (pristine graphene)
+    uncharged = is_periodic and all(round(float(atom.charge), 10) == 0.0 for atom in structure.atoms)
+    if uncharged:
+        boundary_line = "boundary        p p p"
+        pair_line = f"pair_style      lj/cut/coul/cut {cutoff_ang:.4f}"
+        kspace_line = "# all charges are zero: no kspace_style (with charged molecules use lj/cut/coul/long and pppm)"
+        tail_line = "pair_modify     mix arithmetic tail yes"
+    elif is_periodic:
         boundary_line = "boundary        p p p"
         pair_line = f"pair_style      lj/cut/coul/long {cutoff_ang:.4f}"
         kspace_line = "kspace_style    pppm 1.0e-5"
@@ -457,6 +467,11 @@ def _serialize_amber_parm_to_lammps(
         "triclinic": triclinic,
         "box_A": box,
     }
+    if uncharged:
+        counts["kspace_notice"] = (
+            "All charges are zero, so the LAMMPS input has no kspace_style. "
+            "If you add charged molecules, use pair_style lj/cut/coul/long and kspace_style pppm."
+        )
     return data_text, in_text, counts
 
 
@@ -470,10 +485,10 @@ def _stage_and_write_lammps(
 ) -> dict[str, Any]:
     prefix = Path(output_prefix).resolve()
     paths = {
-        "data": prefix.with_suffix(".data"),
-        "in": prefix.with_suffix(".in"),
-        "manifest": prefix.with_suffix(".manifest.json"),
-        "provenance": prefix.with_suffix(".provenance.json"),
+        "data": _output_path(prefix, ".data"),
+        "in": _output_path(prefix, ".in"),
+        "manifest": _output_path(prefix, ".manifest.json"),
+        "provenance": _output_path(prefix, ".provenance.json"),
     }
     if any(p.exists() for p in paths.values()):
         raise FileExistsError("LAMMPS export files already exist; choose a fresh output prefix")
@@ -620,6 +635,12 @@ def export_lammps(
     structure, top_sha, crd_sha = _load_amber_with_digests(topology, coordinates)
     if not structure.atoms:
         raise ValueError("Amber topology contains no atoms")
+    _require_whole_molecules(structure, "LAMMPS")
+    if structure.box is not None and _count_waters(structure):
+        raise ValueError(
+            "The LAMMPS export from Amber files has open boundaries and no rigid water, so it cannot hold a system in "
+            "water; export the dry solute"
+        )
     upstream = _link_upstream_provenance(
         topology, coordinates, top_sha=top_sha, crd_sha=crd_sha
     )

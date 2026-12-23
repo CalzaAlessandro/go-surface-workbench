@@ -419,7 +419,7 @@ def prepare_amber(
         "mol = createUnit GO",
     ]
     for (_resid, name), index in residues.items():
-        lines.extend([f"r{index} = createResidue {name}", f"add mol r{index}"])
+        lines.extend([f'r{index} = createResidue "{name}"', f"add mol r{index}"])
     atom_map = {}
     used_names = {}
     for serial, atom in enumerate(assigned["atoms"], 1):
@@ -432,7 +432,8 @@ def prepare_amber(
         atom_map[atom["id"]] = f"mol.{index}.{atom['name']}"
         lines.extend(
             [
-                f"a{serial} = createAtom {atom['name']} {atom['atom_type']} {atom['charge']:.12g}",
+                # Quoted: with a water leaprc loaded, CL alone is the chloride unit.
+                f'a{serial} = createAtom "{atom["name"]}" "{atom["atom_type"]}" {atom["charge"]:.12g}',
                 f"set a{serial} element {atom['element']}",
                 f"set a{serial} position {{ {pos} }}",
                 f"add r{index} a{serial}",
@@ -1589,7 +1590,7 @@ def _link_upstream_provenance(topology, coordinates, *, top_sha: str | None = No
 
 
 def _upgrade_gromacs_precision(
-    top_path: Path, itp_path: Path, structure, converted, *, first_molecule_only: bool = False
+    top_path: Path, itp_path: Path, structure, converted, *, molecule_starts=(0,)
 ) -> int:
     """Rewrite ParmEd GROMACS force-field numbers at full float64 precision.
 
@@ -1597,6 +1598,9 @@ def _upgrade_gromacs_precision(
     6-8 decimal LJ sigma/eps and partial charges, and 4-5 digit bond force
     constants), introducing up to ~0.08 kJ/mol energy drift and >1e-3 kJ/(mol*nm)
     force drift on unrelaxed contacts relative to Amber/OpenMM.
+
+    Atom numbers restart in every ``[ moleculetype ]``: ``molecule_starts`` gives, for each one in file order,
+    the index in ``structure`` of the first atom of that molecule.
     """
     scale_sig = (2.0 ** (5.0 / 6.0)) * 0.1
     type_lj: dict[str, tuple[float, float]] = {}
@@ -1669,10 +1673,9 @@ def _upgrade_gromacs_precision(
             n_molecule_types += section == "moleculetype"
             out_lines.append(raw_line)
             continue
-        if first_molecule_only and n_molecule_types > 1:
-            # Atom numbers restart in later molecule types (ions, water).
-            out_lines.append(raw_line)
-            continue
+        if n_molecule_types > len(molecule_starts):
+            raise ValueError("The GROMACS topology has more molecule types than expected")
+        first = molecule_starts[n_molecule_types - 1] if n_molecule_types else 0
         if section == "atoms" and stripped and not stripped.startswith((";", "#")):
             body, sep, comment = raw_line.rstrip("\r\n").partition(";")
             parts = body.split()
@@ -1682,8 +1685,8 @@ def _upgrade_gromacs_precision(
                 except ValueError:
                     out_lines.append(raw_line)
                     continue
-                if 1 <= nr <= len(structure.atoms):
-                    s_atom = structure.atoms[nr - 1]
+                if 1 <= nr <= len(structure.atoms) - first:
+                    s_atom = structure.atoms[first + nr - 1]
                     suffix = f" ; {comment.strip()}" if sep else ""
                     extra = (" " + " ".join(parts[8:])) if len(parts) > 8 else ""
                     out_lines.append(
@@ -1701,7 +1704,7 @@ def _upgrade_gromacs_precision(
                 except ValueError:
                     out_lines.append(raw_line)
                     continue
-                key = (min(ai, aj), max(ai, aj))
+                key = (first + min(ai, aj), first + max(ai, aj))
                 if key in bond_lookup:
                     c0, c1 = bond_lookup[key]
                     suffix = f" ; {comment.strip()}" if sep else ""
@@ -1711,6 +1714,64 @@ def _upgrade_gromacs_precision(
         out_lines.append(raw_line)
     itp_path.write_text("".join(out_lines), encoding="utf-8")
     return updated_bonds
+
+
+_OUTPUT_EXTENSIONS = {
+    ".top", ".itp", ".gro", ".data", ".in", ".lmp", ".xml", ".pdb", ".prmtop", ".inpcrd", ".json",
+}
+FINITE_GRO_MARGIN_NM = 2.0  # vacuum on every side of a finite sheet, as in the LAMMPS export
+
+
+def _output_path(prefix, suffix):
+    """Add an extension to an output prefix; only a known file extension is replaced (go_oc0.35 stays)."""
+    prefix = Path(prefix)
+    name = prefix.stem if prefix.suffix.lower() in _OUTPUT_EXTENSIONS else prefix.name
+    return prefix.with_name(name + suffix)
+
+
+def _widen_finite_gro_box(gro_path, coordinates):
+    """Replace the box of a .gro written without one: ParmEd leaves only 0.5 nm to the next image."""
+    box = np.ptp(np.asarray(coordinates, dtype=float), axis=0) * 0.1 + 2 * FINITE_GRO_MARGIN_NM
+    lines = gro_path.read_text(encoding="utf-8").splitlines()
+    lines[-1] = "".join(f"{v:10.5f}" for v in box)
+    gro_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return [float(v) for v in lines[-1].split()]
+
+
+def _covalent_periodicity(structure):
+    """Axes along which a loaded system is bonded to its own images, and whether any bond crosses the cell."""
+    if structure.box is None or not structure.bonds:
+        return [], False
+    import parmed as pmd
+
+    from .solvate import covalent_repeats
+
+    vectors = pmd.geometry.box_lengths_and_angles_to_vectors(*structure.box).value_in_unit(pmd.unit.angstroms)
+    fractional = np.asarray(structure.coordinates, dtype=float) @ np.linalg.inv(np.asarray(vectors, dtype=float))
+    pairs = np.array([(b.atom1.idx, b.atom2.idx) for b in structure.bonds])
+    crossing = np.rint(fractional[pairs[:, 1]] - fractional[pairs[:, 0]]).any()
+    if not crossing:
+        return [], False
+    return covalent_repeats(fractional, pairs.tolist(), np.ones(3))[0], True
+
+
+def _require_whole_molecules(structure, target):
+    """Refuse bonds across the cell for a format written with distances in open space."""
+    axes, crossing = _covalent_periodicity(structure)
+    if axes:
+        raise ValueError(
+            f"The system is bonded to its own images along {', '.join('xyz'[k] for k in axes)}; the {target} export "
+            "from Amber files is for finite molecules. Export a periodic sheet from its model with --model model.json"
+        )
+    if crossing:
+        raise ValueError(
+            f"Some bonds cross the cell, and the {target} export from Amber files takes distances as stored; "
+            "make the molecules whole first (for example with cpptraj autoimage)"
+        )
+
+
+def _count_waters(structure):
+    return sum(sorted(a.atomic_number for a in r.atoms if a.atomic_number) == [1, 1, 8] for r in structure.residues)
 
 
 def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, model=None):
@@ -1726,7 +1787,7 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
         )
     prefix = Path(output_prefix).resolve()
     paths = {
-        key: prefix.with_suffix(suffix)
+        key: _output_path(prefix, suffix)
         for key, suffix in [
             ("top", ".top"),
             ("itp", ".itp"),
@@ -1746,6 +1807,7 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
     _verify_supported_amber_terms(
         structure, target="GROMACS", allow_explicit_exclusions=False
     )
+    periodic_axes, _ = _covalent_periodicity(structure)
     import parmed as pmd
 
     converted = pmd.gromacs.GromacsTopologyFile.from_structure(structure)
@@ -1773,6 +1835,15 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
                 staged["top"], staged["itp"], structure, converted
             )
             structure.save(str(staged["gro"]), overwrite=False)
+            box_report = {}
+            if structure.box is None:
+                box_report = {
+                    "gro_box_nm": _widen_finite_gro_box(staged["gro"], structure.coordinates),
+                    "box_notice": (
+                        f"The Amber files have no box: the .gro box leaves {2 * FINITE_GRO_MARGIN_NM:g} nm of vacuum "
+                        "between images. For a simulation in water prepare the system with --solvate."
+                    ),
+                }
             roundtrip = pmd.load_file(str(staged["top"]), xyz=str(staged["gro"]))
             verification = _verify_parameter_roundtrip(
                 structure, roundtrip, top_path=staged["top"]
@@ -1793,10 +1864,16 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
                 source_topology_sha256=upstream["source_topology_sha256"],
                 itp_bond_precision_upgraded=bonds_upgraded,
                 preset=upstream["preset"],
+                **box_report,
                 charge_model=upstream["charge_model"],
                 atom_count=len(structure.atoms),
                 bond_count=len(structure.bonds),
-                periodic_molecules="no (finite covalent topology only)",
+                periodic_molecules=(
+                    f"yes: the sheet is bonded to its images along {' and '.join('xyz'[k] for k in periodic_axes)}; "
+                    "set periodic-molecules = yes in every .mdp file"
+                    if periodic_axes
+                    else "no (finite covalent topology only)"
+                ),
                 gbsa_note="GB radii/screens remain in source Amber topology; standard GROMACS export does not transfer these fields",
                 engine_sources=ENGINE_SOURCES,
             )
@@ -2589,8 +2666,8 @@ def export_openmm(
     xml_path = Path(output_xml).resolve()
     paths = {
         "xml": xml_path,
-        "manifest": xml_path.with_suffix(".manifest.json"),
-        "provenance": xml_path.with_suffix(".provenance.json"),
+        "manifest": _output_path(xml_path, ".manifest.json"),
+        "provenance": _output_path(xml_path, ".provenance.json"),
     }
     if any(p.exists() for p in paths.values()):
         raise FileExistsError("OpenMM export files already exist; choose a fresh output path")
@@ -2599,6 +2676,8 @@ def export_openmm(
     structure, top_sha, crd_sha = _load_amber_with_digests(topology, coordinates)
     if not structure.atoms:
         raise ValueError("Amber topology contains no atoms")
+    _require_whole_molecules(structure, "OpenMM")
+    waters = _count_waters(structure)
     upstream = _link_upstream_provenance(
         topology, coordinates, top_sha=top_sha, crd_sha=crd_sha
     )
@@ -2668,6 +2747,15 @@ def export_openmm(
                 "torsion_count": counts["torsions"],
                 "exception_count": counts["exceptions"],
                 "periodic_policy": "finite solute unless solvated/boxed PME prmtop supplied",
+                **(
+                    {
+                        "water_notice": f"The XML has no constraints: its {waters} waters are flexible, unlike the rigid "
+                        "water of the published models. For dynamics load the prmtop with openmm.app.AmberPrmtopFile "
+                        "and rigidWater=True."
+                    }
+                    if waters
+                    else {}
+                ),
                 "gbsa_note": "Standard explicit NonbondedForce XML does not include implicit GBSA force; source prmtop holds GB radii",
                 "engine_sources": ENGINE_SOURCES,
             }

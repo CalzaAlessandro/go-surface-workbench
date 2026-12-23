@@ -354,6 +354,79 @@ def _water_itp(water, water_template, sodium_template, chloride_template):
     return types, "\n".join(lines) + "\n"
 
 
+def covalent_repeats(coordinates, bonds, box):
+    """Axes along which a molecule is bonded to its own image, its atoms (empty for finite solutes), and the cells
+    to add to every atom to make the molecules whole along the other axes.
+
+    A bond that crosses the cell is not enough: a finite molecule can be stored in two halves. The graph is
+    walked bond by bond, and an axis repeats when a closed path returns to the same atom in another image.
+    """
+    xyz, box = np.asarray(coordinates, dtype=float), np.asarray(box, dtype=float)
+    neighbours: list[list[int]] = [[] for _ in xyz]
+    for i, j in bonds:
+        neighbours[i].append(j)
+        neighbours[j].append(i)
+    image = np.full(xyz.shape, np.nan)
+    axes: set[int] = set()
+    repeating: set[int] = set()
+    for root in range(len(xyz)):
+        if not np.isnan(image[root, 0]):
+            continue
+        image[root] = 0.0
+        stack, members, winding = [root], [root], set()
+        while stack:
+            atom = stack.pop()
+            for other in neighbours[atom]:
+                expected = image[atom] - np.rint((xyz[other] - xyz[atom]) / box)
+                if np.isnan(image[other, 0]):
+                    image[other] = expected
+                    stack.append(other)
+                    members.append(other)
+                else:
+                    winding.update(np.flatnonzero(expected != image[other]).tolist())
+        if winding:
+            axes |= winding
+            repeating.update(members)
+            image[np.ix_(members, sorted(winding))] = 0.0
+    return sorted(axes), sorted(repeating), image
+
+
+# Atoms and parameters of each bonded term, for the comparison of molecules with the same names.
+_TERMS = {
+    "bonds": (2, ("k", "req")),
+    "angles": (3, ("k", "theteq")),
+    "dihedrals": (4, ("phi_k", "per", "phase", "scee", "scnb")),
+    "impropers": (4, ("psi_k", "psi_eq")),
+}
+
+
+def _molecule_types(structure):
+    """First atom of each molecule type, in the order ParmEd writes them; None if equal names hide other terms.
+
+    ParmEd writes one ``[ moleculetype ]`` for molecules with the same names, charges and Lennard-Jones terms,
+    without comparing their bonded terms.
+    """
+    groups = structure.split()
+    firsts: dict[int, int] = {}
+    for atom in structure.atoms:
+        firsts.setdefault(atom.marked - 1, atom.idx)
+    terms: dict[int, list] = {number: [] for number in firsts}
+    for kind, (size, names) in _TERMS.items():
+        for term in getattr(structure, kind):
+            number = term.atom1.marked - 1
+            ids = [getattr(term, f"atom{n}").idx - firsts[number] for n in range(1, size + 1)]
+            improper = kind == "impropers" or getattr(term, "improper", False)
+            if not improper:  # the order of an improper carries meaning
+                ids = min(ids, ids[::-1])
+            flags = (improper, getattr(term, "ignore_end", False))
+            for value in term.type if isinstance(term.type, list) else [term.type]:
+                terms[number].append((kind, *ids, *flags, *(round(float(getattr(value, n)), 6) for n in names)))
+    for _, members in groups:
+        if len({tuple(sorted(terms[number])) for number in members}) != 1:
+            return None
+    return [firsts[min(members)] for _, members in groups]
+
+
 def _write_gromacs(solute, paths, water, templates, counts, xyz, dims):
     """Solute topology through ParmEd; ions and water appended from the template parameters."""
     import parmed as pmd
@@ -363,8 +436,9 @@ def _write_gromacs(solute, paths, water, templates, counts, xyz, dims):
     water_template, sodium_template, chloride_template = templates
     n_water, n_sodium, n_chloride = counts
     converted = pmd.gromacs.GromacsTopologyFile.from_structure(solute)
-    converted.write(str(paths["top"]))
-    _upgrade_gromacs_precision(paths["top"], paths["top"], solute, converted)
+    starts = _molecule_types(converted)
+    converted.write(str(paths["top"]), combine=None if starts else "all")
+    _upgrade_gromacs_precision(paths["top"], paths["top"], solute, converted, molecule_starts=starts or (0,))
     types, molecules = _water_itp(water, water_template, sodium_template, chloride_template)
     text = paths["top"].read_text()
     head, _, tail = text.partition("[ moleculetype ]")
@@ -450,12 +524,16 @@ def solvate_amber(
     """Write a solvated Amber topology (and the GROMACS equivalent) next to the dry system."""
     import parmed as pmd
 
+    from .complexes import require_standard_exclusions
+
     validate_solvation_request(water, buffer, box, ion_molar)
     output_dir = Path(output_dir).resolve()
     if output_dir.exists():
         raise FileExistsError(f"Choose a fresh solvation output directory: {output_dir}")
 
-    solute = pmd.load_file(str(topology), xyz=str(coordinates)).copy(pmd.Structure)
+    source = pmd.load_file(str(topology), xyz=str(coordinates))
+    require_standard_exclusions(source)
+    solute = source.copy(pmd.Structure)
     solute_xyz = np.array(solute.coordinates, dtype=float)
     dims, shift, notes = plan_box(
         solute_xyz, periodic_cell=periodic_cell, buffer=buffer, box=box, pmemd_cut=pmemd_cut

@@ -568,7 +568,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--topology", type=Path)
         parser.add_argument("--coordinates", type=Path)
         parser.add_argument("--model", type=Path)
-        parser.add_argument("--output-prefix", required=True, type=Path)
+        parser.add_argument(
+            "--output-prefix", required=True, type=Path, help="Path of the output files without extension; dots are kept"
+        )
         parser.add_argument("--preset", help="Force-field preset for direct export from --model")
         parser.add_argument(
             "--charge-model",
@@ -601,7 +603,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--topology", type=Path)
         parser.add_argument("--coordinates", type=Path)
         parser.add_argument("--model", type=Path)
-        parser.add_argument("--output-prefix", required=True, type=Path)
+        parser.add_argument(
+            "--output-prefix", required=True, type=Path, help="Path of the output files without extension; dots are kept"
+        )
         parser.add_argument("--preset", help="Force-field preset for direct export from --model")
         parser.add_argument("--cutoff-ang", type=float, default=None)
         parser.add_argument(
@@ -1825,6 +1829,8 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
             "xml",
             "provenance",
             "preset",
+            "box_notice",
+            "kspace_notice",
             "charge_model",
             "custom_combination",
             "atoms",

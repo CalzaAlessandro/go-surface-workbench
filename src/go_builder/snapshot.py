@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import parmed as pmd
 
-from .complexes import _read_pose, _write_component
+from .complexes import _read_pose, _write_component, require_standard_exclusions
 from .model import save_model
 from .topology import _check_parameterized, import_amber
 
@@ -213,6 +213,11 @@ def prepare_docking_receptor(
         raise ValueError("Snapshot must contain finite coordinates for every topology atom")
     source.coordinates = xyz
     _check_parameterized(source)
+    if box is not None and any(c in receptor_mask for c in "<>"):
+        raise ValueError(
+            "A distance mask depends on the periodic image each molecule is stored in; "
+            "select the receptor by residue, for example ':1-494'"
+        )
     try:
         selection = np.asarray(pmd.amber.AmberMask(source, receptor_mask).Selection(), dtype=bool)
     except (ValueError, TypeError, pmd.exceptions.MaskError) as exc:
@@ -223,6 +228,7 @@ def prepare_docking_receptor(
         raise ValueError(
             "Receptor mask cuts a covalent bond; include the complete GO and its grafts"
         )
+    require_standard_exclusions(source, np.flatnonzero(selection))
     selected = source[selection.tolist()]
     if any(
         res.name.upper() in ("WAT", "HOH", "SOL", "TIP3", "TIP4", "TIP5")

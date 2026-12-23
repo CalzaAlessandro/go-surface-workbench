@@ -767,6 +767,7 @@ def export_periodic_gromacs(
     from .topology import (
         ENGINE_SOURCES,
         _json,
+        _output_path,
         _upgrade_gromacs_precision,
         _verify_parameter_roundtrip,
         _verify_supported_amber_terms,
@@ -780,12 +781,12 @@ def export_periodic_gromacs(
 
     prefix = Path(output_prefix).resolve()
     paths = {
-        "top": prefix.with_suffix(".top"),
-        "itp": prefix.with_suffix(".itp"),
-        "gro": prefix.with_suffix(".gro"),
+        "top": _output_path(prefix, ".top"),
+        "itp": _output_path(prefix, ".itp"),
+        "gro": _output_path(prefix, ".gro"),
         "mdp": prefix.parent / f"{prefix.name}_periodic.mdp",
-        "manifest": prefix.with_suffix(".manifest.json"),
-        "provenance": prefix.with_suffix(".provenance.json"),
+        "manifest": _output_path(prefix, ".manifest.json"),
+        "provenance": _output_path(prefix, ".provenance.json"),
     }
     if any(p.exists() for p in paths.values()):
         raise FileExistsError("Periodic GROMACS export files already exist; choose a fresh prefix")
@@ -938,6 +939,7 @@ def export_periodic_openmm(
         ENGINE_SOURCES,
         _amber_parm_to_openmm_xml,
         _json,
+        _output_path,
     )
 
     resolved_preset = resolve_force_field_preset(preset)
@@ -953,10 +955,10 @@ def export_periodic_openmm(
     xml_path = Path(output_xml).resolve()
     paths = {
         "xml": xml_path,
-        "pdb": xml_path.with_suffix(".pdb"),
-        "inpcrd": xml_path.with_suffix(".inpcrd"),
-        "manifest": xml_path.with_suffix(".manifest.json"),
-        "provenance": xml_path.with_suffix(".provenance.json"),
+        "pdb": _output_path(xml_path, ".pdb"),
+        "inpcrd": _output_path(xml_path, ".inpcrd"),
+        "manifest": _output_path(xml_path, ".manifest.json"),
+        "provenance": _output_path(xml_path, ".provenance.json"),
     }
     if any(p.exists() for p in paths.values()):
         raise FileExistsError("Periodic OpenMM export files already exist; choose a fresh output path")
