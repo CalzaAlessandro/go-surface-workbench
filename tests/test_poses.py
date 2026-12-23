@@ -291,6 +291,37 @@ def test_ligand_hydrogens_before_its_heavy_atoms_are_found_beside_the_receptor(t
     assert back == pytest.approx(np.array([row[2] for row in ligand]), abs=5e-3)
 
 
+def test_ligand_hydrogen_nearer_to_the_sheet_than_to_its_own_atom(tmp_path):
+    mol, top, crd = _ligand(tmp_path, LACTIC)
+    xyz = _turned(mol.GetConformer().GetPositions(), shift=(15, 15, 12))
+    hydrogen = next(a for a in mol.GetAtoms() if a.GetAtomicNum() == 1)
+    away = xyz[hydrogen.GetIdx()] - xyz[hydrogen.GetNeighbors()[0].GetIdx()]
+    receptor = _receptor(tmp_path)
+    # A clash, as rigid docking leaves them: one sheet atom 0.8 A from a hydrogen of the ligand.
+    receptor[7] = ("C7", "C", (xyz[hydrogen.GetIdx()] + 0.8 * away / np.linalg.norm(away)).round(3))
+    (tmp_path / "receptor.pdb").write_text(_pdb(receptor))
+    (tmp_path / "complex.pdb").write_text(_pdb(receptor + _rows(mol, xyz)))
+    result = import_pose(tmp_path / "complex.pdb", top, tmp_path / "pose.rst7", boxes=tmp_path / "boxes.json",
+                         reference_coordinates=crd)
+    assert result["hydrogens_placed"] == 0
+    back = pmd.load_file(str(top), xyz=str(tmp_path / "pose.rst7")).coordinates
+    assert back == pytest.approx(xyz, abs=5e-3)
+
+
+def test_carbon_called_cl_in_a_pose_without_elements(tmp_path):
+    """FireDock writes no elements, and GO has carbons called CL."""
+    mol, top, crd = _ligand(tmp_path, LACTIC)
+    receptor = _receptor(tmp_path)
+    receptor[1] = ("CL", *receptor[1][1:])
+    (tmp_path / "receptor.pdb").write_text(_pdb(receptor).replace(" LIG ", " GGG "))
+    ligand = _rows(mol, _turned(mol.GetConformer().GetPositions(), shift=(15, 15, 12)), heavy_only=True)
+    text = _pdb(receptor[:-1]).replace(" LIG ", " GGG ") + _pdb(ligand)
+    (tmp_path / "complex.pdb").write_text("\n".join(line[:66] for line in text.splitlines()) + "\n")
+    result = import_pose(tmp_path / "complex.pdb", top, tmp_path / "pose.rst7", boxes=tmp_path / "boxes.json",
+                         reference_coordinates=crd)
+    assert result["receptor_in_pose"] and result["hydrogens_from_pose"] == 0
+
+
 def test_macrocycle_atoms_of_meeko(tmp_path):
     """Meeko opens large rings: CG0 is a carbon, G0 a point that holds the ring closed."""
     from go_builder.docking import _read_pdb_atoms

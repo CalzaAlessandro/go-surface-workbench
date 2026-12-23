@@ -733,7 +733,7 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--num-modes", type=int, default=10)
         parser.add_argument("--runs", type=int, default=3)
         parser.add_argument("--seed", type=int, default=1)
-        parser.add_argument("--run", action="store_true")
+        parser.add_argument("--run", action="store_true", help=argparse.SUPPRESS)
     elif stage == "alignment":
         parser.add_argument("--paths", nargs="+", type=Path, required=True)
         parser.add_argument("--backup-dir", type=Path, required=True)
@@ -2156,6 +2156,8 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
     if stage == "dock":
         from .docking import dock_boxes
 
+        if args.run:
+            raise ValueError("dock only writes the commands: run dock_boxes.sh yourself, without --run")
         result = dock_boxes(
             args.boxes,
             args.receptor_pdbqt,
@@ -2167,7 +2169,6 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             num_modes=args.num_modes,
             runs=args.runs,
             seed=args.seed,
-            run=args.run,
             engine=args.engine,
             gnina=args.gnina,
             executable=args.executable,

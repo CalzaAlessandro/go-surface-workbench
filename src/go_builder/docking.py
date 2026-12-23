@@ -1,15 +1,12 @@
-"""Prepare and run docking boxes tied to a specific receptor snapshot: Vina and the programs built on it."""
+"""Write the docking commands of a receptor snapshot for Vina and the programs built on it. Nothing is run here."""
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import json
 import math
 import re
 import shlex
-import shutil
-import subprocess
 from functools import partial
 from pathlib import Path
 
@@ -60,14 +57,9 @@ def _positive_int(value: int, name: str) -> int:
     return value
 
 
-def _read_pdb_atoms(path: Path, *, pdbqt: bool, first_model: bool = False) -> list[tuple[str, tuple[float, float, float]]]:
+def _read_pdb_atoms(path: Path, *, pdbqt: bool) -> list[tuple[str, tuple[float, float, float]]]:
     atoms: list[tuple[str, tuple[float, float, float]]] = []
-    models = 0
     for line_number, line in enumerate(path.read_text().splitlines(), 1):
-        if line.startswith("MODEL"):
-            models += 1
-            if first_model and models > 1:
-                break
         if not line.startswith(("ATOM  ", "HETATM")):
             continue
         if len(line) < 54:
@@ -269,25 +261,14 @@ def _config_text(box: dict) -> str:
     )
 
 
-def _resolve_binary(executable: str, label: str) -> str:
-    if not isinstance(executable, str) or not executable or "\0" in executable:
-        raise ValueError(f"{label} must be a nonempty executable name or path")
-    resolved = shutil.which(executable)
-    if resolved is None:
-        raise FileNotFoundError(f"{label} executable not found: {executable}")
-    return resolved
-
-
-def _read_sdf(path: Path, *, exactly_one: bool) -> list:
+def _read_sdf(path: Path) -> Chem.Mol:
     try:
         supplier = Chem.SDMolSupplier(str(path), removeHs=False, sanitize=True, strictParsing=True)
         molecules = list(supplier)
     except Exception as exc:
         raise ValueError(f"Cannot parse ligand SDF {path}: {exc}") from exc
-    if exactly_one and (len(molecules) != 1 or molecules[0] is None):
-        raise ValueError("GNINA SDF ligand must contain exactly one valid molecule")
-    if not molecules or molecules[0] is None:
-        raise ValueError(f"SDF contains no valid molecule: {path}")
+    if len(molecules) != 1 or molecules[0] is None:
+        raise ValueError(f"The ligand SDF must contain exactly one valid molecule: {path}")
     molecule = molecules[0]
     if molecule.GetNumAtoms() == 0 or molecule.GetNumConformers() == 0:
         raise ValueError(f"SDF molecule must have atoms and coordinates: {path}")
@@ -304,45 +285,14 @@ def _read_sdf(path: Path, *, exactly_one: bool) -> list:
     )
     if coordinates.shape != (molecule.GetNumAtoms(), 3) or not np.isfinite(coordinates).all():
         raise ValueError(f"SDF coordinates must be finite 3D coordinates: {path}")
-    return molecules
+    return molecule
 
 
 def _input_heavy_atom_count(path: Path, file_format: str) -> int:
     if file_format == "sdf":
-        molecule = _read_sdf(path, exactly_one=True)[0]
-        return sum(atom.GetAtomicNum() > 1 for atom in molecule.GetAtoms())
+        return sum(atom.GetAtomicNum() > 1 for atom in _read_sdf(path).GetAtoms())
     atoms = _read_pdb_atoms(path, pdbqt=True)
     return sum(element not in {"H", "D"} for element, _ in atoms)
-
-
-def _gnina_score(path: Path) -> float:
-    molecule = _read_sdf(path, exactly_one=False)[0]
-    if not molecule.HasProp("minimizedAffinity"):
-        raise ValueError(f"No minimizedAffinity property in first GNINA pose of {path}")
-    try:
-        score = float(molecule.GetProp("minimizedAffinity"))
-    except ValueError as exc:
-        raise ValueError(f"Invalid minimizedAffinity property in {path}") from exc
-    if not math.isfinite(score):
-        raise ValueError(f"Non-finite minimizedAffinity property in {path}")
-    return score
-
-
-def _validate_pose_heavy_atom_count(path: Path, engine: str, expected_count: int) -> None:
-    if ENGINES[engine][1]:
-        atoms = [
-            atom
-            for atom in _read_sdf(path, exactly_one=False)[0].GetAtoms()
-            if atom.GetAtomicNum() > 1
-        ]
-    else:
-        atoms = [
-            element
-            for element, _ in _read_pdb_atoms(path, pdbqt=True, first_model=True)
-            if element not in {"H", "D"}
-        ]
-    if len(atoms) != expected_count:
-        raise ValueError(f"{engine} output heavy-atom count does not match ligand input")
 
 
 def _command(
@@ -413,16 +363,6 @@ def _smina_command(
     ]
 
 
-def _best_score(path: Path) -> float:
-    for line in path.read_text().splitlines():
-        match = re.match(r"\s*REMARK\s+VINA RESULT:\s*([-+0-9.eE]+)(?:\s|$)", line)
-        if match:
-            score = float(match.group(1))
-            if math.isfinite(score):
-                return score
-    raise ValueError(f"No finite REMARK VINA RESULT score in {path}")
-
-
 def dock_boxes(
     boxes_path: str | Path,
     receptor_pdbqt: str | Path,
@@ -435,12 +375,11 @@ def dock_boxes(
     num_modes: int = 10,
     runs: int = 3,
     seed: int = 1,
-    run: bool = False,
     engine: str = "vina",
     gnina: str = "gnina",
     executable: str | None = None,
 ) -> dict:
-    """Prepare reviewable docking jobs or run boxes and seeds sequentially.
+    """Write the box configs and ``dock_boxes.sh`` with one command per box and seed; the user runs it.
 
     ``engine`` is a key of ``ENGINES``; ``executable`` replaces its default name or path.
 
@@ -454,8 +393,6 @@ def dock_boxes(
     num_modes = _positive_int(num_modes, "num_modes")
     runs = _positive_int(runs, "runs")
     seed = _positive_int(seed, "seed")
-    if not isinstance(run, bool):
-        raise ValueError("run must be a boolean")
     if engine not in ENGINES:
         raise ValueError(f"engine must be one of {', '.join(ENGINES)}")
     default, reads_sdf, engine_label = ENGINES[engine]
@@ -529,7 +466,6 @@ def dock_boxes(
     script.chmod(0o755)
     manifest = {
         "status": "inputs_prepared",
-        "docking_completed": False,
         "engine": engine,
         "score_field": "minimizedAffinity" if reads_sdf else "vina_score",
         "schema_version": document["schema_version"],
@@ -560,69 +496,4 @@ def dock_boxes(
         manifest["receptor_pdbqt"] = None
         manifest["ligand_pdbqt"] = None
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-    if not run:
-        return manifest
-
-    manifest["status"] = "docking_running"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-    scored: list[dict] = []
-    try:
-        executable = _resolve_binary(executable, engine_label)
-        for item in commands:
-            item["argv"][0] = executable
-        (out_dir / "commands.json").write_text(json.dumps({"commands": commands}, indent=2) + "\n")
-        for item in commands:
-            stem = f"{item['box_id']}_run_{item['run']:03d}"
-            result = subprocess.run(item["argv"], capture_output=True, text=True, check=False)
-            (out_dir / f"{stem}.stdout.txt").write_text(result.stdout)
-            (out_dir / f"{stem}.stderr.txt").write_text(result.stderr)
-            output = Path(item["output"])
-            if result.returncode != 0:
-                raise RuntimeError(
-                    f"{engine_label} failed for {stem} with exit code {result.returncode}"
-                )
-            if not output.is_file() or output.stat().st_size == 0:
-                raise RuntimeError(f"{engine_label} produced no nonempty output for {stem}")
-            _validate_pose_heavy_atom_count(output, engine, ligand_heavy_atoms)
-            score = _gnina_score(output) if reads_sdf else _best_score(output)
-            scored.append({**item, "score": score})
-        best_per_box = []
-        for box in boxes:
-            best = min(
-                (item for item in scored if item["box_id"] == box["id"]),
-                key=lambda item: item["score"],
-            )
-            best_per_box.append(
-                {
-                    "box_id": box["id"],
-                    "score": best["score"],
-                    "best_pose": item_relpath(best["output"], out_dir),
-                    "run": best["run"],
-                    "seed": best["seed"],
-                }
-            )
-        global_best = min(best_per_box, key=lambda item: item["score"])
-        with (out_dir / "summary.csv").open("w", newline="") as handle:
-            writer = csv.DictWriter(
-                handle, fieldnames=("box_id", "score", "best_pose", "run", "seed")
-            )
-            writer.writeheader()
-            writer.writerows(best_per_box)
-            writer.writerow({**global_best, "box_id": "GLOBAL"})
-        manifest.update(
-            status="docking_completed",
-            docking_completed=True,
-            best_per_box=best_per_box,
-            global_best=global_best,
-        )
-        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-        return manifest
-    except Exception as exc:
-        manifest.update(status="failed", docking_completed=False, error=str(exc))
-        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-        raise
-
-
-def item_relpath(path: str, root: Path) -> str:
-    """Return a result path relative to the docking output directory."""
-    return str(Path(path).relative_to(root))
+    return manifest

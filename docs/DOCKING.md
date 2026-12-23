@@ -83,7 +83,7 @@ uv run python 14_import_pose.py --pose docked.sdf --model 1 \
 `pose_1.rst7` is the `--ligand-coordinates` of `complex`.
 
 - **Formats:** PDBQT (Vina, QuickVina), `.dlg` (AutoDock 4, AutoDock-GPU), SDF and `.sd` (smina, GNINA, rDock,
-  WATVina), MOL2 (DOCK 6), PDB. `--model` is the position in the file; AutoDock 4 does not sort its runs by energy.
+  WATVina), MOL2 (DOCK 6), PDB (PatchDock, FireDock and others). `--model` is the position in the file; AutoDock 4 does not sort its runs by energy.
 - **Matching:** by atom names if the bonds agree with them, otherwise by the molecular graph. An equivalence that
   would exchange atoms with different charges or types is refused.
 - **Hydrogens** of the pose are kept. Missing ones are placed from the reference geometry around each atom.
@@ -101,7 +101,8 @@ With Vina the whole path is:
 ```bash
 mk_prepare_ligand.py -i ligand.sdf -o ligand.pdbqt         # Meeko; same molecule as the Amber ligand
 uv run python go.py dock --engine vina --boxes snapshot/boxes.json --receptor snapshot/receptor.pdbqt \
-  --ligand ligand.pdbqt --output-dir dock --run
+  --ligand ligand.pdbqt --output-dir dock                  # writes the commands
+bash dock/dock_boxes.sh                                    # you run them
 uv run python 14_import_pose.py --pose dock/box_001_run_001.pdbqt --ligand-topology ligand.parm7 \
   --ligand-reference-coordinates ligand.rst7 --boxes snapshot/boxes.json --output pose_1.rst7
 ```

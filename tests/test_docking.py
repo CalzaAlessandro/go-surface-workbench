@@ -1,9 +1,12 @@
 import hashlib
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
-from go_builder.docking import _gnina_score, _validate_pose_heavy_atom_count, dock_boxes
+from go_builder.cli import main
+from go_builder.docking import dock_boxes
 
 
 def _write_sdf(path, *, affinity=None, molecule="C"):
@@ -82,53 +85,16 @@ def test_prepare_only_writes_snapshot_matched_configs_and_literal_commands(tmp_p
     boxes, receptor, ligand, payload = _inputs(tmp_path)
     out = tmp_path / "dock"
 
-    manifest = dock_boxes(boxes, receptor, ligand, out, cpus=3, runs=2, run=False)
+    manifest = dock_boxes(boxes, receptor, ligand, out, cpus=3, runs=2, seed=41)
 
     assert manifest["status"] == "inputs_prepared"
-    assert manifest["docking_completed"] is False
-    assert len(json.loads((out / "commands.json").read_text())["commands"]) == 2
+    commands = [item["argv"] for item in json.loads((out / "commands.json").read_text())["commands"]]
+    assert [argv[argv.index("--seed") + 1] for argv in commands] == ["41", "42"]
+    assert [argv[argv.index("--cpu") + 1] for argv in commands] == ["3", "3"]
     assert (out / "dock_boxes.sh").stat().st_mode & 0o111
     cfg = (out / "boxes" / "box_001.txt").read_text()
     assert "center_z = 4" in cfg and "size_y = 11" in cfg
     assert payload["receptor_pdb_sha256"] in (out / "manifest.json").read_text()
-
-
-def test_run_uses_allocated_cpus_and_incrementing_seeds_and_parses_best_scores(tmp_path):
-    boxes, receptor, ligand, _ = _inputs(tmp_path)
-    fake = tmp_path / "fake-vina"
-    log = tmp_path / "argv.jsonl"
-    fake.write_text(
-        "#!/usr/bin/env python3\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        "args=sys.argv[1:]\n"
-        f"Path({str(log)!r}).open('a').write(json.dumps(args)+'\\n')\n"
-        "out=Path(args[args.index('--out')+1])\n"
-        "out.write_text('REMARK VINA RESULT: -7.5 0.0 0.0\\nATOM      1 C    LIG     1       0.000   0.000   0.000  0.00  0.00    0.000 C\\n')\n"
-    )
-    fake.chmod(0o755)
-    out = tmp_path / "dock"
-
-    manifest = dock_boxes(
-        boxes,
-        receptor,
-        ligand,
-        out,
-        vina=str(fake),
-        cpus=4,
-        exhaustiveness=8,
-        num_modes=5,
-        runs=2,
-        seed=41,
-        run=True,
-    )
-
-    commands = [json.loads(line) for line in log.read_text().splitlines()]
-    assert [args[args.index("--cpu") + 1] for args in commands] == ["4", "4"]
-    assert [args[args.index("--seed") + 1] for args in commands] == ["41", "42"]
-    assert manifest["status"] == "docking_completed"
-    assert manifest["docking_completed"] is True
-    assert (out / "summary.csv").read_text().splitlines()[1].split(",")[1] == "-7.5"
 
 
 def test_rejects_truncated_or_different_receptor_before_creating_output(tmp_path):
@@ -185,49 +151,6 @@ def test_rejects_hash_mismatch_and_nonempty_output_directory(tmp_path):
     with pytest.raises(ValueError, match="empty directory"):
         dock_boxes(boxes, receptor, ligand, occupied)
     assert (occupied / "keep.txt").read_text() == "original"
-
-
-def test_run_failure_marks_manifest_failed(tmp_path):
-    boxes, receptor, ligand, _ = _inputs(tmp_path)
-    fake = tmp_path / "fake-failure"
-    fake.write_text("#!/bin/sh\necho deliberate failure >&2\nexit 7\n")
-    fake.chmod(0o755)
-    out = tmp_path / "dock"
-
-    with pytest.raises(RuntimeError, match="Vina failed"):
-        dock_boxes(boxes, receptor, ligand, out, vina=str(fake), run=True)
-
-    manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["status"] == "failed"
-    assert manifest["docking_completed"] is False
-    assert "deliberate failure" in (out / "box_001_run_001.stderr.txt").read_text()
-
-
-def test_run_success_without_pose_is_marked_failed(tmp_path):
-    boxes, receptor, ligand, _ = _inputs(tmp_path)
-    fake = tmp_path / "fake-no-pose"
-    fake.write_text("#!/bin/sh\necho completed without writing output\n")
-    fake.chmod(0o755)
-    out = tmp_path / "dock"
-
-    with pytest.raises(RuntimeError, match="no nonempty output"):
-        dock_boxes(boxes, receptor, ligand, out, vina=str(fake), run=True)
-
-    manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["status"] == "failed"
-    assert manifest["docking_completed"] is False
-
-
-def test_missing_vina_binary_leaves_failed_manifest(tmp_path):
-    boxes, receptor, ligand, _ = _inputs(tmp_path)
-    out = tmp_path / "dock"
-
-    with pytest.raises(FileNotFoundError, match="Vina executable not found"):
-        dock_boxes(boxes, receptor, ligand, out, vina="missing-vina-executable", run=True)
-
-    manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["status"] == "failed"
-    assert manifest["docking_completed"] is False
 
 
 def test_large_receptor_identity_check_is_iterative_and_bijective(tmp_path):
@@ -366,70 +289,6 @@ def test_gnina_accepts_snapshot_matched_pdbqt_inputs(tmp_path):
     assert manifest["ligand_input_format"] == "pdbqt"
 
 
-def test_gnina_run_parses_minimized_affinity_and_validates_output_atoms(tmp_path):
-    boxes, _, _, _ = _inputs(tmp_path)
-    ligand_sdf = tmp_path / "ligand.sdf"
-    _write_sdf(ligand_sdf)
-    fake = tmp_path / "fake-gnina"
-    log = tmp_path / "argv.json"
-    fake.write_text(
-        "#!/usr/bin/env python3\n"
-        "import json, sys\n"
-        "from pathlib import Path\n"
-        "from rdkit import Chem\n"
-        "args=sys.argv[1:]\n"
-        f"Path({str(log)!r}).write_text(json.dumps(args))\n"
-        "mol=Chem.MolFromSmiles('C')\n"
-        "conf=Chem.Conformer(1)\n"
-        "conf.Set3D(True)\n"
-        "conf.SetAtomPosition(0,(0.0,0.0,0.0))\n"
-        "mol.AddConformer(conf)\n"
-        "mol.SetProp('minimizedAffinity','-0.63861')\n"
-        "writer=Chem.SDWriter(args[args.index('--out')+1])\n"
-        "writer.write(mol)\n"
-        "writer.close()\n"
-    )
-    fake.chmod(0o755)
-
-    manifest = dock_boxes(
-        boxes,
-        tmp_path / "receptor.pdb",
-        ligand_sdf,
-        tmp_path / "gnina-run",
-        engine="gnina",
-        gnina=str(fake),
-        cpus=3,
-        runs=1,
-        seed=31,
-        run=True,
-    )
-
-    args = json.loads(log.read_text())
-    assert args[args.index("--cpu") + 1] == "3"
-    assert args[args.index("--seed") + 1] == "31"
-    assert args[args.index("--cnn_scoring") + 1] == "none"
-    assert manifest["status"] == "docking_completed"
-    assert manifest["global_best"]["score"] == pytest.approx(-0.63861)
-    assert manifest["score_field"] == "minimizedAffinity"
-
-
-def test_gnina_score_parser_reads_captured_sdf_pose_record(tmp_path):
-    # Captured GNINA result record, used only to verify offline SDF score parsing.
-    output = tmp_path / "recorded_pose.sdf"
-    output.write_text(
-        "\n\n\n  4  3  0  0  0  0  0  0  0  0999 V2000\n"
-        "    0.5439    0.4039    3.6412 C   0  0  0  0  0  0  0  0  0  0  0  0\n"
-        "   -0.6330   -0.5637    3.6619 C   0  0  0  0  0  0  0  0  0  0  0  0\n"
-        "   -0.1850   -1.8803    3.4882 O   0  0  0  0  0  0  0  0  0  0  0  0\n"
-        "    0.0218   -1.9848    2.5227 H   0  0  0  0  0  0  0  0  0  0  0  0\n"
-        "  1  2  1  0\n  2  3  1  0\n  3  4  1  0\nM  END\n"
-        "> <minimizedAffinity>\n-0.63861\n\n$$$$\n"
-    )
-
-    assert _gnina_score(output) == pytest.approx(-0.63861)
-    _validate_pose_heavy_atom_count(output, "gnina", expected_count=3)
-
-
 def test_gnina_rejects_changed_receptor_and_invalid_or_multirecord_sdf_before_output(tmp_path):
     boxes, _, _, _ = _inputs(tmp_path)
     ligand_sdf = tmp_path / "ligand.sdf"
@@ -472,61 +331,6 @@ def test_gnina_rejects_sdf_without_three_dimensional_coordinates(tmp_path):
     assert not out.exists()
 
 
-def test_gnina_rejects_pose_with_missing_ligand_heavy_atoms(tmp_path):
-    boxes, _, _, _ = _inputs(tmp_path)
-    ligand_sdf = tmp_path / "ligand.sdf"
-    _write_sdf(ligand_sdf, molecule="CO")
-    fake = tmp_path / "fake-incomplete-gnina"
-    fake.write_text(
-        "#!/usr/bin/env python3\n"
-        "import sys\n"
-        "from rdkit import Chem\n"
-        "mol=Chem.MolFromSmiles('C')\n"
-        "conf=Chem.Conformer(1)\n"
-        "conf.Set3D(True)\n"
-        "conf.SetAtomPosition(0,(0.0,0.0,0.0))\n"
-        "mol.AddConformer(conf)\n"
-        "mol.SetProp('minimizedAffinity','-0.5')\n"
-        "writer=Chem.SDWriter(sys.argv[sys.argv.index('--out')+1])\n"
-        "writer.write(mol)\n"
-        "writer.close()\n"
-    )
-    fake.chmod(0o755)
-    out = tmp_path / "missing-pose-atoms"
-
-    with pytest.raises(ValueError, match="heavy-atom count does not match"):
-        dock_boxes(
-            boxes,
-            tmp_path / "receptor.pdb",
-            ligand_sdf,
-            out,
-            engine="gnina",
-            gnina=str(fake),
-            runs=1,
-            run=True,
-        )
-
-    manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["status"] == "failed"
-    assert manifest["docking_completed"] is False
-
-
-def test_vina_output_with_several_poses_is_read_from_the_first_one(tmp_path):
-    boxes, receptor, ligand, _ = _inputs(tmp_path)
-    fake = tmp_path / "fake-vina"
-    pose = "ATOM      1 C    LIG     1       0.000   0.000   0.000  0.00  0.00    0.000 C"
-    lines = "".join(f"MODEL {n}\nREMARK VINA RESULT: {-9.0 + n} 0.0 0.0\n{pose}\nENDMDL\n" for n in (1, 2, 3))
-    fake.write_text(
-        "#!/usr/bin/env python3\nimport sys\nfrom pathlib import Path\n"
-        f"Path(sys.argv[sys.argv.index('--out')+1]).write_text({lines!r})\n"
-    )
-    fake.chmod(0o755)
-    out = tmp_path / "dock"
-    manifest = dock_boxes(boxes, receptor, ligand, out, vina=str(fake), cpus=1, runs=1, run=True)
-    assert manifest["docking_completed"] is True
-    assert (out / "summary.csv").read_text().splitlines()[1].split(",")[1] == "-8.0"
-
-
 @pytest.mark.parametrize("engine,default", [("smina", "smina"), ("gnina", "gnina")])
 def test_smina_takes_no_gnina_option(tmp_path, engine, default):
     boxes, receptor, _, _ = _inputs(tmp_path)
@@ -549,3 +353,29 @@ def test_quickvina_uses_the_vina_command_and_its_own_executable(tmp_path):
     assert commands["vina"][1:] == commands["qvina"][1:] == commands["qvina-w"][1:]
     with pytest.raises(ValueError, match="one of vina"):
         dock_boxes(boxes, receptor, ligand, tmp_path / "plan9", engine="ledock")
+
+
+def test_no_program_is_started(tmp_path):
+    boxes, receptor, ligand, _ = _inputs(tmp_path)
+    program = tmp_path / "vina"
+    program.write_text(f"#!/bin/sh\ntouch {tmp_path}/started\n")
+    program.chmod(0o755)
+    dock_boxes(boxes, receptor, ligand, tmp_path / "plan", executable=str(program), runs=1)
+    assert not (tmp_path / "started").exists()
+
+    subprocess.run([tmp_path / "plan/dock_boxes.sh"], check=True)
+    assert (tmp_path / "started").exists()
+    assert main("dock", ["--boxes", str(boxes), "--receptor", str(receptor), "--ligand", str(ligand),
+                         "--output-dir", str(tmp_path / "again"), "--run"]) == 1
+    assert not (tmp_path / "again").exists()
+
+
+def test_patchdock_entries_cover_every_group_of_the_builder():
+    """PatchDock and FireDock look atoms up by residue and atom name; a missing one gets a generic value."""
+    from go_builder.decomposition import GO_GROUPS
+
+    rows = [line.split() for line in (Path(__file__).parents[1] / "docs/patchdock_go.lib").read_text().splitlines()]
+    listed = {(row[0], row[1]) for row in rows}
+    wanted = {(name, atom) for name, groups in GO_GROUPS.items() for atoms in groups.values() for atom in atoms}
+    assert {pair for pair in wanted if not pair[1].startswith("H")} == listed - {("GGG", "CX"), ("GRT", "CH")}
+    assert len(rows) == len(listed) and all(len(row) == 5 and 1.0 < float(row[2]) < 2.5 for row in rows)

@@ -1,7 +1,7 @@
 # Docking boxes for graphene oxide snapshots
 
-`go_builder.docking.dock_boxes` prepares reproducible AutoDock Vina, QuickVina,
-smina or GNINA runs against a selected receptor snapshot. The boxes JSON ties all box centers
+`go_builder.docking.dock_boxes` writes reproducible AutoDock Vina, QuickVina,
+smina or GNINA commands for a selected receptor snapshot. It starts no program. The boxes JSON ties all box centers
 to the exact `receptor.pdb` snapshot created by the snapshot workflow. This
 supports both flat native structures and folded or undulating equilibrated
 structures: centers and sizes come from the selected snapshot's analysis,
@@ -123,12 +123,11 @@ manifest = dock_boxes(
 )
 ```
 
-GNINA is invoked with Vina scoring, CNN scoring disabled, GPU disabled, and
-energy pose sorting. It writes SDF poses, and the summary score is parsed from
-the first output molecule's `minimizedAffinity` property. Vina writes PDBQT
-poses and its `REMARK VINA RESULT` score. The manifest records which score
-field was used. Both engines receive the requested CPU count and distinct
-incrementing seeds, and runs execute sequentially. These options follow the
+The GNINA command asks for Vina scoring, no CNN scoring, no GPU, and
+energy pose sorting. GNINA writes SDF poses with the score in the
+`minimizedAffinity` property. Vina writes PDBQT
+poses and its `REMARK VINA RESULT` score. Every command has the requested CPU count
+and its own seed. These options follow the
 [GNINA command-line definitions](https://github.com/gnina/gnina/blob/master/gninasrc/main/main.cpp).
 
 The supplied ligand must already have usable atom typing and hydrogens for the
@@ -156,27 +155,16 @@ manifest = dock_boxes(
 )
 ```
 
-With `run=False` (the default), this writes `manifest.json`, `commands.json`,
-`dock_boxes.sh`, and fresh configs under `boxes/`. The manifest says
-`inputs_prepared` and `docking_completed: false`. Neither Vina nor GNINA needs
-to be installed for this review step. The output directory must be new or
-empty.
+This writes `manifest.json`, `commands.json`, `dock_boxes.sh`, and fresh configs
+under `boxes/`. The output directory must be new or empty. No docking program
+needs to be installed for this step.
 
 ## Run docking
 
-Pass `run=True` to execute. For each box, the function runs the requested
-number of engine invocations sequentially. Every invocation receives the same
-explicit CPU allocation and a distinct incrementing seed; boxes and runs do
-not execute concurrently. It captures stdout and stderr for each run, checks
-that a nonempty pose has the same heavy-atom count as the ligand input, parses
-the engine-specific score, and writes `summary.csv` with the best-scoring pose
-for each box plus a global best row. The manifest changes to
-`docking_completed` only after all runs and summary generation succeed. An
-execution or output error records `failed` and `docking_completed: false` in
-the manifest.
+Run `dock_boxes.sh` yourself, on this computer or in a job of your cluster. It
+holds one command per box and seed, runs them one after the other, and stops at
+the first error. The poses are written beside it as `box_001_run_001.pdbqt` or
+`.sdf`. [`pose`](DOCKING.md#poses-from-any-program) turns the chosen one into
+Amber coordinates.
 
-Docking scores rank poses from the selected setup; they are not binding free
-energies. The receptor and ligand inputs do not validate parameterization or
-replace later coordinate reconstruction, Amber assembly, equilibration, or
-free-energy analysis. This worker performs no MD, QM, GBSA, or implicit ligand
-preparation.
+Docking scores rank poses; they are not binding free energies.

@@ -39,7 +39,7 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `02_open_epoxides.py` | Optional: anti-opening of basal epoxides with the selected nucleophilic fragment |
 | `03_prepare_amber.py` | Assigns GAFF2 v3 templates and RBI charges by default (`--preset`, `--list-presets`, `--charge-model`) and prepares the Amber inputs; `--run` writes the finite topology, with ParmEd for the current presets and with `tleap` for the superseded ones and for grafted sheets |
 | `04_prepare_docking_receptor.py` | Extracts native or equilibrated GO and constructs 3D bounding boxes without flattening |
-| `05_dock_boxes.py` | Bounded docking with AutoDock Vina, QuickVina, smina or GNINA (CNN disabled) |
+| `05_dock_boxes.py` | Writes the docking commands for AutoDock Vina, QuickVina, smina or GNINA (CNN disabled); you run them |
 | `06_assemble_docked_complex.py` | Assembles the complete receptor and pre-parameterized ligands in docked pose coordinates |
 | `07_export_gromacs.py` | Exports a completed Amber topology into GROMACS `.top`, `.itp`, and `.gro` |
 | `08_export_openmm.py` | Exports a completed Amber topology into a standalone OpenMM `<System>` XML (`NoCutoff`, `CutoffNonPeriodic`, `PME`); the `*_openmm.xml` files of the reference bundles hold parameters only, without residue templates |
@@ -868,23 +868,24 @@ rather than assuming idealized planar sheets.
 For a periodic sheet or ribbon, `receptor.pdb` holds one cell with its copies around it, for docking only;
 the Amber files stay periodic. See [Periodic sheets](DOCKING.md#periodic-sheets), also for MM/GBSA.
 
-### AutoDock Vina & Empirical GNINA Docking
+### Docking Commands
 
-The [tested programs](DOCKING_ENGINES.md) are Vina, QuickVina, smina and GNINA. GNINA and smina read an SDF ligand:
+The builder starts no docking program. `05_dock_boxes.py` writes the commands for Vina, QuickVina, smina and GNINA;
+[other programs](DOCKING_ENGINES.md) work from the same receptor files. GNINA and smina read an SDF ligand:
 
 ```bash
 uv run python 05_dock_boxes.py --boxes work/GO_snapshot/boxes.json \
   --receptor work/GO_snapshot/receptor.pdbqt --ligand ligand.sdf \
   --engine gnina --gnina /path/to/gnina --cpus 8 \
   --runs 3 --exhaustiveness 16 --num-modes 10 \
-  --output-dir work/dock_gnina --run
+  --output-dir work/dock_gnina
+bash work/dock_gnina/dock_boxes.sh
 ```
 
-The execution worker sets `--scoring vina --cnn_scoring none --no_gpu --pose_sort_order Energy`.
+The GNINA commands set `--scoring vina --cnn_scoring none --no_gpu --pose_sort_order Energy`.
 The other engines take the ligand as PDBQT. `--executable` gives the path of the engine.
 Resource allocation (`--cpus`) and search depth (`--exhaustiveness`) are passed explicitly.
-Without `--run`, the script writes execution plans; `--slurm --run` submits jobs to the scheduler.
-Logs, random seeds, input hashes, and top poses are recorded. Details in [DOCKING_BOXES.md](../docs/DOCKING_BOXES.md).
+Random seeds and input hashes are recorded. Details in [DOCKING_BOXES.md](../docs/DOCKING_BOXES.md).
 
 Standard Vina empirical scoring does not utilize supplied partial charges; Amber partial
 charges remain governed by the topology. Refer to the [Official AutoDock Vina FAQ](https://autodock-vina.readthedocs.io/en/latest/faq.html).

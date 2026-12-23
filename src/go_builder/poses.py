@@ -49,8 +49,10 @@ def _pdb_atom(line, pdbqt, elements):
             return None
     else:
         field = line[76:78].strip().capitalize()
-        # Some programs leave the element out, or write other data in its columns.
-        symbol = field if field in _SYMBOLS else elements.get(name) or _symbol(name)
+        # Some programs leave the element out, or write other data in its columns. The name CL can be a carbon.
+        symbol = field if field in _SYMBOLS else (
+            elements.get((line[17:20].strip(), name)) or elements.get(name) or _symbol(name)
+        )
     try:
         xyz = [float(line[k:k + 8]) for k in (30, 38, 46)]
     except ValueError as exc:
@@ -155,15 +157,17 @@ def _split_receptor(atoms, receptor, n_ligand):
     if receptor is None:
         raise ValueError("The pose has more atoms than the ligand; give --boxes, so the receptor can be recognized")
     heavy = [i for i, atom in enumerate(atoms) if atom[1] != "H"]
-    elements = [symbol for _, symbol, _ in receptor]
-    target = np.array([xyz for _, _, xyz in receptor])
-    if len(heavy) != len(receptor) + n_ligand:
+    framework = [atom for atom in receptor if atom[1] != "H"]
+    elements = [symbol for _, symbol, _ in framework]
+    target = np.array([xyz for _, _, xyz in framework])
+    n_receptor = len(framework)
+    if len(heavy) != n_receptor + n_ligand:
         raise ValueError(
-            f"The pose has {len(heavy)} heavy atoms; the ligand has {n_ligand} and the receptor {len(receptor)}"
+            f"The pose has {len(heavy)} heavy atoms; the ligand has {n_ligand} and the receptor {n_receptor}"
         )
     best = None
     for block, first, last in (
-        (heavy[:len(receptor)], heavy[len(receptor)], len(atoms)), (heavy[n_ligand:], 0, heavy[n_ligand])
+        (heavy[:n_receptor], heavy[n_receptor], len(atoms)), (heavy[n_ligand:], 0, heavy[n_ligand])
     ):
         if [atoms[i][1] for i in block] != elements:
             continue
@@ -176,13 +180,23 @@ def _split_receptor(atoms, receptor, n_ligand):
             + (f" (RMSD {best[2]:.2f} A)" if best else " (different elements)")
         )
     rotation, shift, rmsd, first, last = best
-    # A hydrogen belongs to the ligand if its nearest heavy atom does, wherever the file lists it.
-    everything = np.array([atom[2] for atom in atoms])
-    gaps, nearest = cKDTree(everything[heavy]).query(everything)
-    ours = {k for k, index in enumerate(heavy) if first <= index < last}
-    members = [k for k, atom in enumerate(atoms) if nearest[k] in ours and (atom[1] != "H" or gaps[k] < 1.6)]
+    # The file can list the hydrogens anywhere. In a tight pose a hydrogen of the ligand can be nearer to the sheet
+    # than to its own atom, so those of the receptor are recognized by their known positions first.
+    everything = np.array([atom[2] for atom in atoms]) @ rotation + shift
+    ours = [index for index in heavy if first <= index < last]
+    to_ligand = cKDTree(everything[ours]).query(everything)[0]
+    to_receptor = cKDTree(target).query(everything)[0]
+    hydrogens = [xyz for _, symbol, xyz in receptor if symbol == "H"]
+    to_known = cKDTree(np.array(hydrogens)).query(everything)[0] if hydrogens else to_receptor - to_ligand
+
+    def in_ligand(k):
+        if atoms[k][1] != "H":
+            return first <= k < last
+        return to_ligand[k] < 1.6 and to_known[k] > (_RECEPTOR_FIT if hydrogens else 0.0)
+
+    members = [k for k in range(len(atoms)) if in_ligand(k)]
     chosen = [atoms[k] for k in members]
-    moved = everything[members] @ rotation + shift
+    moved = everything[members]
     travelled = float(np.linalg.norm(np.eye(3) - rotation) + np.linalg.norm(shift)) > 1e-2
     return [
         (name, symbol, xyz.tolist()) for (name, symbol, _), xyz in zip(chosen, moved, strict=True)
@@ -440,13 +454,17 @@ def import_pose(pose, ligand_topology, output, *, reference_coordinates=None, bo
     n_heavy = sum(a.atomic_number > 1 for a in structure.atoms)
     if not n_heavy:
         raise ValueError("The ligand has no heavy atom")
-    poses = read_poses(pose, {a.name: a.element_name for a in structure.atoms})
+    elements = {a.name: a.element_name for a in structure.atoms}
     document = receptor = None
     if boxes is not None:
         document = json.loads(Path(boxes).read_text())
-        [(records, _)] = _read_pdb(Path(boxes).parent / document["receptor_pdb"], {})
-        receptor = [atom for atom in records if atom[1] != "H"]
-        poses = _join_halves(poses, len(receptor), n_heavy)
+        receptor_pdb = Path(boxes).parent / document["receptor_pdb"]
+        [(receptor, _)] = _read_pdb(receptor_pdb, {})
+        lines = [line for line in receptor_pdb.read_text().splitlines() if line.startswith(("ATOM", "HETATM"))]
+        elements |= {(line[17:20].strip(), atom[0]): atom[1] for line, atom in zip(lines, receptor, strict=True)}
+    poses = read_poses(pose, elements)
+    if receptor is not None:
+        poses = _join_halves(poses, sum(atom[1] != "H" for atom in receptor), n_heavy)
     if type(model) is not int or not 1 <= model <= len(poses):
         raise ValueError(f"The file has {len(poses)} poses; --model must be between 1 and that")
     atoms, bonds = poses[model - 1]

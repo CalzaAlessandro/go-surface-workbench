@@ -179,7 +179,7 @@ recovered PDB includes explicit CONECT records even if the input lacked them.
 ### 3. Dock and return a pose to MD
 
 Set `LIGAND_SDF` to a prepared 3D ligand with a single conformer and
-`DOCK_OUT` to a new destination. This prepares a GNINA run for review.
+`DOCK_OUT` to a new destination. This writes the GNINA commands; the builder starts no docking program.
 
 ```bash
 BOXES=$(report_value boxes_file <<< "$snapshot")
@@ -188,10 +188,9 @@ python -m go_builder dock --engine gnina --boxes "$BOXES" \
   --receptor "$RECEPTOR" --ligand "$LIGAND_SDF" --output-dir "$DOCK_OUT"
 ```
 
-To execute, repeat with `--run` and a fresh destination after checking the
-engine installation. For Vina use `--engine vina` and a ligand PDBQT.
+Run `$DOCK_OUT/dock_boxes.sh` yourself. For Vina use `--engine vina` and a ligand PDBQT.
 [Which programs work on GO](docs/DOCKING_ENGINES.md) lists the
-others. Preserve the
+others, with the parameters and charges each one gives to GO. Preserve the
 selected frame, pose, box and seed. Engine-specific protonation, hydrogen
 handling and atom typing require independent checks.
 
