@@ -35,7 +35,7 @@ AROMATIC_TYPES = ("ga", "gb")
 # long in real space; 80 A leaves less than 1e-5 A in r0 (tests/test_bond_rules.py).
 K_MESH_LENGTH_A = 80.0
 # Connected pi networks with more carbons than this use ``_LayeredBlock`` instead of diagonalization.
-# Both give the same r0 within 1e-14 A; at this size diagonalization still costs only 0.1-0.3 s.
+# Both give the same r0 within 1e-12 A; at this size diagonalization still costs only 0.1-0.3 s.
 DENSE_LIMIT = 1000
 SOLVER_MEMORY_BYTES = 64e6
 

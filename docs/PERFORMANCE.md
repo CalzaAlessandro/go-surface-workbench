@@ -39,7 +39,8 @@ decays by a factor e only every 14 Å or so (ħv/πkT).
 - With an odd ring the matrices are complex and the chemical potential is searched for the whole molecule:
   16 s and 0.14 GB for a periodic network of 14,884 carbons with one extra bond.
 - Largest difference from the diagonalization in r0: 6 × 10⁻¹⁵ Å on eight sheets of 1,900 to 15,800 atoms
-  (flakes, ribbons, holes, islands, narrow and wide periodic cells). `tests/test_bond_rules.py` repeats the
+  (flakes, ribbons, holes, islands, narrow and wide periodic cells), and 8 × 10⁻¹³ Å on two networks of
+  1,024 carbons with odd rings. `tests/test_bond_rules.py` repeats the
   comparison on smaller ones, with odd rings, odd numbers of carbons and tiny fragments.
 
 Bond orders alone, fastest of three runs, dense against layered:
