@@ -76,7 +76,7 @@ PATCH_PARENTS = {
     "gaff2_v3.0.1": "gaff2_v3",
     "gaff2_v3.1.1": "gaff2_v3.1",
     "gaff2_v3.2.1": "gaff2_v3.2",
-    "gaff2_v4-candidate": "gaff2_v3",
+    "gaff2_v4-candidate": "gaff2_v3.2",
 }
 # Presets whose r0 and K also depend on the bond graph (``BOND_RULE.json``, see ``bond_rules``).
 BOND_RULE_PRESETS = ("gaff2_v4-candidate",)
@@ -100,6 +100,17 @@ PERIODIC_BOND_R0_SHIFT_A: dict[str, dict[tuple[str, str], float]] = {
 def base_preset(preset: str) -> str:
     """Released preset whose perception, charges and atom types ``preset`` uses."""
     return PATCH_PARENTS.get(preset, preset)
+
+
+def assignment_preset(model: dict[str, Any], preset: str) -> str:
+    """Released preset that assigns this sheet: ``base_preset``, with one exception.
+
+    ``gaff2_v3.2`` rounds charges to six decimals and ``gaff2_v3`` does not. A bond-rule preset uses
+    ``gaff2_v3`` on a sheet without phenol, ether, lactone or lactol, so covering them changes nothing there.
+    """
+    if preset in BOND_RULE_PRESETS and not set(classify_go_v32_roles(model)) - set(_ROLE_TO_CURRENT_LIB_KEY):
+        return "gaff2_v3"
+    return base_preset(preset)
 
 
 def preset_notice(preset: str | None, *, grafted: bool = False) -> dict[str, str]:
@@ -229,13 +240,14 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "charge_model": "l0_v2",
         "frcmod_filename": "GO_gaff2_v4-candidate.frcmod",
         "bonded_model": (
-            "gaff2_v3.0.1 angles, torsions, averaged impropers and LJ; r0 and K of C-C and C-O bonds "
+            "gaff2_v3.2.1 angles, torsions, averaged impropers and LJ; r0 and K of C-C and C-O bonds "
             "from the bond graph (BOND_RULE.json), the same for finite and periodic sheets"
         ),
         "status": "candidate_values_not_final",
         "description": (
             "Under test, not for production. Bond lengths follow the pi bond order and the crowding of the "
-            "epoxides, with no separate lattice correction. Charges as gaff2_v3."
+            "epoxides, with no separate lattice correction. Phenol, ether, lactone and lactol keep the bond "
+            "terms of gaff2_v3.2.1, outside the fit. Charges as gaff2_v3.2.1."
         ),
     },
     "gaff2_current": {
@@ -431,16 +443,15 @@ def verify_v3_bundle(
 ) -> dict[str, Any]:
     """Verify presence and SHA-256 checksums of every file of ``gaff2_v3`` or its patch preset."""
     ref_dir = Path(reference_dir or _resolve_reference_dir(preset)).resolve()
-    static_files = {
+    required_files = {
+        f"GO_{preset}.frcmod",
+        "L0_v2_charges.json",
         f"leaprc.go_{preset}",
         f"GO_{preset}_ffnonbonded.itp",
         f"GO_{preset}_ffbonded.itp",
         f"GO_{preset}_openmm.xml",
         f"GO_{preset}_lammps.inc",
-    }
-    if preset in BOND_RULE_PRESETS:  # files that look bonds up by type cannot hold the rule
-        static_files = {"BOND_RULE.json"}
-    required_files = {f"GO_{preset}.frcmod", "L0_v2_charges.json"} | static_files | {f"{res}_{preset}.lib" for res in V3_RESIDUE_NAMES}
+    } | {f"{res}_{preset}.lib" for res in V3_RESIDUE_NAMES}
     return _verify_bundle_common(
         ref_dir,
         label=preset,
@@ -481,15 +492,17 @@ def verify_v32_bundle(
 ) -> dict[str, Any]:
     """Verify presence and SHA-256 checksums of every file of ``gaff2_v3.2`` or its patch preset."""
     ref_dir = Path(reference_dir or _resolve_reference_dir(preset)).resolve()
-    required_files = {
-        f"GO_{preset}.frcmod",
-        "L0_v2_v32_charges.json",
+    static_files = {
         f"leaprc.go_{preset}",
         f"GO_{preset}_ffnonbonded.itp",
         f"GO_{preset}_ffbonded.itp",
         f"GO_{preset}_openmm.xml",
         f"GO_{preset}_lammps.inc",
-    } | {f"{res}_{preset}.lib" for res in V32_RESIDUE_NAMES}
+    }
+    if preset in BOND_RULE_PRESETS:  # files that look bonds up by type cannot hold the rule
+        static_files = {"BOND_RULE.json"}
+    required_files = {f"GO_{preset}.frcmod", "L0_v2_v32_charges.json"} | static_files | {
+        f"{res}_{preset}.lib" for res in V32_RESIDUE_NAMES}
     return _verify_bundle_common(
         ref_dir,
         label=preset,
@@ -2233,7 +2246,7 @@ def assign_gaff2_v32(
         q_tag = f"custom:{charge_meta['source']}"
     else:
         raise ValueError(
-            f"Unsupported charge_model {charge_model!r} for gaff2_v3.2; choose l0_v2_v32, l0_v2, or custom"
+            f"Unsupported charge_model {charge_model!r} for {preset}; choose l0_v2_v32, l0_v2, or custom"
         )
 
     for rnum, rname, pairs in res_list:

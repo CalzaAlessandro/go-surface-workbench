@@ -3,19 +3,19 @@
   "preset_id": "gaff2_v4-candidate",
   "version": "4.0.0-candidate",
   "tier": "candidate",
-  "created_date": "2026-12-22",
+  "created_date": "2026-12-23",
   "status": "candidate_values_not_final",
-  "parent_preset": "gaff2_v3",
-  "charge_model": "L0_v2 (L0_v2c_a030 dual-regime HF/6-31G* MK RESP)",
-  "bonded_model": "gaff2_v3.0.1 angles, torsions, averaged impropers and LJ; r0 and K of C-C and C-O bonds from the bond graph",
+  "parent_preset": "gaff2_v3.2",
+  "charge_model": "GO_RBI_v32_local",
+  "bonded_model": "gaff2_v3.2.1 angles, torsions, averaged impropers and LJ; r0 and K of C-C and C-O bonds from the bond graph; bonds of phenol, ether, lactone and lactol as in gaff2_v3.2.1, except ring C-CH2 of five-membered lactones",
   "conventions": {
     "vdw_combining_rule": "Lorentz-Berthelot (arithmetic sigma, geometric epsilon)",
     "nonbonded_exclusions": "1-2 and 1-3 excluded",
     "scee_14": 1.2,
     "scnb_14": 2.0,
     "lj_source": "gaff2.dat MOD4 identical to GAFF2",
-    "amber_namespace_audited_types": 129,
     "amber_namespace_collisions": 0,
+    "amber_namespace_audited_types": 294,
     "improper_convention": "I2_full_average",
     "bond_rule": "BOND_RULE.json"
   },
@@ -50,6 +50,14 @@
     "CBX_gaff2_v4-candidate.lib": {
       "sha256": "275768ff6b7cb6b8657df33b58bf866655f1a481cbfc6a034cdc879e8150963c",
       "bytes": 1651
+    },
+    "EF1_gaff2_v4-candidate.lib": {
+      "sha256": "b45a348d06182fa0a37f96044025dbc24e4b2cd9cfc41e3ddc8039196bd2bc08",
+      "bytes": 1525
+    },
+    "EF2_gaff2_v4-candidate.lib": {
+      "sha256": "1be0643a0adfb580e06552037f9e29ab525bf36ae0b38399c83a23fb2e696bef",
+      "bytes": 1654
     },
     "EH2_gaff2_v4-candidate.lib": {
       "sha256": "20140a00a22b92920b43d0b2a35b6bc4931bb544f3e7ace854602dc6052e6dc6",
@@ -99,13 +107,17 @@
       "sha256": "114e37c3fc9d68af8b3426ab8b41bc428a22bc9dcb692fe212705a5bb41567b9",
       "bytes": 1654
     },
+    "ETH_gaff2_v4-candidate.lib": {
+      "sha256": "73faa685d30890e31451207395a16da0f22936ee9551ce78f4180c542495588b",
+      "bytes": 1403
+    },
     "GGG_gaff2_v4-candidate.lib": {
       "sha256": "aa8782018720a9cf341b59a34354420cae97d6af02fd095ea40c761eda482f03",
       "bytes": 1088
     },
     "GO_gaff2_v4-candidate.frcmod": {
-      "sha256": "7a4db314b060af0d50e10ad0d19cd3368e16b08670977a4d6205a52b87659360",
-      "bytes": 23409
+      "sha256": "66fe9ab46bb74d3a81692ccab2332f28fd3a18917df2a705f74d7b3d3797fbe4",
+      "bytes": 69343
     },
     "GRT_gaff2_v4-candidate.lib": {
       "sha256": "5f2abeb3c79f4ebea2aa3b8007bdf3b7600fae1f994e597e40ddc2a85481dec1",
@@ -115,9 +127,33 @@
       "sha256": "9c1eb3cd18707d17b46941131112d324459f46ca91335385213dae3b42b91994",
       "bytes": 1402
     },
-    "L0_v2_charges.json": {
-      "sha256": "3fd31b53c6e1a91491d2a295bdb37284bd8b19820b25b01de5a9b6c9a302a758",
-      "bytes": 1726
+    "L0_v2_v32_charges.json": {
+      "sha256": "24dddd0afcb05b65dc2e49de3ed215b7a0955d0ef259a3cc8646c4bb6dca5ba7",
+      "bytes": 2751
+    },
+    "LA5_gaff2_v4-candidate.lib": {
+      "sha256": "5d724fa873ea62529950e776ddf3e5de6c7a4179a9a55c290f27ada5c780a136",
+      "bytes": 1894
+    },
+    "LA6_gaff2_v4-candidate.lib": {
+      "sha256": "275c58bd1131553c5964f235236f25533cc4aea8f0ec56e31c78bd14616e074f",
+      "bytes": 1648
+    },
+    "LC5_gaff2_v4-candidate.lib": {
+      "sha256": "dce888cf94d2240318acbbf84028536fccb455bbdda13750f928f27181e4d069",
+      "bytes": 2023
+    },
+    "LC6_gaff2_v4-candidate.lib": {
+      "sha256": "f532bc1432673184a67b272c7aeae61bb841fb401da16c7b9b4985d789e8512d",
+      "bytes": 1776
+    },
+    "LL5_gaff2_v4-candidate.lib": {
+      "sha256": "63a3d4d2b6a855085bd5f18132fde18e4cf86544e0d7e265de01f89c5658dd50",
+      "bytes": 2215
+    },
+    "PHN_gaff2_v4-candidate.lib": {
+      "sha256": "ba2003e5bf460f3c3d34547d88b45d34d81e7b134e1be39353d28aa1b6205d7d",
+      "bytes": 1407
     }
   },
   "host_loading": "The system topology written by go_builder is the only complete form of this preset. LEaP and static force-field files cannot hold bond-by-bond values and are not shipped."

@@ -1,0 +1,75 @@
+!!index array str
+ "LA5"
+!entry.LA5.unit.atoms table  str name  str type  int typex  int resx  int flags  int seq  int elmnt  dbl chg
+ "CI" "gb" 0 1 131072 1 6 0.014901
+ "CL" "gl" 0 1 131072 2 6 0.538881
+ "ON" "gn" 0 1 131072 3 8 -0.460618
+ "OS" "gs" 0 1 131072 4 8 -0.340615
+ "C8" "g8" 0 1 131072 5 6 0.085287
+ "H9" "g9" 0 1 131072 6 1 0.081082
+ "HA" "g9" 0 1 131072 7 1 0.081082
+!entry.LA5.unit.atomspertinfo table  str pname  str ptype  int ptypex  int pelmnt  dbl pchg
+ "CI" "gb" 0 -1 0.014901
+ "CL" "gl" 0 -1 0.538881
+ "ON" "gn" 0 -1 -0.460618
+ "OS" "gs" 0 -1 -0.340615
+ "C8" "g8" 0 -1 0.085287
+ "H9" "g9" 0 -1 0.081082
+ "HA" "g9" 0 -1 0.081082
+!entry.LA5.unit.boundbox array dbl
+ -1.000000
+ 0.0
+ 0.0
+ 0.0
+ 0.0
+!entry.LA5.unit.childsequence single int
+ 8
+!entry.LA5.unit.connect array int
+ 0
+ 0
+!entry.LA5.unit.connectivity table  int atom1x  int atom2x  int flags
+ 1 2 1
+ 2 3 1
+ 2 4 1
+ 4 5 1
+ 5 6 1
+ 5 7 1
+!entry.LA5.unit.hierarchy table  str abovetype  int abovex  str belowtype  int belowx
+ "U" 0 "R" 1
+ "R" 1 "A" 1
+ "R" 1 "A" 2
+ "R" 1 "A" 3
+ "R" 1 "A" 4
+ "R" 1 "A" 5
+ "R" 1 "A" 6
+ "R" 1 "A" 7
+!entry.LA5.unit.name single str
+ "LA5"
+!entry.LA5.unit.positions table  dbl x  dbl y  dbl z
+ 0.000000 0.000000 0.000000
+ 1.454684 -0.020582 -0.056455
+ 2.161856 -1.004201 -0.137257
+ 1.866158 1.280216 -0.000814
+ 0.753089 2.193641 0.091594
+ 0.844090 2.761349 1.021820
+ 0.775718 2.859847 -0.775324
+!entry.LA5.unit.residueconnect table  int c1x  int c2x  int c3x  int c4x  int c5x  int c6x
+ 0 0 0 0 0 0
+!entry.LA5.unit.residues table  str name  int seq  int childseq  int startatomx  str restype  int imagingx
+ "LA5" 1 8 1 "?" 0
+!entry.LA5.unit.residuesPdbSequenceNumber array int
+ 1
+!entry.LA5.unit.solventcap array dbl
+ -1.000000
+ 0.0
+ 0.0
+ 0.0
+ 0.0
+!entry.LA5.unit.velocities table  dbl x  dbl y  dbl z
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0

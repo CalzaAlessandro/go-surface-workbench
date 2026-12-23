@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "model_id": "L0_v2c_a030",
-  "preset_id": "gaff2_v3",
+  "preset_id": "gaff2_v3.2",
   "regime_rule": "neutral_fixed_roles_when_N_COO_eq_0_else_sp2_sheet_delocalization",
   "calibration_set": "strict40 (no C54 size-holdout leakage)",
   "qm_target": "HF/6-31G* Merz-Kollman ESP (Amber RESP, 3 rigid orientations, integer closed)",
@@ -67,5 +67,41 @@
       0.10933249474342908,
       -0.3455743495630452
     ]
-  }
+  },
+  "v31_selected_charge_variant": "GO_RBI_v31_local",
+  "v31_selected_bonded_variant": "v31_M2",
+  "v31_roles_p3_e": {
+    "phenol_C": 0.086772,
+    "phenol_O": -0.447965,
+    "phenol_H": 0.361193,
+    "ether_O": -0.101266,
+    "ether_C": 0.050633,
+    "ether_CH": -0.131617,
+    "ether_H": 0.18225,
+    "lactone_C_ipso": 0.014901,
+    "lactone_CH_ipso": -0.100492,
+    "lactone_C_carb": 0.538881,
+    "lactone_O_carb": -0.460618,
+    "lactone_O_ring": -0.340615,
+    "lactone_C_sp2": 0.247451,
+    "lactone_CH2": 0.085287,
+    "lactone_H": 0.081082
+  },
+  "v31_delta_1hop_e": {
+    "PHN": 0.0,
+    "ETH": 0.0,
+    "LAC": 0.0
+  },
+  "v32_roles_lactol_e": {
+    "lactol_C_an": 0.642583,
+    "lactol_H_an": -0.031268,
+    "lactol_O_H": -0.67709,
+    "lactol_HO": 0.419869,
+    "lactol_O_ring": -0.536511,
+    "lactol_CH2": 0.16341,
+    "lactol_H_CH2": 0.064764,
+    "lactol_C_ipso_an": -0.069313,
+    "lactol_C_ipso_CH2": -0.041208
+  },
+  "v32_lactol_status": "provisional: fitted to HF/6-31G* MK ESP of two model compounds"
 }
