@@ -191,7 +191,8 @@ engine installation. For Vina use `--engine vina` and prepared receptor and
 ligand PDBQT inputs. PatchDock requires an external run. Recover the complete
 ligand in the receptor coordinate system before assembly. Preserve the
 selected frame, pose, box and seed. Engine-specific protonation, hydrogen
-handling and atom typing require independent checks.
+handling and atom typing require independent checks. Commands that keep all
+hydrogens with Vina are in [DOCKING.md](docs/DOCKING.md).
 
 Set `POSE` to a single selected all-atom SDF pose, `LIG_TOP` to the ligand
 Amber topology and `LIG_REF` to its ordered pre-docking reference. Use
@@ -210,9 +211,24 @@ COMPLEX_COORD=$(report_value complex_coordinates <<< "$complex")
 
 Inspect the dry complex for contacts and unintended cross-bonds. Adding the
 ligand changes the Hamiltonian. Start a new simulation with the complex
-topology, prepare solvent and ions, minimize, initialize velocities and
-equilibrate. For another docking round, return to step 2 with the new system
-topology and the receptor mask appropriate to its current numbering.
+topology:
+
+```bash
+python -m go_builder solvate --topology "$COMPLEX_TOP" \
+  --coordinates "$COMPLEX_COORD" --output-dir "$WET_OUT" --water opc
+```
+
+Minimize, initialize velocities and equilibrate. For another docking round,
+return to step 2 with the solvated topology, its trajectory and the receptor
+mask. The recovered receptor keeps the original charges, bonded terms and GB
+radii. For MM/GBSA use the dry topologies and the inputs in
+`solvent_templates/` of `COMPLEX_OUT`. For per-residue terms see
+[decomposition views](docs/REFERENCE.md#decomposition-views).
+
+The whole loop has been run once on a 394-atom flake with bisphenol A: Vina,
+complex, OPC water, Amber dynamics, a new receptor from the trajectory, second
+docking, then Amber and GROMACS again, with MM/GBSA on the first run. It is a
+check of the files, not of binding energies.
 
 ### 4. Resume an interrupted simulation of the same system
 

@@ -17,7 +17,7 @@ import parmed as pmd
 from parmed.tools.changeradii import ChRad
 
 from .advisory import validate_template_request, write_implicit_solvent_templates
-from .model import write_pdb
+from .model import check_geometry_integrity, write_pdb
 from .topology import _check_go_bond_length, _check_parameterized, _verify_parameter_roundtrip
 
 
@@ -607,7 +607,41 @@ def _pdb_model(structure):
     }
 
 
-def _write_component(structure, prefix, radii_label):
+# Docking engines ignore nonpolar hydrogens, so a sound pose can hold two of them closer than the export gate
+# allows. Minimization resolves such a contact; two atoms on top of each other are a wrong pose.
+_MIN_HYDROGEN_CONTACT = 0.5  # A
+_MAX_CHARGE_REMAINDER = 0.01  # e, rounding of a charge program
+
+
+def _hydrogen_contacts(structure):
+    """Short contacts with a hydrogen (to minimize); any other clash, or a shorter one, stops the assembly."""
+    report = check_geometry_integrity(_pdb_model(structure), max_clashes=len(structure.atoms))
+    for clash in report["clashes"]:
+        if "H" not in clash["elements"] or clash["distance"] < _MIN_HYDROGEN_CONTACT:
+            raise ValueError(
+                f"Clash in the assembled complex: atoms {clash['a']}-{clash['b']} ({'-'.join(clash['elements'])}) at "
+                f"{clash['distance']:.3f} A; choose another pose"
+            )
+    return report["clashes"]
+
+
+def _spread_charge_remainder(structure, information):
+    """Bring a ligand whose charges were rounded to its integer charge, by the same shift on every atom.
+
+    An equal shift keeps equivalent atoms equivalent. More than 0.01 e is not rounding, and stops the assembly.
+    """
+    total = float(sum(atom.charge for atom in structure.atoms))
+    remainder = round(total) - total
+    if abs(remainder) > _MAX_CHARGE_REMAINDER:
+        raise ValueError(f"Ligand charge {total:+.4f} e is too far from an integer to be a rounding remainder")
+    shift = remainder / len(structure.atoms)
+    for atom in structure.atoms:
+        atom.charge += shift
+    information["net_charge"] = float(sum(atom.charge for atom in structure.atoms))
+    information["charge_shift_per_atom"] = shift
+
+
+def _write_component(structure, prefix, radii_label, *, allow_clashes=False):
     parm = pmd.amber.AmberParm.from_structure(structure.copy(pmd.Structure))
     parm.box = None
     parm.parm_data["RADIUS_SET"] = [radii_label]
@@ -624,7 +658,7 @@ def _write_component(structure, prefix, radii_label):
     after = [(a.solvent_radius, a.screen) for a in reread.atoms]
     if not np.allclose(before, after, atol=1e-7, rtol=0):
         raise ValueError("Amber assembly altered GB radii/screens")
-    write_pdb(_pdb_model(reread), pdb, allow_undercoordinated=True)
+    write_pdb(_pdb_model(reread), pdb, allow_undercoordinated=True, allow_clashes=allow_clashes)
     # The shared writer includes a generic construction remark; replace it for
     # these already parameterized inputs without changing ATOM/CONECT records.
     text = pdb.read_text().splitlines(keepends=True)
@@ -644,6 +678,7 @@ def assemble_complex(
     write_solvent_templates=False,
     include_decomp=False,
     salt_molar=0.0,
+    integer_ligand_charge=False,
 ):
     """Merge one complete receptor and one or more simultaneous ligand poses.
 
@@ -682,6 +717,9 @@ def assemble_complex(
     ]
     parts = [item[0] for item in loaded]
     information = [item[1] for item in loaded]
+    if integer_ligand_charge:
+        for part, entry in zip(parts[1:], information[1:], strict=True):
+            _spread_charge_remainder(part, entry)
     contacts = _compatible(parts, information)
     complex_structure = _combine(parts)
     ligands_structure = _combine(parts[1:])
@@ -709,6 +747,7 @@ def assemble_complex(
         raise ValueError("Docking coordinates exceed PDB representation limits")
     if write_solvent_templates:
         validate_template_request(information[0]["radii"], salt_molar)
+    hydrogen_contacts = _hydrogen_contacts(complex_structure)
     output_dir.mkdir(parents=True)
     outputs = {}
     verification = {}
@@ -718,12 +757,12 @@ def assemble_complex(
         ("ligand", ligands_structure, "lig"),
     ]:
         outputs[label], verification[label] = _write_component(
-            structure, output_dir / basename, information[0]["radii_label"]
+            structure, output_dir / basename, information[0]["radii_label"], allow_clashes=True
         )
     individual = []
     for i, part in enumerate(parts[1:], 1):
         files, checked = _write_component(
-            part, output_dir / f"lig_{i:03d}", information[0]["radii_label"]
+            part, output_dir / f"lig_{i:03d}", information[0]["radii_label"], allow_clashes=True
         )
         individual.append(
             {
@@ -742,9 +781,22 @@ def assemble_complex(
         "Poses and GO/graft charge models require scientific validation; assembly is technical preparation only.",
         "Multiple ligands represent simultaneous occupancy; combined MM/GBSA is not a separate affinity for each ligand.",
     ]
-    if abs(net_charge - round(net_charge)) > 1e-4:
+    if hydrogen_contacts:
+        shortest = min(contact["distance"] for contact in hydrogen_contacts)
         warnings.append(
-            "Input partial charges have nonintegral total; preserved without renormalization."
+            f"{len(hydrogen_contacts)} short contact(s) with a hydrogen (shortest {shortest:.2f} A), as docking engines "
+            "ignore nonpolar hydrogens: minimize the complex before dynamics or a single-point energy."
+        )
+    if abs(net_charge - round(net_charge)) > 1e-4:
+        culprits = [
+            f"{'receptor' if i == 0 else f'ligand {i}'} {entry['net_charge']:+.4f} e"
+            for i, entry in enumerate(information)
+            if abs(entry["net_charge"] - round(entry["net_charge"])) > 1e-4
+        ]
+        warnings.append(
+            f"Input partial charges have nonintegral total ({'; '.join(culprits)}); preserved without renormalization. "
+            "antechamber leaves a few 0.001 e by rounding and gmx grompp then stops with a net-charge warning: "
+            "--integer-ligand-charge spreads such a remainder over the ligand."
         )
     result = {
         "schema_version": 1,
@@ -767,6 +819,7 @@ def assemble_complex(
         "net_charge": net_charge,
         "radii_set": information[0]["radii"],
         "contacts": contacts,
+        "hydrogen_contacts": hydrogen_contacts,
         "cross_component_bonds": 0,
         "roundtrip_verified": verification,
         "gbsa": {

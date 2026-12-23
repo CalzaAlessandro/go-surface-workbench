@@ -509,3 +509,19 @@ def test_gnina_rejects_pose_with_missing_ligand_heavy_atoms(tmp_path):
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["status"] == "failed"
     assert manifest["docking_completed"] is False
+
+
+def test_vina_output_with_several_poses_is_read_from_the_first_one(tmp_path):
+    boxes, receptor, ligand, _ = _inputs(tmp_path)
+    fake = tmp_path / "fake-vina"
+    pose = "ATOM      1 C    LIG     1       0.000   0.000   0.000  0.00  0.00    0.000 C"
+    lines = "".join(f"MODEL {n}\nREMARK VINA RESULT: {-9.0 + n} 0.0 0.0\n{pose}\nENDMDL\n" for n in (1, 2, 3))
+    fake.write_text(
+        "#!/usr/bin/env python3\nimport sys\nfrom pathlib import Path\n"
+        f"Path(sys.argv[sys.argv.index('--out')+1]).write_text({lines!r})\n"
+    )
+    fake.chmod(0o755)
+    out = tmp_path / "dock"
+    manifest = dock_boxes(boxes, receptor, ligand, out, vina=str(fake), cpus=1, runs=1, run=True)
+    assert manifest["docking_completed"] is True
+    assert (out / "summary.csv").read_text().splitlines()[1].split(",")[1] == "-8.0"

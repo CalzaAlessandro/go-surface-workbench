@@ -600,6 +600,10 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--charges-json", type=Path)
         parser.add_argument("--reference-dir", type=Path)
         parser.add_argument("--cutoff-nm", type=float, default=None)
+        parser.add_argument(
+            "--water", choices=("opc", "tip3p", "tip4pew"),
+            help="Also define this water and its Na+/Cl- in the .top, for gmx solvate, grompp and genion",
+        )
     elif stage == "openmm":
         parser.add_argument("--topology", type=Path)
         parser.add_argument("--coordinates", type=Path)
@@ -681,6 +685,10 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             action="append",
             help="One ordered pre-docking reference per ligand, for SDF stereo validation",
         )
+        parser.add_argument(
+            "--integer-ligand-charge", action="store_true",
+            help="Spread a rounding remainder of up to 0.01 e (antechamber) evenly over the atoms of each ligand",
+        )
         parser.add_argument("--output-dir", required=True, type=Path)
         _add_solvent_template_arguments(parser)
     elif stage == "snapshot":
@@ -752,9 +760,15 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
     elif stage == "solvate":
         parser.add_argument("--topology", required=True, type=Path, help="Dry Amber prmtop (sheet or complex)")
         parser.add_argument(
-            "--coordinates", required=True, type=Path,
+            "--coordinates", type=Path,
             help="Matching restart, built or relaxed; a periodic cell is taken from here",
         )
+        parser.add_argument(
+            "--leap-topology", type=Path,
+            help="System that LEaP solvated around the same solute: keep its water, ions and box, and put the "
+            "parameters of --topology back into the solute (with --leap-coordinates, instead of --coordinates)",
+        )
+        parser.add_argument("--leap-coordinates", type=Path)
         parser.add_argument("--output-dir", required=True, type=Path)
         _add_solvation_arguments(parser, optional=False)
         parser.add_argument("--ion-seed", type=int, default=0, help="Seed for the ion positions (default: 0)")
@@ -2010,8 +2024,17 @@ def _update_preset_provenance(provenance: dict, recipe: dict, model: dict) -> di
 
 def _solvate(args: argparse.Namespace) -> dict:
     """Water and ions around a system that already has its Amber files."""
-    from .solvate import DEFAULT_ION_MOLAR, solvate_existing
+    from .solvate import DEFAULT_ION_MOLAR, restore_solute, solvate_existing
 
+    if args.leap_topology or args.leap_coordinates:
+        unused = (args.coordinates, args.water, args.buffer, args.box, args.ion_conc, args.pmemd_periodic)
+        if not (args.leap_topology and args.leap_coordinates) or any(value is not None for value in unused):
+            raise ValueError("--leap-topology needs --leap-coordinates and no other solvation option: "
+                             "water, ions and box are those of the LEaP system")
+        result = restore_solute(args.topology, args.leap_topology, args.leap_coordinates, args.output_dir)
+        return {"status": "SOLUTE_RESTORED", **result, "output_dir": str(args.output_dir)}
+    if args.coordinates is None:
+        raise ValueError("--coordinates is required (or --leap-topology with --leap-coordinates)")
     result = solvate_existing(
         args.topology, args.coordinates, args.output_dir, water=args.water or "opc", buffer=args.buffer, box=args.box,
         ion_molar=DEFAULT_ION_MOLAR if args.ion_conc is None else args.ion_conc,
@@ -2098,6 +2121,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             write_solvent_templates=args.write_solvent_templates,
             include_decomp=args.include_decomp,
             salt_molar=args.salt_molar,
+            integer_ligand_charge=args.integer_ligand_charge,
         )
         result["output_dir"] = str(args.output_dir)
         return result
@@ -2422,7 +2446,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
         if args.model is not None:
             from .periodic_topology import export_periodic_gromacs
 
-            return export_periodic_gromacs(
+            result = export_periodic_gromacs(
                 _read(args.model),
                 args.output_prefix,
                 preset=args.preset or DEFAULT_AMBER_PRESET,
@@ -2431,9 +2455,16 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
                 reference_dir=args.reference_dir,
                 cutoff_nm=args.cutoff_nm,
             )
-        from .topology import export_gromacs
+        else:
+            from .topology import export_gromacs
 
-        return export_gromacs(args.topology, args.coordinates, args.output_prefix)
+            result = export_gromacs(args.topology, args.coordinates, args.output_prefix)
+        if args.water:
+            from .solvate import add_gromacs_water
+
+            result["water"] = add_gromacs_water(result["top"], args.water)
+            Path(result["manifest"]).write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+        return result
     if stage == "openmm":
         if args.model is not None:
             from .periodic_topology import export_periodic_openmm

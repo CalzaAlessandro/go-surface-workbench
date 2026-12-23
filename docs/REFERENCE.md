@@ -716,9 +716,31 @@ that already has water (extract the solute with `snapshot`) and a finite molecul
 (`cpptraj autoimage`). With `--pmemd-periodic` the sheet must be the first molecule. A solute with CMAP terms (ff19SB
 proteins) gets Amber files only.
 
-Do not solvate with LEaP alone. LEaP cannot read a prmtop; it rebuilds the sheet from atom types and loses the
-averaged impropers and, in `gaff2_v4-candidate`, the bond-by-bond lengths. On one distorted flake the
-energy moved by 1 kcal/mol with `gaff2_v3.0.1` and by 6 with the candidate.
+**With LEaP.** LEaP cannot read a prmtop. It rebuilds the sheet from atom types and loses the averaged impropers and,
+in `gaff2_v4-candidate`, the bond-by-bond lengths: on one distorted flake the energy moved by 1 kcal/mol with
+`gaff2_v3.0.1` and by 6 with the candidate. Use LEaP for the water, ions or box shape (`solvateOct`), then put the exact
+solute back. The atoms must be the same and in the same order; finite solutes only:
+
+```bash
+uv run python go.py solvate --topology go.prmtop --leap-topology leap.prmtop \
+  --leap-coordinates leap.inpcrd --output-dir restored
+```
+
+In LEaP, call `addIonsRand` after `solvateBox` or `solvateOct`.
+
+**With GROMACS.** `gromacs --water opc|tip3p|tip4pew` writes the water, Na⁺ and Cl⁻ definitions into the topology without
+adding molecules. Finite sheets, ribbons and periodic sheets are all accepted. `gmx` then fills the box:
+
+```bash
+uv run python go.py gromacs --topology go.prmtop --coordinates go.inpcrd --output-prefix gmx/go --water opc
+cd gmx
+gmx solvate -cp go.gro -cs tip4p.gro -p go.top -o wet.gro     # spc216.gro for tip3p
+gmx grompp -f ions.mdp -c wet.gro -p go.top -o ions.tpr -maxwarn 1   # warns: net charge, not yet neutral
+gmx genion -s ions.tpr -p go.top -o ready.gro -pname NA -nname CL -neutral -conc 0.15
+```
+
+A dry sheet or ribbon has a cell that is only as thick as its vacuum layer: set the water thickness first with
+`gmx editconf -box`, and change only the non-periodic edges.
 
 **Box size and engines.** Every engine needs every box edge to stay above a multiple of the cutoff
 during the whole run, and the starting box shrinks during equilibration (measured: about 3% per edge
@@ -854,6 +876,11 @@ cell parameters (`null` if absent) without inferring missing bonds or formal cha
 It identifies basal `EPX` epoxides matching expected local graph patterns. Amber topologies
 do not store bond orders: numerical import does not guess chemical hybridization.
 
+A docked pose may place a ligand hydrogen close to the sheet, because Vina ignores nonpolar hydrogens. Such contacts are
+listed in the manifest (`hydrogen_contacts`) with a warning to minimize first. Heavy atoms on top of each other are
+refused. When the ligand charges sum to an integer only within rounding (for example −0.003 e), `--integer-ligand-charge`
+spreads the remainder evenly over the ligand atoms; the default leaves the charges as given.
+
 ### Decomposition views
 
 `idecomp` reports one row per residue. A *decomposition view* is a copy of a prmtop in
@@ -878,6 +905,20 @@ several residues with the same name: add the rows listed in `*_groups.csv`. A co
 graft is part of the receptor and appears only as per-residue terms. A view is refused
 when a new group label is already a residue name of the input topology, even one that
 the same template renames, so that a residue mask can never select other atoms too.
+
+A view has more residues than the simulated system. `MMPBSA.py` therefore cannot take the solvated topology (`-sp`)
+together with views: it stops with "NATOM mismatch". Strip water and ions from the trajectory first:
+
+```bash
+cpptraj -p solvated/go_solv.prmtop <<'EOF'
+trajin md.nc
+autoimage
+strip :WAT,Na+,Cl-
+trajout dry.nc
+EOF
+MMPBSA.py -O -i solvent_templates/mmpbsa_gb2_decomp.in -cp view/compl_decomp.prmtop -rp view/rec_decomp.prmtop \
+  -lp view/lig_decomp.prmtop -y dry.nc -o gb.dat -do decomp.dat
+```
 
 ## Charge Derivation: Audits & Validation
 

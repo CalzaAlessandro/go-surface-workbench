@@ -496,3 +496,53 @@ def test_stretched_ligand_bond_rejected_before_assembly(tmp_path):
     with pytest.raises(ValueError, match="Implausible.*bond"):
         assemble_complex(rec, rc, [lig], [lc], out)
     assert not out.exists()
+
+
+def _moved(path, source, atom, position):
+    parm = pmd.load_file(str(source[0]), xyz=str(source[1]))
+    xyz = np.array(parm.coordinates)
+    xyz[atom] = position
+    parm.coordinates = xyz
+    parm.save(str(path))
+    return path
+
+
+def test_short_hydrogen_contact_of_a_pose_is_reported_and_atoms_on_top_are_refused(tmp_path):
+    rec, rc = methane(tmp_path, "rec")
+    ligand = methane(tmp_path, "lig", (0, 0, 5))
+    xyz = np.array(pmd.load_file(str(ligand[0]), xyz=str(ligand[1])).coordinates)
+    for distance, name in ((0.75, "close"), (0.3, "on_top")):
+        direction = np.array([0.0, 0.0, 1.0]) if name == "close" else np.array([1.0, 0.0, 0.0])
+        near = xyz[1] + distance * np.cross(direction, xyz[1] - xyz[0]) / np.linalg.norm(
+            np.cross(direction, xyz[1] - xyz[0]))
+        pose = _moved(tmp_path / f"{name}.rst7", ligand, 2, near)
+        if name == "close":
+            result = assemble_complex(rec, rc, [ligand[0]], [pose], tmp_path / name)
+            assert len(result["hydrogen_contacts"]) >= 1
+            assert any("minimize the complex" in text for text in result["gbsa"]["warnings"])
+        else:
+            with pytest.raises(ValueError, match="choose another pose"):
+                assemble_complex(rec, rc, [ligand[0]], [pose], tmp_path / name)
+            assert not (tmp_path / name).exists()
+
+
+def test_rounding_remainder_of_a_ligand_is_spread_only_on_request(tmp_path):
+    rec, rc = methane(tmp_path, "rec")
+    lig, lc = methane(tmp_path, "lig", (0, 0, 5))
+    parm = pmd.load_file(str(lig), xyz=str(lc))
+    parm.atoms[0].charge -= 0.003
+    parm.remake_parm()
+    parm.save(str(lig), overwrite=True)
+    kept = assemble_complex(rec, rc, [lig], [lc], tmp_path / "kept")
+    assert kept["net_charge"] == pytest.approx(-0.003, abs=1e-6)
+    assert any("ligand 1 -0.0030 e" in text for text in kept["gbsa"]["warnings"])
+    fixed = assemble_complex(rec, rc, [lig], [lc], tmp_path / "fixed", integer_ligand_charge=True)
+    before = [a.charge for a in pmd.load_file(kept["ligand_topology"]).atoms]
+    after = [a.charge for a in pmd.load_file(fixed["ligand_topology"]).atoms]
+    assert sum(after) == pytest.approx(0.0, abs=1e-6)
+    np.testing.assert_allclose(np.subtract(after, before), 0.0006, atol=1e-6)
+    parm.atoms[0].charge -= 0.05
+    parm.remake_parm()
+    parm.save(str(lig), overwrite=True)
+    with pytest.raises(ValueError, match="too far from an integer"):
+        assemble_complex(rec, rc, [lig], [lc], tmp_path / "wrong", integer_ligand_charge=True)

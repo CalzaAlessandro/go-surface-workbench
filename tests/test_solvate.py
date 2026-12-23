@@ -11,6 +11,7 @@ import pytest
 from scipy.spatial import cKDTree
 
 from go_builder.build import build_sheet
+from go_builder.cli import main
 from go_builder.periodic_topology import export_periodic_amber
 from go_builder.pmemd_periodic import FROZEN_MASS, crosses_boundary, write_pmemd_periodic_inputs
 from go_builder.solvate import (
@@ -20,20 +21,25 @@ from go_builder.solvate import (
     WATER_MODELS,
     _box_warnings,
     _place_virtual_sites,
+    _template_molecule,
     _water_itp,
+    add_gromacs_water,
     choose_ion_sites,
     covalent_repeats,
     engine_limits,
     ion_counts,
+    make_water_templates,
     periodic_cell_xy,
     plan_box,
     remove_overlaps,
+    restore_solute,
     solvate_amber,
     solvate_existing,
     tile_water,
     validate_solvation_request,
 )
 from go_builder.topology import prepare_amber
+from go_builder.water_definitions import WATER_DEFINITIONS
 
 PERIODIC = {
     "nx": 12, "ny": 14, "seed": 3, "pbc": [True, True, False], "vacuum": 30, "faces": "both",
@@ -518,3 +524,77 @@ def test_pmemd_periodic_labels_charged_exclusions_crossing_the_cell(tmp_path):
                                          tmp_path / "pm", cut=8.0)
     assert result["charged_exclusions_across_cell"] == 10
     assert any("exclusions" in msg for msg in result["warnings"])
+
+
+def test_solvated_topology_keeps_the_name_of_the_gb_radii(tmp_path, water_templates):
+    dry = prepare_amber(build_sheet(FINITE), tmp_path / "dry", preset="gaff2_v3.0.1", radii="mbondi2", run=True)
+    wet = solvate_existing(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip3p",
+                           template_dir=water_templates)
+    label = pmd.load_file(wet["files"]["prmtop"]).parm_data["RADIUS_SET"]
+    assert "mbondi2" in " ".join(label)
+
+
+def test_dry_gromacs_topology_accepts_water_definitions(tmp_path):
+    dry = export_periodic_amber(build_sheet(RIBBONS["x"]), tmp_path / "dry")
+    from go_builder.periodic_topology import export_periodic_gromacs
+
+    out = export_periodic_gromacs(build_sheet(RIBBONS["x"]), tmp_path / "gmx" / "go")
+    for number, water in enumerate(("opc", "tip3p", "tip4pew")):
+        top = tmp_path / "gmx" / f"w{number}.top"
+        top.write_text(Path(out["top"]).read_text().replace('"go.itp"', f'"w{number}.itp"'))
+        steps = add_gromacs_water(top, water)["gromacs_steps"]
+        text = top.read_text()
+        assert text.index(f"OW_{water}") < text.index("#include") < text.index("SOL  2") < text.index("[ system ]")
+        assert "SOL" not in text.split("[ molecules ]")[1] and "genion" in steps[2]
+        with pytest.raises(ValueError, match="Unexpected layout"):
+            add_gromacs_water(top, water)
+    assert dry["atom_count"]
+
+
+@pytest.mark.skipif(not AMBERTOOLS, reason="AmberTools unavailable")
+@pytest.mark.parametrize("water", ["opc", "tip3p", "tip4pew"])
+def test_stored_water_definitions_are_those_of_ambertools(tmp_path, water):
+    make_water_templates(tmp_path, water)
+    box, ions = (pmd.load_file(str(tmp_path / f"{name}.prmtop")) for name in ("box", "ions"))
+    ion = {round(r.atoms[0].charge): _template_molecule(r) for r in ions.residues}
+    types, molecules = _water_itp(water, _template_molecule(box.residues[0]), ion[1], ion[-1])
+    assert WATER_DEFINITIONS[water] == ("\n".join(types) + "\n", molecules)
+
+
+def test_solute_parameters_are_restored_in_a_system_built_elsewhere(tmp_path, water_templates):
+    dry = prepare_amber(build_sheet(FINITE), tmp_path / "dry", preset="gaff2_v4-candidate", run=True)
+    wet = solvate_existing(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip3p",
+                           template_dir=water_templates)
+    exact = pmd.load_file(dry["topology"])
+    n = len(exact.atoms)
+    # What LEaP loses: here every bond and torsion of the solute is altered on purpose.
+    changed = pmd.load_file(wet["files"]["prmtop"], xyz=wet["files"]["inpcrd"])
+    altered = {id(b.type): b.type for b in changed.bonds if b.atom1.idx < n}
+    altered |= {id(d.type): d.type for d in changed.dihedrals}
+    for kind in altered.values():
+        if hasattr(kind, "req"):
+            kind.req += 0.02
+        else:
+            kind.phi_k *= 1.5
+    changed.remake_parm()
+    changed.save(str(tmp_path / "leap.prmtop"))
+    result = restore_solute(dry["topology"], tmp_path / "leap.prmtop", wet["files"]["inpcrd"], tmp_path / "back")
+    back = pmd.load_file(result["files"]["prmtop"], xyz=result["files"]["inpcrd"])
+    first = pmd.load_file(wet["files"]["prmtop"], xyz=wet["files"]["inpcrd"])
+    assert list(_terms(back)) == [pytest.approx(term, abs=1e-6) for term in _terms(first)]
+    np.testing.assert_allclose([b.type.req for b in back.bonds], [b.type.req for b in first.bonds], atol=1e-6)
+    np.testing.assert_allclose(back.coordinates, first.coordinates, atol=1e-5)
+    np.testing.assert_allclose(back.box, first.box, atol=1e-4)
+    with pytest.raises(ValueError, match="not the atoms of this topology"):
+        other = prepare_amber(build_sheet({**FINITE, "seed": 5}), tmp_path / "other", preset="gaff2_v4-candidate",
+                              run=True)
+        restore_solute(other["topology"], tmp_path / "leap.prmtop", wet["files"]["inpcrd"], tmp_path / "bad")
+    assert not (tmp_path / "bad").exists()
+
+
+def test_solvate_command_refuses_mixed_requests(tmp_path, capsys):
+    common = ["--topology", "a", "--output-dir", str(tmp_path / "x")]
+    assert main("solvate", common) == 1
+    assert "--coordinates is required" in capsys.readouterr().err
+    assert main("solvate", [*common, "--leap-topology", "b", "--leap-coordinates", "c", "--water", "opc"]) == 1
+    assert "no other solvation option" in capsys.readouterr().err

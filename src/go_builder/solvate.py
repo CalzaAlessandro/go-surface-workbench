@@ -551,6 +551,20 @@ def _load_amber_pair(topology, coordinates, *, cell_from_restart=False):
     return dry, xyz
 
 
+def _keep_radius_label(dry, wet) -> None:
+    """Carry the name of the GB radii over: ParmEd keeps the radii and drops the label.
+
+    ``snapshot`` and ``complex`` need it to dock on a frame of the solvated run and start again.
+    """
+    label = dry.parm_data.get("RADIUS_SET")
+    if label:
+        wet.parm_data["RADIUS_SET"] = list(label)
+    before = [(atom.solvent_radius, atom.screen) for atom in dry.atoms]
+    after = [(atom.solvent_radius, atom.screen) for atom in wet.atoms[: len(dry.atoms)]]
+    if not np.allclose(before, after, atol=1e-6, rtol=0):
+        raise ValueError("Solvation changed the GB radii of the solute")
+
+
 def solvate_amber(
     topology,
     coordinates,
@@ -652,6 +666,7 @@ def solvate_amber(
     amber = pmd.amber.AmberParm.from_structure(_detach_extra_point_children(combined))
     if [a.name for a in amber.atoms] != names:
         raise ValueError("ParmEd reordered atoms while assembling the solvated topology")
+    _keep_radius_label(dry, amber)
 
     output_dir.mkdir(parents=True)
     try:
@@ -811,4 +826,116 @@ def solvate_existing(topology, coordinates, output_dir, *, water="opc", buffer=N
     )
     result["n_solute_atoms"] = len(dry.atoms)
     result["n_periodic_atoms"] = len(members)
+    return result
+
+
+def add_gromacs_water(top, water) -> dict:
+    """Define a water model and its ions in a dry GROMACS topology of the builder; no molecule is added.
+
+    ``gmx solvate -p`` and ``gmx genion -p`` then append SOL, NA and CL to ``[ molecules ]``.
+    """
+    from .water_definitions import WATER_DEFINITIONS
+
+    if water not in WATER_DEFINITIONS:
+        raise ValueError(f"Unsupported water model {water!r}; expected one of {tuple(WATER_DEFINITIONS)}")
+    types, molecules = WATER_DEFINITIONS[water]
+    top = Path(top)
+    text = top.read_text()
+    include, system = f'#include "{top.with_suffix(".itp").name}"\n', "[ system ]"
+    if text.count(include) != 1 or text.count(system) != 1 or "[ moleculetype ]" in text:
+        raise ValueError(f"Unexpected layout of the GROMACS topology {top}")
+    text = text.replace(include, f"; {water} water and its ions, from AmberTools\n{types}\n{include}")
+    top.write_text(text.replace(system, f"{molecules}\n{system}"))
+    return {
+        "water_model": water,
+        "ion_parameters": WATER_MODELS[water][2],
+        "gromacs_steps": [
+            f"gmx solvate -cp {top.stem}.gro -cs {'spc216.gro' if water == 'tip3p' else 'tip4p.gro'} "
+            f"-p {top.name} -o solv.gro",
+            f"gmx grompp -f ions.mdp -c solv.gro -p {top.name} -o ions.tpr",
+            f"gmx genion -s ions.tpr -p {top.name} -o ionized.gro -pname NA -nname CL -neutral -conc 0.15",
+        ],
+    }
+
+
+def restore_solute(topology, solvated_topology, solvated_coordinates, output_dir) -> dict:
+    """Put the parameters of ``topology`` back into a system that LEaP built around the same solute.
+
+    LEaP rebuilds the sheet from atom types and loses the averaged impropers and the bond-by-bond lengths.
+    Water, ions, box and every coordinate come from the LEaP system. The solute atoms must be the first
+    ones there; their order inside each residue may differ.
+    """
+    import parmed as pmd
+
+    from .topology import _verify_standard_lorentz_berthelot_lj
+
+    output_dir = Path(output_dir).resolve()
+    if output_dir.exists():
+        raise FileExistsError(f"Choose a fresh solvation output directory: {output_dir}")
+    dry = pmd.load_file(str(topology))
+    wet, xyz = _load_amber_pair(solvated_topology, solvated_coordinates)
+    if wet.box is None:
+        raise ValueError("The LEaP system has no periodic box: solvate it with solvateBox or solvateOct")
+    for part in (dry, wet):
+        _verify_standard_lorentz_berthelot_lj(part, target="solvated")
+    n = len(dry.atoms)
+    key = [(atom.residue.idx, atom.residue.name, atom.name, atom.atomic_number) for atom in dry.atoms]
+    where = {(a.residue.idx, a.residue.name, a.name, a.atomic_number): a.idx for a in wet.atoms[:n]}
+    if len(set(key)) != n or set(key) != set(where):
+        raise ValueError("The first atoms of the LEaP system are not the atoms of this topology "
+                         "(residue number, residue name, atom name)")
+    order = [where[item] for item in key]
+    if any((bond.atom1.idx < n) != (bond.atom2.idx < n) for bond in wet.bonds):
+        raise ValueError("The LEaP system has bonds between the solute and other molecules")
+    position = {old: new for new, old in enumerate(order)}
+    bonds = sorted(tuple(sorted((b.atom1.idx, b.atom2.idx))) for b in dry.bonds)
+    leap_bonds = sorted(
+        tuple(sorted((position[b.atom1.idx], position[b.atom2.idx]))) for b in wet.bonds if b.atom1.idx < n
+    )
+    if bonds != leap_bonds:
+        raise ValueError("The LEaP system bonds the solute atoms differently")
+    solute = dry.copy(pmd.Structure)
+    rest = _detach_extra_point_children(wet)[list(range(n, len(wet.atoms)))]
+    combined = _detach_extra_point_children(solute + _detach_extra_point_children(rest))
+    positions = np.vstack([xyz[order], xyz[n:]])
+    combined.coordinates, combined.box = positions, list(wet.box)
+    amber = pmd.amber.AmberParm.from_structure(_detach_extra_point_children(combined))
+    names = [atom.name for atom in dry.atoms] + [atom.name for atom in wet.atoms[n:]]
+    if [atom.name for atom in amber.atoms] != names:
+        raise ValueError("ParmEd reordered atoms while restoring the solute")
+    _keep_radius_label(dry, amber)
+    output_dir.mkdir(parents=True)
+    try:
+        paths = {kind: output_dir / f"go_solv.{kind}" for kind in ("prmtop", "inpcrd")}
+        amber.save(str(paths["prmtop"]))
+        amber.coordinates, amber.box = positions, combined.box
+        amber.save(str(paths["inpcrd"]), format="rst7")
+        check = pmd.load_file(str(paths["prmtop"]), xyz=str(paths["inpcrd"]))
+        for start, stop, source in ((0, n, dry.atoms), (n, len(names), wet.atoms[n:])):
+            found = [(a.charge, a.rmin, a.epsilon) for a in check.atoms[start:stop]]
+            if not np.allclose(found, [(a.charge, a.rmin, a.epsilon) for a in source], atol=1e-6, rtol=0):
+                raise ValueError("Restoring the solute changed charges or Lennard-Jones parameters")
+        for kind in ("bonds", "angles", "dihedrals", "cmaps"):
+            kept = sum(1 for term in getattr(wet, kind) if term.atom1.idx >= n)
+            if len(getattr(check, kind)) != len(getattr(dry, kind)) + kept:
+                raise ValueError(f"Restoring the solute changed the number of {kind}")
+        if not np.allclose(check.box, wet.box, atol=1e-4, rtol=0) or check.ptr("IFBOX") != wet.ptr("IFBOX"):
+            raise ValueError("Restoring the solute changed the box")
+    except Exception:
+        shutil.rmtree(output_dir, ignore_errors=True)
+        raise
+    charge = float(sum(atom.charge for atom in check.atoms))
+    result = {
+        "source": "LEaP system with the solute parameters restored",
+        "solute_topology": str(Path(topology).resolve()),
+        "leap_topology": str(Path(solvated_topology).resolve()),
+        "n_solute_atoms": n,
+        "n_atoms": len(names),
+        "box_angstrom_degrees": [round(float(v), 4) for v in check.box],
+        "net_charge": round(charge, 4),
+        "warnings": [f"the system is not neutral ({charge:+.2f} e)"] if abs(charge) > 0.05 else [],
+        "state": "unequilibrated: minimize, then equilibrate density before production",
+        "files": {kind: str(path) for kind, path in paths.items()},
+    }
+    (output_dir / "solvation.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
