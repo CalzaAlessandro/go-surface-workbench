@@ -4,7 +4,8 @@ A preset may ship ``BOND_RULE.json`` beside its frcmod. The frcmod still gives r
 pair of atom types; the rule adds to r0, and multiplies K, bond by bond:
 
 - aromatic C-C (both carbons ``ga`` or ``gb``): ``offset + slope * (P - P_ref)``, with P the Hueckel
-  bond order of the sheet's own pi network;
+  bond order of the sheet's own pi network. The ring carbons of phenol, ether and lactone (``g2``,
+  ``g5``, ``gv``) belong to that network, with one electron each like the others;
 - C-C between an sp3 carbon and another sp3 or an aromatic carbon, outside the epoxide ring: one
   shift per class;
 - epoxide C-C: r0 shift and K factor by the number of oxygenated carbons bonded to the pair, and for
@@ -15,7 +16,11 @@ pair of atom types; the rule adds to r0, and multiplies K, bond by bond:
 
 "Oxygenated" means an sp3 carbon that carries OH or an epoxide oxygen. A C=O carbon does not count:
 no molecule in the fit has one beside an sp3 carbon. That C-C bond, and every bond of an epoxide with
-a C-H ring carbon (sheet or pore edge), keep the frcmod values: see ``OUTSIDE_FIT``.
+a C-H ring carbon (sheet or pore edge), keep the frcmod values: see ``OUTSIDE_FIT``. So does every
+bond with an atom of a phenol, ether, lactone or lactol, ring bonds included. One exception: the bond
+between a ``ga``/``gb`` ring carbon and the CH2 of a five-membered lactone takes the sp3-aromatic shift,
+as in the study these terms come from. The sp3 carbons of lactone and lactol carry an oxygen and count
+as oxygenated for the epoxides and hydroxyls near them.
 
 The same rule and numbers serve finite and covalently periodic sheets. Coordinates never enter.
 LEaP and the static force-field files look bonds up by atom type and cannot express any of this.
@@ -30,7 +35,14 @@ from typing import Any
 
 import numpy as np
 
-AROMATIC_TYPES = ("ga", "gb")
+AROMATIC_TYPES = ("ga", "gb", "g2", "g5", "gv")
+# Atom types that only an added edge group has. A bond between two groups counts for the first one here.
+GROUP_TYPES = {
+    "phenol": ("g2", "g3", "g4"),
+    "ether": ("g5", "g7", "gf"),
+    "lactone": ("gl", "gn", "gs", "gv", "g8", "g9"),
+    "lactol": ("k1", "k2", "k3", "k4", "k5", "k6", "k7"),
+}
 # Bond orders of an infinite pi network are summed over a Gamma-centred mesh that is at least this
 # long in real space; 80 A leaves less than 1e-5 A in r0 (tests/test_bond_rules.py).
 K_MESH_LENGTH_A = 80.0
@@ -44,7 +56,9 @@ CARBONYL, EDGE_EPOXIDE = "C-C:sp3-carbonyl", "epoxide:edge"
 OUTSIDE_FIT = {
     CARBONYL: "join an sp3 carbon to a C=O carbon; C=O does not count as an oxygenated neighbour",
     EDGE_EPOXIDE: "belong to edge epoxides (a ring carbon with H)",
+    **{f"group:{g}": f"belong to {g} groups" for g in GROUP_TYPES},
 }
+LACTONE_CH2 = "group:lactone_ring-CH2"  # outside the fit too, but with the sp3-sp2 shift
 
 _SHAPE: dict[str, dict[str, Any]] = {
     "aromatic_CC": dict.fromkeys(("offset_A", "slope_A", "reference_order", "kT_beta")),
@@ -55,6 +69,23 @@ _SHAPE: dict[str, dict[str, Any]] = {
     "epoxide_CO_shift_A": dict.fromkeys(("common", "asymmetry")),
     "hydroxyl_CO_shift_A": dict.fromkeys(("no_neighbour", "one_neighbour", "crowded")),
 }
+
+
+def outside_fit_notice(counts: dict[str, int]) -> str:
+    """What to tell the user about the bonds of each class that no molecule of the fit has; may be empty."""
+    parts = []
+    kept = [f"{counts[c]} bond(s) {text}" for c, text in OUTSIDE_FIT.items() if c in counts]
+    if kept:
+        parts.append("outside the fit of the bond rule, kept at the values of the atom types: " + "; ".join(kept))
+    if LACTONE_CH2 in counts:
+        parts.append(f"Also outside the fit: {counts[LACTONE_CH2]} bond(s) between a ring carbon and the CH2 of a "
+                     "lactone, given the shift of other sp3-aromatic bonds")
+    weak = [g for g in ("phenol", "ether", "lactone") if f"group:{g}" in counts]
+    if weak:
+        parts.append(f"The charges of {', '.join(weak)} bind water too weakly")
+    if "group:lactol" in counts:
+        parts.append("The lactol terms are provisional, and its charges bind water too weakly in TIP3P")
+    return ". ".join(parts)
 
 
 def _unique(pairs):
@@ -382,6 +413,7 @@ def bond_adjustments(
     sp3 = [carbon[i] and len(adj[i]) == 4 for i in range(n)]
     oxygenated = [sp3[i] and any(oxygen[k] for k in adj[i]) for i in range(n)]
     aromatic = [t in AROMATIC_TYPES for t in atom_types]
+    group = [next((g for g, types in GROUP_TYPES.items() if t in types), None) for t in atom_types]
     partner: dict[int, int] = {}
     for o in range(n):
         if oxygen[o] and len(adj[o]) == 2:
@@ -405,8 +437,17 @@ def bond_adjustments(
     sp3_shift, co, oh = rule["sp3_CC_shift_A"], rule["epoxide_CO_shift_A"], rule["hydroxyl_CO_shift_A"]
     out: list[tuple[str, float, float]] = [("type", 0.0, 1.0)] * len(bonds)
     pi_bonds = []
+    kept = set()
     for number, (i, j, _) in enumerate(bonds):
-        if carbon[i] and carbon[j]:
+        if aromatic[i] and aromatic[j]:
+            pi_bonds.append(number)
+        if (group[i] or group[j]) and "H" not in (elements[i], elements[j]):
+            kept.add(number)
+            if {atom_types[i], atom_types[j]} in ({"g8", "ga"}, {"g8", "gb"}):
+                out[number] = (LACTONE_CH2, sp3_shift["sp3-sp2"], 1.0)
+            else:
+                out[number] = ("group:" + next(g for g in GROUP_TYPES if g in (group[i], group[j])), 0.0, 1.0)
+        elif carbon[i] and carbon[j]:
             if partner.get(i) == j and i in edge_epoxide:
                 out[number] = (EDGE_EPOXIDE, 0.0, 1.0)
             elif partner.get(i) == j:
@@ -414,8 +455,6 @@ def bond_adjustments(
                 key = level[min(2, count)] if count else "isolated_oxygen_near" if oxygen_near(i, j) else "isolated"
                 term = rule["epoxide_CC"][key]
                 out[number] = (f"epoxide_CC:{key}", term["r0_shift_A"], term["k_factor"])
-            elif aromatic[i] and aromatic[j]:
-                pi_bonds.append(number)
             elif sp3[i] and sp3[j]:
                 out[number] = ("sp3_CC:sp3-sp3", sp3_shift["sp3-sp3"], 1.0)
             elif (sp3[i] and aromatic[j]) or (sp3[j] and aromatic[i]):
@@ -451,5 +490,7 @@ def bond_adjustments(
             kT=arom["kT_beta"],
         )
         for b, p in zip(mine, order, strict=True):
+            if b in kept:
+                continue
             out[b] = ("aromatic_CC", arom["offset_A"] + arom["slope_A"] * (float(p) - arom["reference_order"]), 1.0)
     return out

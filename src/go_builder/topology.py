@@ -36,6 +36,7 @@ from .ff_v3 import (
     assign_gaff2_v3,
     assign_gaff2_v31,
     assign_gaff2_v32,
+    assignment_preset,
     base_preset,
     compute_l0_v2_charges,
     graft_preset_error,
@@ -329,11 +330,9 @@ def prepare_amber(
 
     base = base_preset(resolved_preset)
     if base in ("gaff2_v3", *EDGE_PRESETS):
-        verify_fn, assign_fn = {
-            "gaff2_v3": (verify_v3_bundle, assign_gaff2_v3),
-            "gaff2_v3.1": (verify_v31_bundle, assign_gaff2_v31),
-            "gaff2_v3.2": (verify_v32_bundle, assign_gaff2_v32),
-        }[base]
+        verify_fn = {"gaff2_v3": verify_v3_bundle, "gaff2_v3.1": verify_v31_bundle, "gaff2_v3.2": verify_v32_bundle}[base]
+        assign_fn = {"gaff2_v3": assign_gaff2_v3, "gaff2_v3.1": assign_gaff2_v31, "gaff2_v3.2": assign_gaff2_v32}[
+            base if parameter_templates is not None else assignment_preset(model, resolved_preset)]
         from .periodic_topology import load_v3_frcmod_parameters
 
         bundle = verify_fn(reference_dir, preset=resolved_preset)

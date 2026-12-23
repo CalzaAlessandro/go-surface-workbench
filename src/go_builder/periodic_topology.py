@@ -25,7 +25,7 @@ from typing import Any
 
 import numpy as np
 
-from .bond_rules import OUTSIDE_FIT, bond_adjustments, parse_bond_rule
+from .bond_rules import bond_adjustments, outside_fit_notice, parse_bond_rule
 from .ff_v3 import (
     BOND_RULE_PRESETS,
     DEFAULT_AMBER_PRESET,
@@ -35,6 +35,7 @@ from .ff_v3 import (
     assign_gaff2_v3,
     assign_gaff2_v31,
     assign_gaff2_v32,
+    assignment_preset,
     base_preset,
     preset_notice,
     resolve_force_field_preset,
@@ -550,7 +551,7 @@ def build_v3_parmed_structure(
     frc = load_v3_frcmod_parameters(reference_dir=reference_dir, preset=resolved_preset)
     bundle = frc["bundle"]
     frcmod_name = Path(bundle["frcmod_path"]).name
-    base = base_preset(resolved_preset)
+    base = assignment_preset(model, resolved_preset)
     if base in ("gaff2_v3.1", "gaff2_v3.2"):
         assign_edge = assign_gaff2_v31 if base == "gaff2_v3.1" else assign_gaff2_v32
         assigned = assign_edge(
@@ -787,12 +788,8 @@ def build_v3_parmed_structure(
             )
             n_impropers += 1
 
-    bond_rule_notice = {}
-    outside = [f"{len(bond_classes[c])} bond(s) {text}" for c, text in OUTSIDE_FIT.items() if c in bond_classes]
-    if outside:
-        bond_rule_notice["bond_rule_notice"] = (
-            "outside the fit of the bond rule, kept at the values of the atom types: " + "; ".join(outside)
-        )
+    notice = outside_fit_notice({c: len(v) for c, v in bond_classes.items()})
+    bond_rule_notice = {"bond_rule_notice": notice} if notice else {}
 
     structure.coordinates = np.asarray([a["position"] for a in atoms], dtype=float)
     if cell_meta["is_periodic"]:

@@ -1,6 +1,6 @@
 """The numbers each packaged preset writes, frozen, and compared with the parameter source.
 
-``data/preset_numbers.json`` holds four distorted sheets and, for every preset, what the builder
+``data/preset_numbers.json`` holds five distorted sheets and, for every preset, what the builder
 wrote for them before the presets were made to declare their own lattice shift: charges, bond
 terms, term counts and energies. The energies come from the evaluator below, not from an engine.
 Regenerate it only when a preset is meant to change: ``python tests/test_preset_numbers.py``.
@@ -42,9 +42,11 @@ V30, V31, V32 = (("gaff2_v3", "gaff2_v3.0.1"), ("gaff2_v3.1", "gaff2_v3.1.1"), (
 CANDIDATE = ("gaff2_v4-candidate",)  # one r0 per bond, no lattice shift
 SHEETS = {
     "finite_core": V30 + V31 + V32 + CANDIDATE,
-    "finite_edge": V31 + V32,
-    "finite_lactol": V32,
+    "finite_edge": V31 + V32 + CANDIDATE,
+    "finite_lactol": V32 + CANDIDATE,
     "periodic_core": V30 + V31 + V32 + CANDIDATE,
+    # a pore with phenol, ether, lactone, lactol and COOH; epoxides and OH on the plane
+    "periodic_groups": CANDIDATE,
 }
 CASES = [(preset, sheet) for sheet, presets in SHEETS.items() for preset in presets]
 LATTICE_SHIFT_A = {("ga", "ga"): 0.0195}  # every preset without a bond rule, covalently periodic sheets only

@@ -1,0 +1,94 @@
+!!index array str
+ "LL5"
+!entry.LL5.unit.atoms table  str name  str type  int typex  int resx  int flags  int seq  int elmnt  dbl chg
+ "CI" "gb" 0 1 131072 1 6 -0.069313
+ "CJ" "gb" 0 1 131072 2 6 -0.041208
+ "CL" "k1" 0 1 131072 3 6 0.642583
+ "OS" "k5" 0 1 131072 4 8 -0.536511
+ "C8" "k6" 0 1 131072 5 6 0.163410
+ "H9" "k7" 0 1 131072 6 1 0.064764
+ "HA" "k7" 0 1 131072 7 1 0.064764
+ "OL" "k3" 0 1 131072 8 8 -0.677090
+ "HO" "k4" 0 1 131072 9 1 0.419869
+ "HL" "k2" 0 1 131072 10 1 -0.031268
+!entry.LL5.unit.atomspertinfo table  str pname  str ptype  int ptypex  int pelmnt  dbl pchg
+ "CI" "gb" 0 -1 0.0
+ "CJ" "gb" 0 -1 0.0
+ "CL" "k1" 0 -1 0.0
+ "OS" "k5" 0 -1 0.0
+ "C8" "k6" 0 -1 0.0
+ "H9" "k7" 0 -1 0.0
+ "HA" "k7" 0 -1 0.0
+ "OL" "k3" 0 -1 0.0
+ "HO" "k4" 0 -1 0.0
+ "HL" "k2" 0 -1 0.0
+!entry.LL5.unit.boundbox array dbl
+ -1.000000
+ 0.0
+ 0.0
+ 0.0
+ 0.0
+!entry.LL5.unit.childsequence single int
+ 2
+!entry.LL5.unit.connect array int
+ 0
+ 0
+!entry.LL5.unit.connectivity table  int atom1x  int atom2x  int flags
+ 1 3 1
+ 1 2 1
+ 2 5 1
+ 3 8 1
+ 3 4 1
+ 3 10 1
+ 4 5 1
+ 5 6 1
+ 5 7 1
+ 8 9 1
+!entry.LL5.unit.hierarchy table  str abovetype  int abovex  str belowtype  int belowx
+ "U" 0 "R" 1
+ "R" 1 "A" 1
+ "R" 1 "A" 2
+ "R" 1 "A" 3
+ "R" 1 "A" 4
+ "R" 1 "A" 5
+ "R" 1 "A" 6
+ "R" 1 "A" 7
+ "R" 1 "A" 8
+ "R" 1 "A" 9
+ "R" 1 "A" 10
+!entry.LL5.unit.name single str
+ "LL5"
+!entry.LL5.unit.positions table  dbl x  dbl y  dbl z
+ 0.0 0.0 0.0
+ 0.120066 1.301556 -0.456927
+ -1.452093 -0.277107 0.270345
+ -2.072368 0.989462 0.219440
+ -1.244560 1.928809 -0.464699
+ -1.289007 2.875861 0.078435
+ -1.610147 2.089853 -1.485873
+ -1.931149 -1.147586 -0.723901
+ -2.866540 -1.292040 -0.564813
+ -1.659240 -0.689438 1.264075
+!entry.LL5.unit.residueconnect table  int c1x  int c2x  int c3x  int c4x  int c5x  int c6x
+ 0 0 0 0 0 0
+!entry.LL5.unit.residues table  str name  int seq  int childseq  int startatomx  str restype  int imagingx
+ "LL5" 1 11 1 "?" 0
+!entry.LL5.unit.residuesPdbSequenceNumber array int
+ 0
+!entry.LL5.unit.solventcap array dbl
+ -1.000000
+ 0.0
+ 0.0
+ 0.0
+ 0.0
+!entry.LL5.unit.velocities table  dbl x  dbl y  dbl z
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
+ 0.0 0.0 0.0
