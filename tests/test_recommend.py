@@ -71,6 +71,11 @@ def test_advice_follows_periodicity_oxidation_and_edge_motifs():
     model, chemistry = _summary({**PERIODIC, "groups": {"OH": 4, "epoxide": 3}})
     text = "\n".join(recommended_settings(model, chemistry))
     assert "semiisotropic" in text and "covalently periodic sheet" in text and "--pmemd-periodic strip" in text and "30 A per side" in text
+    assert "setExceptionsUsePeriodicBoundaryConditions" in text
+    model, chemistry = _summary({"name": "ribbon", "nx": 6, "ny": 4, "pbc": [True, False, False], "groups": {"OH": 2}})
+    text = "\n".join(recommended_settings(model, chemistry))
+    assert "periodic\n                 ribbon" in text and "0 4.5e-5 (only z responds)" in text
+    assert "setExceptionsUsePeriodicBoundaryConditions" in text
     model, chemistry = _summary({**FINITE, "groups": {"OH": 28, "epoxide": 12}})
     assert chemistry["o_over_c"] >= 0.25
     text = "\n".join(recommended_settings(model, chemistry))

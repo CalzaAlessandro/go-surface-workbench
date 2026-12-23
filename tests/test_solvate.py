@@ -17,6 +17,7 @@ from go_builder.solvate import (
     CUTOFF_FACTOR_PMEMD_CUDA,
     SHRINK_PERIODIC_WATER_Z,
     WATER_MODELS,
+    _box_warnings,
     _place_virtual_sites,
     _water_itp,
     choose_ion_sites,
@@ -340,6 +341,69 @@ def test_solvation_refuses_to_change_periodic_seam_bonds(tmp_path, water_templat
             solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "wet",
                           periodic_cell=cell, water="tip3p", template_dir=water_templates)
         assert not (tmp_path / "wet").exists()
+
+
+RIBBONS = {
+    "x": {"name": "ribbon_x", "nx": 6, "ny": 4, "pbc": [True, False, False], "seed": 3, "groups": {"OH": 3}},
+    "y": {"name": "ribbon_y", "nx": 4, "ny": 10, "pbc": [False, True, False], "seed": 3, "groups": {"OH": 3}},
+}
+
+
+def test_ribbon_box_fixes_the_repeat_and_leaves_room_to_roll():
+    xyz = np.array([[1.0, 2.0, 14.0], [30.0, 14.0, 19.0], [12.0, 8.0, 16.0]])
+    dims, shift, notes = plan_box(xyz, periodic_cell=[34.08, np.nan], buffer=10.0)
+    np.testing.assert_allclose(dims, [34.08, 33.0, 33.0])  # cross-section 12 x 5 A, diameter 13 A
+    moved = xyz + shift
+    assert shift[0] == 0.0 and notes == []
+    np.testing.assert_allclose(moved[:, 1:].min(0) + moved[:, 1:].max(0), dims[1:])
+    dims, _, _ = plan_box(xyz, periodic_cell=[34.08, np.nan], box=[34.08, 50.0, 40.0])
+    np.testing.assert_allclose(dims, [34.08, 50.0, 40.0])
+    with pytest.raises(ValueError, match="fixes the x edge"):
+        plan_box(xyz, periodic_cell=[34.08, np.nan], box=[36.0, 50.0, 40.0])
+    with pytest.raises(ValueError, match="too small for a ribbon"):
+        plan_box(xyz, periodic_cell=[34.08, np.nan], box=[34.08, 14.0, 40.0])
+    with pytest.raises(ValueError, match="sheets only"):
+        plan_box(xyz, periodic_cell=[34.08, np.nan], pmemd_cut=9.0)
+
+
+@pytest.mark.parametrize("along", ["x", "y"])
+def test_ribbon_in_water_keeps_its_bonds_and_repeat(tmp_path, water_templates, along):
+    model = build_sheet(RIBBONS[along])
+    axis = "xy".index(along)
+    cell = periodic_cell_xy(model)
+    assert np.isnan(cell[1 - axis]) and cell[axis] == pytest.approx(model["cell"][axis][axis])
+    dry = export_periodic_amber(model, tmp_path / "dry", preset="gaff2_v3.0.1")
+    result = solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip3p",
+                           periodic_cell=cell, template_dir=water_templates)
+    assert result["periodic_axes"] == [along] and result["padding_per_axis_angstrom"][axis] is None
+    solute = pmd.load_file(dry["topology"], xyz=dry["coordinates"])
+    full = pmd.load_file(result["files"]["prmtop"], xyz=result["files"]["inpcrd"])
+    n = len(solute.atoms)
+    assert full.box[axis] == pytest.approx(cell[axis], abs=1e-4)
+    np.testing.assert_allclose(full.coordinates[:n, axis], solute.coordinates[:, axis], atol=1e-5)
+    crossing = 0
+    for bond in full.bonds:
+        if max(bond.atom1.idx, bond.atom2.idx) < n:
+            delta = full.coordinates[bond.atom2.idx] - full.coordinates[bond.atom1.idx]
+            images = np.rint(delta / full.box[:3])
+            assert images[1 - axis] == images[2] == 0
+            crossing += images[axis] != 0
+            assert np.linalg.norm(delta - images * full.box[:3]) < 1.8
+    assert crossing > 0
+    assert any("periodic ribbon" in text for text in result["warnings"])
+    # A free axis given as periodic would leave the vacuum of the dry cell in the wet box.
+    with pytest.raises(ValueError, match="periodic_cell"):
+        solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "wrong", water="tip3p",
+                      periodic_cell=cell + 2.0, template_dir=water_templates)
+
+
+def test_small_cell_warning_names_the_repeat_and_not_the_water_layer():
+    limits = engine_limits([19.7, 50.0, 50.0], [19.7, 12.0, 5.0], periodic=True)
+    text = " ".join(_box_warnings([19.7, 50.0, 50.0], [19.7, 12.0, 5.0], [0], limits, False))
+    assert "in-plane repeat is 19.7 A" in text and "larger periodic model" in text and "thin box" not in text
+    limits = engine_limits([68.0, 34.0, 24.0], [68.0, 34.0, 4.0], periodic=True)
+    text = " ".join(_box_warnings([68.0, 34.0, 24.0], [68.0, 34.0, 4.0], [0, 1], limits, False))
+    assert "thin box: the z edge" in text and "--buffer" in text
 
 
 def test_solvation_refuses_restart_that_redefines_the_cell(tmp_path, water_templates):

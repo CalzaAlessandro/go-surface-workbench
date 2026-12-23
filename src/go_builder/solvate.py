@@ -84,7 +84,9 @@ def plan_box(coordinates, *, periodic_cell=None, buffer=None, box=None, pmemd_cu
 
     Finite solute: a cube whose edge is the solute diameter plus twice the buffer, so the buffer holds in
     any orientation of a freely rotating flake. Periodic sheet: the in-plane edges are the cell, the sheet is
-    not moved in-plane and the buffer acts along z only. An explicit ``box`` is used as given.
+    not moved in-plane and the buffer acts along z only. Ribbon: ``periodic_cell`` has NaN for its free in-plane
+    axis; both free edges are the diameter of the cross-section plus twice the buffer, because a ribbon can roll
+    about its long axis. An explicit ``box`` is used as given.
     ``pmemd_cut`` (periodic only) raises z to what pmemd.cuda needs with that cut after NPT shrinkage.
     """
     xyz = np.asarray(coordinates, dtype=float)
@@ -104,6 +106,8 @@ def plan_box(coordinates, *, periodic_cell=None, buffer=None, box=None, pmemd_cu
             )
         return dims, dims / 2.0 - middle, notes
     cell_xy = np.asarray(periodic_cell, dtype=float)
+    if np.isnan(cell_xy).any():
+        return _plan_ribbon_box(xyz, cell_xy, padding, box, pmemd_cut)
     if box is not None:
         dims = np.asarray(box, dtype=float)
         if not np.allclose(dims[:2], cell_xy, atol=0.01, rtol=0):
@@ -134,6 +138,34 @@ def plan_box(coordinates, *, periodic_cell=None, buffer=None, box=None, pmemd_cu
     return dims, np.array([0.0, 0.0, dims[2] / 2.0 - middle[2]]), notes
 
 
+def _plan_ribbon_box(xyz, cell_xy, padding, box, pmemd_cut):
+    """Cell of a ribbon: the repeat is fixed, the two free axes hold the ribbon in any roll angle."""
+    if pmemd_cut is not None:
+        raise ValueError("--pmemd-periodic has been tested on sheets only; run a ribbon with GROMACS or OpenMM")
+    along = int(np.flatnonzero(~np.isnan(cell_xy))[0])
+    free = [axis for axis in range(3) if axis != along]
+    low, high = xyz.min(axis=0), xyz.max(axis=0)
+    if box is None:
+        dims = np.full(3, flake_diameter(xyz[:, free]) + 2.0 * padding)
+        dims[along] = cell_xy[along]
+    else:
+        dims = np.array(box, dtype=float)
+        if abs(dims[along] - cell_xy[along]) > 0.01:
+            raise ValueError(
+                f"A ribbon fixes the {'xy'[along]} edge of the box to {cell_xy[along]:.4f} A; "
+                "only the two other edges can be chosen"
+            )
+        dims[along] = cell_xy[along]
+        if np.any(dims[free] < (high - low)[free] + _MIN_PADDING):
+            raise ValueError(
+                f"Box {np.round(dims, 2).tolist()} A is too small for a ribbon spanning "
+                f"{np.round((high - low)[free], 2).tolist()} A across its free axes"
+            )
+    shift = dims / 2.0 - (high + low) / 2.0
+    shift[along] = 0.0
+    return dims, shift, []
+
+
 def _cutoff_limit(edge: float, factor: float) -> float:
     """Largest cutoff with one decimal such that factor x cutoff does not exceed the edge."""
     tenths = math.floor(10 * edge / factor) + 1
@@ -143,7 +175,10 @@ def _cutoff_limit(edge: float, factor: float) -> float:
 
 
 def engine_limits(dims, extent, periodic) -> dict:
-    """Expected smallest edge after equilibration and the largest cutoff each engine accepts with it."""
+    """Expected smallest edge after equilibration and the largest cutoff each engine accepts with it.
+
+    Only z is assumed to shrink for a periodic system, as with the pressure coupling the builder recommends.
+    """
     dims, extent = np.asarray(dims, float), np.asarray(extent, float)
     if periodic:
         after = dims.copy()
@@ -160,14 +195,14 @@ def engine_limits(dims, extent, periodic) -> dict:
 
 
 def periodic_cell_xy(model):
-    """In-plane edges (A) of a periodic model; only orthogonal cells can be solvated."""
+    """In-plane edges (A) of a periodic model, NaN along the free axis of a ribbon; orthogonal cells only."""
     cell = np.asarray(model.get("cell"), dtype=float)
     pbc = list(model.get("pbc", [False, False, False]))
-    if cell.shape != (3, 3) or not (pbc[0] and pbc[1]):
-        raise ValueError("Periodic solvation needs a model periodic in x and y with a 3 x 3 cell")
+    if cell.shape != (3, 3) or not (pbc[0] or pbc[1]):
+        raise ValueError("Periodic solvation needs a model periodic in x, y or both, with a 3 x 3 cell")
     if np.max(np.abs(cell - np.diag(np.diag(cell)))) > 1e-6:
         raise ValueError("Periodic solvation needs an orthogonal cell")
-    return np.diag(cell)[:2].copy()
+    return np.where(pbc[:2], np.diag(cell)[:2], np.nan)
 
 
 def tile_water(molecules, template_dims, dims):
@@ -420,23 +455,40 @@ def _write_gromacs(solute, paths, water, templates, counts, xyz, dims):
     paths["gro"].write_text("\n".join(gro) + "\n")
 
 
-def _box_warnings(dims, extent, periodic, limits, explicit_box):
+def _box_warnings(dims, extent, fixed, limits, explicit_box):
+    """Warnings on the box; ``fixed`` lists the axes along which the solute is covalently periodic."""
     warnings = []
+    periodic, ribbon = len(fixed) > 0, len(fixed) == 1
     rc = RECOMMENDED_CUTOFF_ANGSTROM
     if limits["max_cutoff_gromacs_openmm_A"] < rc:
-        axis = "z edge" if periodic else "smallest edge"
+        smallest = limits["smallest_edge_after_equilibration_A"]
+        repeat = min((float(dims[k]) for k in fixed), default=np.inf)
+        if repeat <= smallest + 0.05:
+            cause, remedy = f"small cell: the in-plane repeat is {smallest} A", "build a larger periodic model"
+        else:
+            axis = "z edge" if periodic else "smallest edge"
+            cause = f"thin box: the {axis} is expected to shrink to about {smallest} A"
+            remedy = "use a larger --buffer or --box"
         warnings.append(
-            f"thin box: the {axis} is expected to shrink to about {limits['smallest_edge_after_equilibration_A']} A, "
-            f"so GROMACS/OpenMM need a cutoff of at most {limits['max_cutoff_gromacs_openmm_A']} A (recommended "
-            f"{rc:g} A) and pmemd.cuda a cut of at most {limits['max_cut_pmemd_cuda_A']} A; use a larger "
-            "--buffer or --box"
+            f"{cause}, so GROMACS/OpenMM need a cutoff of at most {limits['max_cutoff_gromacs_openmm_A']} A "
+            f"(recommended {rc:g} A) and pmemd.cuda a cut of at most {limits['max_cut_pmemd_cuda_A']} A; {remedy}"
         )
     elif limits["max_cut_pmemd_cuda_A"] < 9.0:
         warnings.append(
             f"pmemd.cuda will need cut <= {limits['max_cut_pmemd_cuda_A']} A with this box (smallest edge after "
             f"equilibration about {limits['smallest_edge_after_equilibration_A']} A)"
         )
-    if periodic:
+    if ribbon:
+        if explicit_box:
+            warnings.append(
+                "a ribbon can roll about its long axis and meet its periodic image in this box; without --box "
+                "both free edges are the ribbon cross-section + 2 x buffer"
+            )
+        warnings.append(
+            "covalently periodic ribbon: sander, pmemd and pmemd.cuda do not apply the minimum image to bonded "
+            "terms across the cell; run these files with GROMACS or OpenMM"
+        )
+    elif periodic:
         warnings.append(
             f"sheet and its periodic image are separated by {dims[2] - extent[2]:.1f} A of water "
             "(a hydrated stacked geometry); increase the z edge for an isolated interface"
@@ -500,11 +552,16 @@ def solvate_amber(
     solute = dry.copy(pmd.Structure)
     # A finite flake is recentered in a new solvent box. A periodic sheet
     # already has covalent bonds to its images, so its xy repeat is fixed.
+    fixed = np.zeros(3, dtype=bool)
     if periodic_cell is not None:
         xy = np.asarray(periodic_cell, dtype=float)
-        if (solute.box is None or xy.shape != (2,) or not np.all(np.isfinite(xy))
-                or np.any(xy <= 0) or not np.allclose(solute.box[:2], xy, atol=1e-5, rtol=0)):
+        # NaN marks the free in-plane axis of a ribbon, whose dry edge is only vacuum.
+        fixed[:2] = ~np.isnan(xy) if xy.shape == (2,) else False
+        if (solute.box is None or not fixed.any() or not np.all(np.isfinite(xy[fixed[:2]]))
+                or np.any(xy[fixed[:2]] <= 0)
+                or not np.allclose(np.asarray(solute.box[:3])[fixed], xy[fixed[:2]], atol=1e-5, rtol=0)):
             raise ValueError("periodic_cell must match the dry topology and coordinates in x and y")
+    ribbon = int(fixed.sum()) == 1
     pairs = sorted(tuple(sorted((b.atom1.idx, b.atom2.idx))) for b in solute.bonds)
     endpoints = np.asarray(pairs, dtype=int).reshape(-1, 2)
     vectors = solute_xyz[endpoints[:, 1]] - solute_xyz[endpoints[:, 0]]
@@ -515,6 +572,8 @@ def solvate_amber(
         images = np.rint(vectors / lengths)
         if periodic_cell is None and np.any(images):
             raise ValueError("Dry bonds cross the cell. Pass periodic_cell for xy sheets or unwrap a finite solute")
+        if ribbon and np.any(images[:, ~fixed]):
+            raise ValueError("Dry bonds cross the cell along an axis that periodic_cell marks as free")
         vectors -= images * lengths
     dims, shift, notes = plan_box(
         solute_xyz, periodic_cell=periodic_cell, buffer=buffer, box=box, pmemd_cut=pmemd_cut
@@ -607,9 +666,12 @@ def solvate_amber(
         "ion_parameters": WATER_MODELS[water][2],
         "box_angstrom": [round(float(v), 4) for v in dims],
         "periodic_sheet": periodic_cell is not None,
+        "periodic_axes": [axis for axis, repeat in zip("xyz", fixed, strict=True) if repeat],
         "box_rule": (
             "explicit --box"
             if box is not None
+            else "ribbon: repeat along its axis, both free edges = cross-section diameter + 2 x buffer"
+            if ribbon
             else "periodic: cell in-plane, z = sheet thickness + 2 x buffer"
             if periodic_cell is not None
             else "finite: cube of edge = solute diameter + 2 x buffer (orientation-independent buffer)"
@@ -618,7 +680,7 @@ def solvate_amber(
         "notes": notes,
         "engine_limits": limits,
         "padding_per_axis_angstrom": [
-            None if periodic_cell is not None and axis < 2 else round(float(dims[axis] - extent[axis]) / 2.0, 2)
+            None if fixed[axis] else round(float(dims[axis] - extent[axis]) / 2.0, 2)
             for axis in range(3)
         ],
         "n_water": len(molecules),
@@ -630,7 +692,7 @@ def solvate_amber(
         "n_atoms": len(reloaded.atoms),
         "ion_seed": seed,
         "state": "unequilibrated: minimize, then equilibrate density before production",
-        "warnings": _box_warnings(dims, extent, periodic_cell is not None, limits, box is not None),
+        "warnings": _box_warnings(dims, extent, np.flatnonzero(fixed), limits, box is not None),
         "files": {key: str(path) for key, path in paths.items()},
     }
     (output_dir / "solvation.json").write_text(json.dumps(result, indent=2) + "\n")
