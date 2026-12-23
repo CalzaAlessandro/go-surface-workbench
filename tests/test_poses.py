@@ -108,7 +108,7 @@ def test_mirror_image_is_refused(tmp_path):
     mol, top, crd = _ligand(tmp_path, LACTIC)
     xyz = mol.GetConformer().GetPositions() * [1, 1, -1]
     (tmp_path / "pose.pdb").write_text(_pdb(_rows(mol, xyz)))
-    with pytest.raises(ValueError, match="stereo|inversion"):
+    with pytest.raises(ValueError, match="inverted"):
         import_pose(tmp_path / "pose.pdb", top, tmp_path / "pose.rst7", reference_coordinates=crd)
     assert not (tmp_path / "pose.rst7").exists()
 
@@ -219,3 +219,87 @@ def test_fit_is_a_proper_rotation():
     assert rmsd < 1e-9 and np.linalg.det(rotation) == pytest.approx(1.0)
     assert xyz @ rotation + shift == pytest.approx(_turned(xyz))
     assert np.linalg.det(fit(xyz, xyz * [1, 1, -1])[0]) == pytest.approx(1.0)
+
+
+def _angles(mol, xyz):
+    values = []
+    for atom in mol.GetAtoms():
+        around = [xyz[p.GetIdx()] - xyz[atom.GetIdx()] for p in atom.GetNeighbors()]
+        if len(around) == 4:
+            values += [np.degrees(np.arccos(a @ b / np.linalg.norm(a) / np.linalg.norm(b)))
+                       for i, a in enumerate(around) for b in around[:i]]
+    return values
+
+
+@pytest.mark.parametrize("smiles", [
+    "CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O",  # the methyls of an isopropyl are not interchangeable in space
+    "C[C@H](O)[C@@H](C)O",
+    "O=C(O)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F",  # millions of matches when counted one by one
+])
+def test_exchanged_prochiral_groups_keep_tetrahedral_carbons(tmp_path, smiles):
+    mol, top, crd = _ligand(tmp_path, smiles)
+    for seed in range(6):
+        xyz = _turned(mol.GetConformer().GetPositions(), seed)
+        order = np.random.default_rng(seed).permutation(mol.GetNumAtoms()).tolist()
+        (tmp_path / "pose.pdb").write_text(_pdb(_rows(mol, xyz, True, order, False)))
+        import_pose(tmp_path / "pose.pdb", top, tmp_path / f"{seed}.rst7", reference_coordinates=crd)
+        back = pmd.load_file(str(top), xyz=str(tmp_path / f"{seed}.rst7")).coordinates
+        assert min(_angles(mol, back)) > min(_angles(mol, xyz)) - 1.0
+
+
+def test_neutral_acid_from_an_sdf_pose_keeps_its_proton(tmp_path):
+    mol, top, crd = _ligand(tmp_path, "OC(=O)c1ccccc1O")
+    order = np.random.default_rng(2).permutation(mol.GetNumAtoms()).tolist()
+    turned = Chem.RenumberAtoms(mol, order)
+    xyz = _turned(turned.GetConformer().GetPositions())
+    for i, point in enumerate(xyz):
+        turned.GetConformer().SetAtomPosition(i, point.tolist())
+    Chem.MolToMolFile(turned, str(tmp_path / "pose.sdf"))
+    result = import_pose(tmp_path / "pose.sdf", top, tmp_path / "pose.rst7", reference_coordinates=crd)
+    assert result["hydrogens_placed"] == 0
+    back = pmd.load_file(str(top), xyz=str(tmp_path / "pose.rst7")).coordinates
+    assert back[order] == pytest.approx(xyz, abs=2e-3)
+
+
+def test_wrong_protonation_state_is_refused(tmp_path):
+    mol, top, crd = _ligand(tmp_path, "CC(=O)[O-]")
+    acid = Chem.AddHs(Chem.MolFromSmiles("CC(=O)O"))
+    AllChem.EmbedMolecule(acid, randomSeed=1)
+    (tmp_path / "pose.pdb").write_text(_pdb(_rows(acid, acid.GetConformer().GetPositions())))
+    with pytest.raises(ValueError, match="protonation"):
+        import_pose(tmp_path / "pose.pdb", top, tmp_path / "pose.rst7", reference_coordinates=crd)
+
+
+def test_mirror_image_without_hydrogens_on_carbon_is_refused(tmp_path):
+    mol, top, crd = _ligand(tmp_path, "C[C@](F)(Cl)C(=O)O")
+    xyz = mol.GetConformer().GetPositions() * [1, 1, -1]
+    (tmp_path / "pose.pdb").write_text(_pdb(_rows(mol, xyz, heavy_only=True)))
+    with pytest.raises(ValueError, match="inverted"):
+        import_pose(tmp_path / "pose.pdb", top, tmp_path / "pose.rst7", reference_coordinates=crd)
+
+
+def test_ligand_hydrogens_before_its_heavy_atoms_are_found_beside_the_receptor(tmp_path):
+    mol, top, crd = _ligand(tmp_path, LACTIC)
+    receptor = _receptor(tmp_path)
+    ligand = _rows(mol, _turned(mol.GetConformer().GetPositions(), shift=(15, 15, 12)))
+    ordered = [row for row in ligand if row[1] == "H"] + [row for row in ligand if row[1] != "H"]
+    (tmp_path / "complex.pdb").write_text(_pdb(receptor + ordered))
+    result = import_pose(tmp_path / "complex.pdb", top, tmp_path / "pose.rst7", boxes=tmp_path / "boxes.json",
+                         reference_coordinates=crd)
+    assert result["hydrogens_placed"] == 0
+    back = pmd.load_file(str(top), xyz=str(tmp_path / "pose.rst7")).coordinates
+    assert back == pytest.approx(np.array([row[2] for row in ligand]), abs=5e-3)
+
+
+def test_macrocycle_atoms_of_meeko(tmp_path):
+    """Meeko opens large rings: CG0 is a carbon, G0 a point that holds the ring closed."""
+    from go_builder.docking import _read_pdb_atoms
+
+    mol, top, crd = _ligand(tmp_path, "CCO")
+    rows = _pdb(_rows(mol, mol.GetConformer().GetPositions(), heavy_only=True)).splitlines()
+    kinds = ["CG0", "C", "OA"]
+    lines = [row[:66] + f"    +0.000 {kind}\n" for row, kind in zip(rows, kinds, strict=True)]
+    lines.append(lines[0].replace("CG0", "G0"))
+    (tmp_path / "p.pdbqt").write_text("MODEL 1\n" + "".join(lines) + "ENDMDL\n")
+    import_pose(tmp_path / "p.pdbqt", top, tmp_path / "pose.rst7", reference_coordinates=crd)
+    assert len(_read_pdb_atoms(tmp_path / "p.pdbqt", pdbqt=True)) == 3

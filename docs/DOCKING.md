@@ -177,9 +177,10 @@ cd gbsa && MMPBSA.py -O -i solvent_templates/mmpbsa_gb2.in -o gb.dat \
   -cp compl.parm7 -rp rec.parm7 -lp lig.parm7 -y dry.nc
 ```
 
-Each frame has the molecule at the centre and copies of the sheet at least 50 Å around it (`--reach`). Water, ions
-and other molecules are removed. Only differences have meaning: the bonded terms of the sheet are zero in these
-files. Ribbons are not supported here.
+Each frame has the molecule at the centre and at least 40 Å of sheet beyond the edge of the molecule on every
+side (`--reach`), in every frame. Water, ions and other molecules are removed, whatever their names. A warning
+counts the frames in which the molecule has left the sheet. Only differences have meaning: the bonded terms of the sheet are zero in these
+files. MM/GBSA of ribbons is not supported.
 
 ### The sheet must be large for GB
 
@@ -194,6 +195,9 @@ binding look too strong. Bisphenol A on a neutral 3.4 × 3.4 nm GO cell, one geo
 With 5 × 5 cells the values changed by at most 0.24. A finite flake of a few nanometres has the same error.
 Compare flakes of different size only at the same distance from the molecule to the edge, and test two values of
 `--reach` when the sheet or the molecule is charged.
+
+`MMPBSA.py` computes Born radii with a 25 Å limit (`rgbmax`). In the same test this lowers the GB part by 0.1 to
+0.3 kcal/mol; the table was computed without that limit.
 
 The GO–PEG/amino-acid/peptide/cyclodextrin bond remains internal to the receptor.
 Cutting it to treat the modification as a noncovalent ligand would change

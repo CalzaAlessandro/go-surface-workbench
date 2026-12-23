@@ -82,7 +82,9 @@ def _read_pdb_atoms(path: Path, *, pdbqt: bool, first_model: bool = False) -> li
             fields = line.split()
             if len(fields) < 2:
                 raise ValueError(f"Missing AutoDock atom type in {path} at line {line_number}")
-            atom_type = fields[-1].upper()
+            atom_type = re.sub(r"^CG\d*$", "C", fields[-1].upper())
+            if re.fullmatch(r"G\d*|W", atom_type):  # macrocycle closures and hydration sites are not atoms
+                continue
             element = _VINA_ELEMENT.get(atom_type)
             if element is None:
                 raise ValueError(f"Unsupported AutoDock atom type {atom_type!r} in {path}")

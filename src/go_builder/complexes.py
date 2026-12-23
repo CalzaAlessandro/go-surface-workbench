@@ -473,10 +473,15 @@ def _load_component(topology, coordinates, reference_coordinates=None, *, recept
     if len(active_scaling) > 1:
         raise ValueError("Mixed proper-torsion SCEE/SCNB protocols require explicit validation")
     axes, box = [], None
-    if receptor and coordinate_format == "amber_restart_topology_order":
+    if receptor and coordinate_format in ("amber_restart_topology_order", "pdb_checked"):
         from .snapshot import periodic_sheet
 
-        box = pmd.amber.Rst7.open(str(coordinates)).box
+        if coordinate_format == "pdb_checked":
+            cells = [line for line in coordinates.read_text().splitlines() if line.startswith("CRYST1")]
+            values = [float(cells[0][k:k + w]) for k, w in ((6, 9), (15, 9), (24, 9), (33, 7), (40, 7), (47, 7))] if cells else None
+            box = values if values and min(values[:3]) > 5 else None  # 1 x 1 x 1 means no cell
+        else:
+            box = pmd.amber.Rst7.open(str(coordinates)).box
         axes, xyz = periodic_sheet(xyz, [(b.atom1.idx, b.atom2.idx) for b in structure.bonds], box)
         structure.coordinates = xyz
     structure.box = np.asarray(box, dtype=float) if axes else None
@@ -823,6 +828,8 @@ def assemble_complex(
         raise ValueError("Docking coordinates exceed PDB representation limits")
     if write_solvent_templates:
         validate_template_request(information[0]["radii"], salt_molar)
+        if len(axes) == 1:
+            raise ValueError("GB has no periodic form, and MM/GBSA of ribbons is not supported")
         if axes:
             raise ValueError("GB has no periodic form: assemble and solvate, then use `periodic-gbsa` on the trajectory")
     hydrogen_contacts = _hydrogen_contacts(complex_structure, axes)
@@ -917,7 +924,8 @@ def assemble_complex(
         "gbsa": {
             "ready": not axes,
             "binding_ready": not axes,
-            "blockers": ["periodic sheet: use `periodic-gbsa` on frames of the solvated system"] if axes else [],
+            "blockers": [] if not axes else ["MM/GBSA of ribbons is not supported"] if len(axes) == 1
+            else ["periodic sheet: use `periodic-gbsa` on frames of the solvated system"],
             "warnings": warnings,
             "masks": masks,
             "radii_set": information[0]["radii"],

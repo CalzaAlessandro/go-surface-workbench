@@ -10,6 +10,7 @@ import hashlib
 import itertools
 import json
 import math
+import shutil
 from collections import deque
 from pathlib import Path
 
@@ -182,6 +183,8 @@ def periodic_sheet(coordinates, bonds, box):
 def sheet_with_copies(structure, coordinates, lengths, axes, margin):
     """Graph of the cell [0, L) of a periodic sheet and of the whole residues within ``margin`` around it.
 
+    ``margin`` is one distance, or one for each axis.
+
     Docking programs use atoms and positions, not covalent periodicity: with its copies the sheet has no edge
     where a ligand can go. Bonds to residues beyond the margin are missing. Every copy is a lattice translation,
     so a pose fits the periodic sheet as it is.
@@ -189,6 +192,7 @@ def sheet_with_copies(structure, coordinates, lengths, axes, margin):
     xyz = np.asarray(coordinates, dtype=float)
     lengths = np.asarray(lengths, dtype=float)
     repeats = np.isin(np.arange(3), axes)
+    margin = np.broadcast_to(np.asarray(margin, dtype=float), 3)
 
     def nearest(vector):
         return vector - np.rint(vector / lengths) * lengths * repeats
@@ -209,7 +213,8 @@ def sheet_with_copies(structure, coordinates, lengths, axes, margin):
         for atom in inside - done:
             base[atom] = base[members[0]] + nearest(xyz[atom] - xyz[members[0]])
 
-    counts = [range(-int(np.ceil(margin / lengths[k])) - 1, int(np.ceil(margin / lengths[k])) + 2) if repeats[k]
+    # PDB files have five digits for atoms and four for residues: residue numbers start again after 9999.
+    counts = [range(-int(np.ceil(margin[k] / lengths[k])) - 1, int(np.ceil(margin[k] / lengths[k])) + 2) if repeats[k]
               else range(1) for k in range(3)]
     copies = sorted(itertools.product(*counts), key=lambda n: (any(n), n))  # the cell itself first
     atoms, index = [], {}
@@ -227,10 +232,14 @@ def sheet_with_copies(structure, coordinates, lengths, axes, margin):
                 atoms.append({
                     "id": len(atoms) + 1, "name": atom.name,
                     "element": pmd.periodic_table.Element[atom.atomic_number],
-                    "resid": resid, "resname": residue.name, "position": placed[atom.idx].tolist(),
+                    "resid": (resid - 1) % 9999 + 1, "resname": residue.name, "position": placed[atom.idx].tolist(),
                     "charge": float(atom.charge), "atom_type": atom.type, "formal_charge": 0,
-                    "metadata": {"source": atom.idx},
+                    "metadata": {"source": atom.idx, "residue": resid},
                 })
+    if len(atoms) > 99999:
+        raise ValueError(
+            f"The sheet with its copies has {len(atoms)} atoms and a PDB file holds 99999: use a smaller cell or boxes"
+        )
     bonds = []
     for bond in structure.bonds:
         a, b = bond.atom1.idx, bond.atom2.idx
@@ -278,9 +287,10 @@ def autodock_types(structure):
         elif symbol == "O":
             kinds.append("OA")
         elif symbol == "N":
-            # A free lone pair: two neighbours, or an amine nitrogen (not an amide, an aniline or an ammonium).
-            planar = any(p.idx in flat for p in partners)
-            lone = len(partners) == 2 or (len(partners) == 3 and not planar and atom.type.lower() not in _CATIONIC_N)
+            # A free lone pair: up to two neighbours, or an amine nitrogen (not an amide, aniline, ammonium or nitro).
+            planar = any(p.idx in flat for p in partners) or sum(
+                p.atomic_number == 8 and len(p.bond_partners) == 1 for p in partners) > 1
+            lone = len(partners) <= 2 or (len(partners) == 3 and not planar and atom.type.lower() not in _CATIONIC_N)
             kinds.append("NA" if lone else "N")
         elif symbol == "S":
             kinds.append("SA" if len(partners) <= 2 else "S")
@@ -513,7 +523,19 @@ def _checked_chemistry(path, receptor):
     return atoms, orders, _hash(path)
 
 
-def prepare_docking_receptor(
+def prepare_docking_receptor(topology, coordinates, output_dir, **options):
+    """Extract, make whole and export the chosen native or equilibrated frame; see ``_prepare`` for the options."""
+    output_dir = Path(output_dir).resolve()
+    if output_dir.exists():
+        raise FileExistsError(f"Choose a fresh docking receptor directory: {output_dir}")
+    try:
+        return _prepare(topology, coordinates, output_dir, **options)
+    except BaseException:
+        shutil.rmtree(output_dir, ignore_errors=True)
+        raise
+
+
+def _prepare(
     topology,
     coordinates,
     output_dir,
@@ -526,10 +548,6 @@ def prepare_docking_receptor(
     padding=5.0,
     max_boxes=4096,
 ):
-    """Extract, make whole and export the chosen native or equilibrated frame."""
-    output_dir = Path(output_dir).resolve()
-    if output_dir.exists():
-        raise FileExistsError(f"Choose a fresh docking receptor directory: {output_dir}")
     source = pmd.load_file(str(topology))
     if type(source) is not pmd.amber.AmberParm:
         raise ValueError("A complete standard Amber topology is required")
@@ -596,10 +614,12 @@ def prepare_docking_receptor(
     files, verification = _write_component(selected, output_dir / "receptor", radius_label, pdb=not axes)
     copies = None
     if axes:
-        copies = sheet_with_copies(selected, whole, box[:3], axes, padding + COPY_MARGIN)
+        low, high = (np.array([np.add(b["center"], np.multiply(side / 2, b["size"])) for b in boxes]) for side in (-1, 1))
+        beyond = np.maximum(-low.min(axis=0), high.max(axis=0) - np.asarray(box[:3], dtype=float))
+        copies = sheet_with_copies(selected, whole, box[:3], axes, np.maximum(beyond, 0.0) + COPY_MARGIN)
         files["pdb"] = str(output_dir / "receptor.pdb")
         write_pdb(copies, files["pdb"], allow_undercoordinated=True)
-        placed = [(a["metadata"]["source"], a["resid"], a["position"]) for a in copies["atoms"]]
+        placed = [(a["metadata"]["source"], a["metadata"]["residue"], a["position"]) for a in copies["atoms"]]
         links = [(b["a"], b["b"]) for b in copies["bonds"]]
     else:
         placed = [(a.idx, a.residue.idx + 1, xyz) for a, xyz in zip(selected.atoms, selected.coordinates, strict=True)]

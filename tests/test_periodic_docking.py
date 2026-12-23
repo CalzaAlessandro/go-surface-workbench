@@ -253,3 +253,125 @@ def test_autodock_types_of_grafts_and_edges():
     assert {k for s, ring, _, k in by if s == "C" and ring} == {"A"}
     assert {k for s, ring, _, k in by if s == "C" and not ring} == {"C"}
     assert kinds.count("HD") == 5 and sum(charges) == pytest.approx(0.1 * len(kinds))
+
+
+@pytest.mark.parametrize("size", [[20, 20, 20], [46, 60, 20]])
+def test_copies_reach_beyond_boxes_of_any_size(tmp_path, sheet, size):
+    result = prepare_docking_receptor(*sheet, tmp_path / "dock", box_size=size)
+    patch, _ = _pdb(tmp_path / "dock/receptor.pdb")
+    for box in result["boxes"]:
+        low, high = (np.array(box["center"]) + sign * np.array(box["size"]) / 2 for sign in (-1, 1))
+        assert np.all(patch[:, :2].min(axis=0) < low[:2] - 10.5) and np.all(patch[:, :2].max(axis=0) > high[:2] + 10.5)
+
+
+def test_residue_numbers_start_again_after_9999(sheet):
+    from go_builder.snapshot import sheet_with_copies
+
+    top, crd = sheet
+    source = pmd.load_file(top, xyz=crd)
+    model = sheet_with_copies(source, source.coordinates, source.box[:3], (0, 1), 85.0)
+    model = model[0] if isinstance(model, tuple) else model
+    numbers = [atom["resid"] for atom in model["atoms"]]
+    assert max(numbers) == 9999 and min(numbers) == 1
+    assert max(atom["metadata"]["residue"] for atom in model["atoms"]) > 9999
+
+
+def test_nothing_is_left_after_a_failure(tmp_path, sheet, monkeypatch):
+    from go_builder import snapshot
+
+    def fail(*_, **__):
+        raise ValueError("late")
+
+    monkeypatch.setattr(snapshot, "write_receptor_mol2", fail)
+    with pytest.raises(ValueError, match="late"):
+        prepare_docking_receptor(*sheet, tmp_path / "dock", box_size=[20, 20, 20])
+    assert not (tmp_path / "dock").exists()
+
+
+def _trajectory(path, frames, box):
+    writer = pmd.amber.NetCDFTraj.open_new(str(path), natom=len(frames[0]), box=True)
+    for number, xyz in enumerate(frames):
+        writer.add_coordinates(xyz)
+        writer.add_box(box)
+        writer.add_time(number)
+    writer.close()
+    return path
+
+
+def test_sheet_stays_in_one_piece_when_the_molecule_is_in_the_water(tmp_path, sheet):
+    source, _ = _pose(sheet, tmp_path)
+    base = pmd.load_file(str(tmp_path / "complex/compl.parm7"), xyz=str(tmp_path / "complex/compl.rst7"))
+    n, frames = len(source.atoms), []
+    middle = source.coordinates[:, 2].mean()
+    for z in (0.5, 0.5):  # half a cell from the sheet, and the same frame wrapped
+        xyz = base.coordinates.copy()
+        xyz[n:, 2] += middle + z * base.box[2] - xyz[n:, 2].mean()
+        frames.append(xyz)
+    frames[1] = (frames[1] + [3.0, 2.0, -middle]) % base.box[:3]
+    result = prepare_periodic_gbsa(
+        tmp_path / "complex/compl.parm7", _trajectory(tmp_path / "md.nc", frames, base.box), tmp_path / "gb",
+        ligand_mask=":MET", reach=10.0,
+    )
+    dry = pmd.amber.NetCDFTraj.open_old(str(tmp_path / "gb/dry.nc")).coordinates
+    for frame in dry:
+        assert np.ptp(frame[:-5, 2]) == pytest.approx(np.ptp(source.coordinates[:, 2]), abs=1e-2)
+    assert any("2 of 2 frames" in warning for warning in result["warnings"])
+
+
+def test_reach_counts_from_the_edge_of_the_molecule_in_every_frame(tmp_path, sheet):
+    source, _ = _pose(sheet, tmp_path)
+    base = pmd.load_file(str(tmp_path / "complex/compl.parm7"), xyz=str(tmp_path / "complex/compl.rst7"))
+    result = prepare_periodic_gbsa(tmp_path / "complex/compl.parm7", tmp_path / "complex/compl.rst7",
+                                   tmp_path / "gb", ligand_mask=":MET", reach=25.0)
+    frame = pmd.amber.NetCDFTraj.open_old(str(tmp_path / "gb/dry.nc")).coordinates[0]
+    host, guest = frame[:-5, :2], frame[-5:, :2]
+    room = np.minimum(host.max(axis=0) - guest.max(axis=0), guest.min(axis=0) - host.min(axis=0))
+    assert min(result["reach_angstrom"]) >= 25 and np.all(room >= np.array(result["reach_angstrom"]) - 1.0)
+    for stop in (0, -1, 1.5):
+        with pytest.raises(ValueError, match="stop"):
+            prepare_periodic_gbsa(tmp_path / "complex/compl.parm7", tmp_path / "complex/compl.rst7",
+                                  tmp_path / "bad", ligand_mask=":MET", stop=stop)
+    assert len(base.atoms) == len(source.atoms) + 5
+
+
+def test_periodic_receptor_given_as_pdb_uses_its_cell(tmp_path, sheet):
+    top, crd = sheet
+    source = pmd.load_file(top, xyz=crd)
+    source.save(str(tmp_path / "sheet.pdb"))
+    ligand, coordinates = methane(tmp_path, "lig", [1.0, 1.0, source.coordinates[:, 2].max() + 3.6], radii="mbondi2")
+    result = assemble_complex(top, tmp_path / "sheet.pdb", [ligand], [coordinates], tmp_path / "complex")
+    assert result["periodic"]["axes"] == ["x", "y"]
+
+
+def test_ribbons_do_not_send_the_user_in_circles(tmp_path):
+    model = build_sheet({**SHEET, "pbc": [False, True, False], "vacuum": 20})
+    files = [str(p) for p in export_periodic_amber(model, tmp_path / "dry", preset="gaff2_v3.0.1").values()]
+    top = next(p for p in files if p.endswith((".prmtop", ".parm7")))
+    crd = next(p for p in files if p.endswith((".inpcrd", ".rst7")))
+    source = pmd.load_file(top, xyz=crd)
+    place = [*source.coordinates[:, :2].mean(axis=0), source.coordinates[:, 2].max() + 3.6]
+    ligand, coordinates = methane(tmp_path, "lig", place, radii="mbondi2")
+    result = assemble_complex(top, crd, [ligand], [coordinates], tmp_path / "complex")
+    assert any("not supported" in blocker for blocker in result["gbsa"]["blockers"])
+    with pytest.raises(ValueError, match="not supported"):
+        prepare_periodic_gbsa(tmp_path / "complex/compl.parm7", tmp_path / "complex/compl.rst7", tmp_path / "gb",
+                              ligand_mask=":MET")
+
+
+def test_nitrogen_types_without_a_lone_pair_to_give():
+    from rdkit import Chem
+
+    from go_builder.snapshot import autodock_types
+
+    def kinds(smiles):
+        mol, structure = Chem.AddHs(Chem.MolFromSmiles(smiles)), pmd.Structure()
+        for atom in mol.GetAtoms():
+            structure.add_atom(pmd.Atom(name="X", type=atom.GetSymbol().lower(), atomic_number=atom.GetAtomicNum(),
+                                        charge=0.0), "X", 1)
+        for bond in mol.GetBonds():
+            structure.bonds.append(pmd.Bond(structure.atoms[bond.GetBeginAtomIdx()], structure.atoms[bond.GetEndAtomIdx()]))
+        found = autodock_types(structure)[0]
+        return [found[a.GetIdx()] for a in mol.GetAtoms() if a.GetSymbol() == "N"]
+
+    assert kinds("CC#N") == ["NA"]
+    assert kinds("c1ccccc1[N+](=O)[O-]") == ["N"]

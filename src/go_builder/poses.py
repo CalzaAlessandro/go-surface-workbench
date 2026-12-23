@@ -7,22 +7,24 @@ receptor is brought back by superposition. Nothing is guessed silently: each ste
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from pathlib import Path
 
 import numpy as np
 import parmed as pmd
+from scipy.spatial import cKDTree
 
 from .complexes import StereoInversion, _check_pose_bonds, _ff_equivalent, _plain_graph, _verify_tetrahedral_stereo
 
 # A receptor written by a docking program carries PDB rounding only.
 _RECEPTOR_FIT = 0.05  # A
+_SAME_SHAPE = 0.03  # A; matches this close to the reference shape cannot be told apart
 _RIGID_FIT = 0.01  # A; below it the program moved the ligand as a rigid body
 _INTERACTION_RANGE = 8.0  # A
 _MAX_MATCHES = 4096
-_PDBQT_ELEMENTS = {"A": "C", "NA": "N", "NS": "N", "OA": "O", "OS": "O", "SA": "S", "HD": "H", "HS": "H",
-                   "G": None, "CG0": "C", "G0": None, "W": None}
+_PDBQT_ELEMENTS = {"A": "C", "NA": "N", "NS": "N", "OA": "O", "OS": "O", "SA": "S", "HD": "H", "HS": "H", "W": None}
 _COVALENT = {"H": 0.31, "C": 0.76, "N": 0.71, "O": 0.66, "F": 0.57, "P": 1.07, "S": 1.05, "Cl": 1.02, "Br": 1.20,
              "I": 1.39, "Si": 1.11, "B": 0.84}
 _SYMBOLS = set(pmd.periodic_table.Element) - {"EP"}
@@ -39,7 +41,9 @@ def _symbol(text):
 def _pdb_atom(line, pdbqt, elements):
     name = line[12:16].strip()
     if pdbqt:
-        kind = line.split()[-1]
+        kind = re.sub(r"^CG\d*$", "C", line.split()[-1])
+        if re.fullmatch(r"G\d*", kind):  # closure of a macrocycle that Meeko opened, not an atom
+            return None
         symbol = _PDBQT_ELEMENTS[kind.upper()] if kind.upper() in _PDBQT_ELEMENTS else _symbol(kind)
         if symbol is None:
             return None
@@ -172,68 +176,200 @@ def _split_receptor(atoms, receptor, n_ligand):
             + (f" (RMSD {best[2]:.2f} A)" if best else " (different elements)")
         )
     rotation, shift, rmsd, first, last = best
-    # Hydrogens between the two molecules belong to the ligand only if they are bonded to it.
-    chosen = atoms[first:last]
-    points = np.array([atom[2] for atom in chosen])
-    solid = np.array([atom[1] != "H" for atom in chosen])
-    near = np.linalg.norm(points[:, None] - points[solid][None], axis=2).min(axis=1) < 1.35
-    moved = points @ rotation + shift
+    # A hydrogen belongs to the ligand if its nearest heavy atom does, wherever the file lists it.
+    everything = np.array([atom[2] for atom in atoms])
+    gaps, nearest = cKDTree(everything[heavy]).query(everything)
+    ours = {k for k, index in enumerate(heavy) if first <= index < last}
+    members = [k for k, atom in enumerate(atoms) if nearest[k] in ours and (atom[1] != "H" or gaps[k] < 1.6)]
+    chosen = [atoms[k] for k in members]
+    moved = everything[members] @ rotation + shift
     travelled = float(np.linalg.norm(np.eye(3) - rotation) + np.linalg.norm(shift)) > 1e-2
     return [
-        (name, symbol, xyz.tolist()) for (name, symbol, _), xyz, keep in zip(chosen, moved, near, strict=True) if keep
+        (name, symbol, xyz.tolist()) for (name, symbol, _), xyz in zip(chosen, moved, strict=True)
     ], {"receptor_in_pose": True, "receptor_moved_back": travelled, "receptor_rmsd_angstrom": round(rmsd, 4)}
 
 
-def _match_heavy(structure, atoms, bonds):
-    """Maps from template heavy atoms to pose atoms, and how they were found."""
+def _owners(atoms, points, heavy):
+    """Pose hydrogens of each heavy atom of the pose."""
+    owned: dict[int, list[int]] = {i: [] for i in heavy}
+    for h, atom in enumerate(atoms):
+        if atom[1] == "H":
+            gaps = np.linalg.norm(points[heavy] - points[h], axis=1)
+            nearest = int(np.argmin(gaps))
+            if gaps[nearest] > 1.6:
+                raise ValueError("A hydrogen of the pose is not bonded to the ligand")
+            owned[heavy[nearest]].append(h)
+    return owned
+
+
+def _match_heavy(structure, atoms, bonds, reference):
+    """Template heavy atoms, the pose atom of each, and how they were found.
+
+    A docking program can exchange equivalent atoms. The match is the one with the bond lengths, angles and
+    handedness of the reference around every atom, and with each polar hydrogen on the atom that has it.
+    """
     heavy = [a.idx for a in structure.atoms if a.atomic_number > 1]
     found = [i for i, atom in enumerate(atoms) if atom[1] != "H"]
     if len(heavy) != len(found):
         raise ValueError(f"The pose has {len(found)} heavy atoms, the ligand topology {len(heavy)}")
-    points = np.array([atom[2] for atom in atoms])
-    by_name = {atoms[i][0]: i for i in found}
-    names = [structure.atoms[i].name for i in heavy]
-    if len(set(names)) == len(names) and set(names) == set(by_name):
-        # Some programs renumber the atoms with the same names: the bonds must hold too.
-        chosen = {i: by_name[n] for i, n in zip(heavy, names, strict=True)}
-        radius = {i: _COVALENT.get(atoms[j][1], 1.2) for i, j in chosen.items()}
-        if all(structure.atoms[i].element_name == atoms[j][1] for i, j in chosen.items()) and all(
-            np.linalg.norm(points[chosen[a]] - points[chosen[b]]) < 1.25 * (radius[a] + radius[b])
-            for a, b in ((x.atom1.idx, x.atom2.idx) for x in structure.bonds) if a in chosen and b in chosen
+    points = np.array([atom[2] for atom in atoms], dtype=float)
+    neighbours = {i: [p.idx for p in structure.atoms[i].bond_partners if p.atomic_number > 1] for i in heavy}
+    wanted = {i: len(structure.atoms[i].bond_partners) - len(neighbours[i]) for i in heavy}
+    given = {j: len(hydrogens) for j, hydrogens in _owners(atoms, points, found).items()}
+    complete = sum(given.values()) == sum(wanted.values())
+    polar = any(given[j] and atoms[j][1] != "C" for j in found)
+
+    def hydrogens_fit(i, j):
+        if complete or (polar and structure.atoms[i].atomic_number != 6):
+            return given[j] == wanted[i]
+        return given[j] <= wanted[i]
+
+    stars: dict[tuple, float] = {}
+
+    def distortion(i, match):
+        """Misfit of an atom and its neighbours to the reference; mirrored neighbours do not fit."""
+        if reference is None:
+            return 0.0
+        star = [i, *neighbours[i]]
+        key = (i, *(match[k] for k in star))
+        if key not in stars:
+            stars[key] = fit(reference[star], points[list(key[1:])])[2] if len(star) > 1 else 0.0
+        return stars[key]
+
+    def worst(match):
+        return max(distortion(i, match) for i in heavy)
+
+    def equivalent(first, second):
+        place = {j: i for i, j in first.items()}
+        return all(_ff_equivalent(structure.atoms[i], structure.atoms[place[j]]) for i, j in second.items())
+
+    by_name = {atoms[j][0]: j for j in found}
+    names = {i: structure.atoms[i].name for i in heavy}
+    if len(set(names.values())) == len(names) and set(names.values()) == set(by_name):
+        # Some programs renumber the atoms with the same names: bonds, hydrogens and shape must hold too.
+        match = {i: by_name[name] for i, name in names.items()}
+        radius = {i: _COVALENT.get(atoms[j][1], 1.2) for i, j in match.items()}
+        if (
+            all(structure.atoms[i].element_name == atoms[j][1] and hydrogens_fit(i, j) for i, j in match.items())
+            and all(np.linalg.norm(points[match[a]] - points[match[b]]) < 1.25 * (radius[a] + radius[b])
+                    for a in heavy for b in neighbours[a])
+            and worst(match) < 0.15
         ):
-            return heavy, [list(chosen.values())], "names"
+            return heavy, match, "names"
+
     how = "bonds"
     if bonds is None:
         how = "distances"
         radii = np.array([_COVALENT.get(atom[1], 1.2) for atom in atoms])
         gaps = np.linalg.norm(points[:, None] - points[None], axis=2)
         bonds = {(i, j) for i in found for j in found if i < j and gaps[i, j] < 1.25 * (radii[i] + radii[j])}
-    edges = {tuple(sorted((b.atom1.idx, b.atom2.idx))) for b in structure.bonds}
-    numbers = [a.atomic_number for a in structure.atoms]
-    pose_numbers = [pmd.periodic_table.AtomicNum[atom[1]] for atom in atoms]
-    template, pose = _plain_graph(numbers, edges, heavy), _plain_graph(pose_numbers, bonds, found)
-    if template.GetNumBonds() != pose.GetNumBonds():
+    linked: dict[int, list[int]] = {j: [] for j in found}
+    for a, b in bonds:
+        if a in linked and b in linked:
+            linked[a].append(b)
+            linked[b].append(a)
+    if sum(map(len, linked.values())) != sum(map(len, neighbours.values())):
         raise ValueError("The bonds between heavy atoms differ between the pose and the ligand topology")
-    matches = pose.GetSubstructMatches(template, uniquify=False, maxMatches=_MAX_MATCHES + 1)
-    if not matches:
+
+    # Like terminal atoms on one atom (CF3, isopropyl, COO) are placed after the rest: their permutations multiply.
+    numbers = {i: structure.atoms[i].atomic_number for i in heavy}
+    pose_numbers = {j: pmd.periodic_table.AtomicNum[atoms[j][1]] for j in found}
+    codes: dict[tuple, int] = {}
+
+    def split(links, elements):
+        leaves = {}
+        for parent, partners in links.items():
+            groups: dict[int, list[int]] = {}
+            for k in partners:
+                if len(links[k]) == 1 and len(partners) > 1:
+                    groups.setdefault(elements[k], []).append(k)
+            groups = {element: members for element, members in groups.items() if len(members) > 1}
+            if groups:
+                leaves[parent] = groups
+        removed = {k for groups in leaves.values() for members in groups.values() for k in members}
+        core = [k for k in links if k not in removed]
+        graph = _plain_graph(elements, {(a, b) for a in links for b in links[a] if a < b}, core)
+        for local, k in enumerate(core):
+            if k in leaves:
+                signature = tuple(sorted((element, len(members)) for element, members in leaves[k].items()))
+                graph.GetAtomWithIdx(local).SetIsotope(codes.setdefault(signature, len(codes) + 1))
+        return core, leaves, graph
+
+    core, leaves, template = split(neighbours, numbers)
+    pose_core, pose_leaves, pose = split(linked, pose_numbers)
+    raw = () if len(core) != len(pose_core) else pose.GetSubstructMatches(
+        template, uniquify=False, maxMatches=_MAX_MATCHES + 1)
+    if not raw:
         raise ValueError("The pose is not the molecule of the ligand topology")
-    if len(matches) > _MAX_MATCHES:
+    if len(raw) > _MAX_MATCHES:
         raise ValueError("Too many equivalent atom matches; keep the atom names of the topology in the pose file")
-    return heavy, [[found[k] for k in match] for match in matches], how
+    unclear = ("Equivalent positions of the ligand have different charges or types; keep the atom names of the "
+               "topology in the pose file")
+    candidates = []
+    for found_match in raw:
+        match = {i: pose_core[k] for i, k in zip(core, found_match, strict=True)}
+        ambiguous = False
+        if not all(hydrogens_fit(i, j) for i, j in match.items()):
+            continue
+        for parent, groups in leaves.items():
+            for element, members in groups.items():
+                options = []
+                for order in itertools.permutations(pose_leaves[match[parent]][element]):
+                    part = dict(zip(members, order, strict=True))
+                    if all(hydrogens_fit(i, j) for i, j in part.items()):
+                        options.append(part)
+                if not options:
+                    break
+                # Other groups on the same atom may not be placed yet: compare what is there.
+                star = [parent, *(k for k in neighbours[parent] if k in match or k in members)]
+
+                def misfit(part, star=star, match=match):
+                    if reference is None:
+                        return 0.0
+                    trial = {**match, **part}
+                    return fit(reference[star], points[[trial[k] for k in star]])[2]
+
+                scored = sorted(((misfit(part), number, part) for number, part in enumerate(options)))
+                ambiguous |= any(
+                    value < scored[0][0] + _SAME_SHAPE and not equivalent(scored[0][2], part)
+                    for value, _, part in scored[1:]
+                )
+                match.update(scored[0][2])
+            else:
+                continue
+            break
+        else:
+            candidates.append((worst(match), ambiguous, match))
+    if not candidates:
+        raise ValueError("The hydrogens of the pose are not those of the topology: check the protonation state")
+    least = min(value for value, _, _ in candidates)
+    close = [(ambiguous, match) for value, ambiguous, match in candidates if value < least + _SAME_SHAPE]
+    if close[0][0] or not all(equivalent(close[0][1], match) for _, match in close[1:]):
+        raise ValueError(unclear)
+    if reference is not None:
+        close.sort(key=lambda item: fit(reference[heavy], points[[item[1][i] for i in heavy]])[2])
+    return heavy, close[0][1], how
 
 
-def _place_hydrogens(structure, reference, coords, atoms, heavy):
+def _check_hands(structure, reference, coords, heavy):
+    """Refuse a pose whose heavy atoms are the mirror image of the reference around a tetrahedral atom."""
+    for i in heavy:
+        atom = structure.atoms[i]
+        around = [p.idx for p in atom.bond_partners if p.atomic_number > 1][:3]
+        pyramid = len(atom.bond_partners) == 4 or (len(atom.bond_partners) == 3 and atom.atomic_number in (15, 16))
+        if len(around) < 3 or not pyramid:
+            continue
+        volumes = []
+        for xyz in (reference, coords):
+            arms = xyz[around] - xyz[i]
+            volumes.append(np.linalg.det(arms / np.linalg.norm(arms, axis=1)[:, None]))
+        if volumes[0] * volumes[1] < 0:
+            raise StereoInversion(f"The pose is inverted at atom {atom.name}")
+
+
+def _place_hydrogens(structure, reference, coords, positions, heavy, owned):
     """Hydrogens of the pose where complete around an atom; otherwise from the reference, by local superposition."""
     neighbours = [[p.idx for p in a.bond_partners] for a in structure.atoms]
-    hydrogens = [i for i, atom in enumerate(atoms) if atom[1] == "H"]
-    positions = np.array([atom[2] for atom in atoms])
-    owned: dict[int, list[int]] = {i: [] for i in heavy}
-    for h in hydrogens:
-        gaps = np.linalg.norm(coords[heavy] - positions[h], axis=1)
-        nearest = int(np.argmin(gaps))
-        if gaps[nearest] > 1.6:
-            raise ValueError("A hydrogen of the pose is not bonded to the ligand")
-        owned[heavy[nearest]].append(h)
     kept, rebuilt, free = 0, 0, 0
     for parent in heavy:
         wanted = [i for i in neighbours[parent] if structure.atoms[i].atomic_number == 1]
@@ -320,45 +456,25 @@ def import_pose(pose, ligand_topology, output, *, reference_coordinates=None, bo
         atoms, report = _split_receptor(atoms, receptor, n_heavy)
         bonds = None
 
-    heavy, matches, how = _match_heavy(structure, atoms, bonds)
-    for match in matches[1:]:
-        # A symmetry that exchanges atoms with different charges or types has no safe choice.
-        place = {pose_atom: template for template, pose_atom in zip(heavy, matches[0], strict=True)}
-        if not all(
-            _ff_equivalent(structure.atoms[i], structure.atoms[place[j]]) for i, j in zip(heavy, match, strict=True)
-        ):
-            raise ValueError(
-                "Equivalent positions of the ligand have different charges or types; keep the atom names of the "
-                "topology in the pose file"
-            )
     points = np.array([atom[2] for atom in atoms], dtype=float)
     n_hydrogens = sum(atom[1] == "H" for atom in atoms)
-    complete = n_hydrogens == len(structure.atoms) - n_heavy
-    if not complete and reference is None:
+    if n_hydrogens < len(structure.atoms) - n_heavy and reference is None:
         raise ValueError("The pose lacks hydrogens: give --ligand-reference-coordinates, the ligand before docking")
+    heavy, match, how = _match_heavy(structure, atoms, bonds, reference)
+    coords = np.full((len(structure.atoms), 3), np.nan)
+    coords[heavy] = points[[match[i] for i in heavy]]
+    rigid = None
     if reference is not None:
-        matches = sorted(matches, key=lambda match: fit(reference[heavy], points[match])[2])
+        _check_hands(structure, reference, coords, heavy)
+        if n_heavy >= 3:
+            rigid = fit(reference[heavy], coords[heavy])[2]
+    base = reference if reference is not None else np.where(np.isnan(coords), 0.0, coords)
+    owned = _owners(atoms, points, list(match.values()))
+    placed = _place_hydrogens(structure, base, coords, points, heavy, {i: owned[match[i]] for i in heavy})
+    if rigid is not None and rigid < _RIGID_FIT:
+        placed["hydrogens_placed_with_free_torsion"] = 0  # the torsions are those of the reference
     edges = {tuple(sorted((b.atom1.idx, b.atom2.idx))) for b in structure.bonds}
-    graph = _plain_graph([a.atomic_number for a in structure.atoms], edges)
-    refusal = None
-    for match in matches:
-        coords = np.full((len(structure.atoms), 3), np.nan)
-        coords[heavy] = points[match]
-        rigid = None
-        if reference is not None and n_heavy >= 3:
-            rigid = fit(reference[heavy], points[match])[2]
-        base = reference if reference is not None else np.where(np.isnan(coords), 0.0, coords)
-        placed = _place_hydrogens(structure, base, coords, atoms, heavy)
-        if rigid is not None and rigid < _RIGID_FIT:
-            placed["hydrogens_placed_with_free_torsion"] = 0  # the torsions are those of the reference
-        try:
-            _verify_tetrahedral_stereo(structure, coords, graph)
-        except StereoInversion as error:
-            refusal = refusal or error
-            continue
-        break
-    else:
-        raise refusal
+    _verify_tetrahedral_stereo(structure, coords, _plain_graph([a.atomic_number for a in structure.atoms], edges))
     _check_pose_bonds(structure, coords)
     if document is not None:
         _check_rim(boxes, document, coords)

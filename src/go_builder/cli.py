@@ -797,9 +797,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--stop", type=int, help="Last frame (default: the last one)")
         parser.add_argument("--stride", type=int, default=1)
         parser.add_argument(
-            "--reach", type=float, default=50.0, metavar="A",
-            help="Least distance from the molecule to the edge of the sheet, in A (default: 50); GB energies are not "
-            "converged below about 40",
+            "--reach", type=float, default=40.0, metavar="A",
+            help="Least distance from the molecule to the edge of the sheet, in A (default: 40); GB energies are not "
+            "converged below that",
         )
         parser.add_argument("--include-decomp", action="store_true", help="Also write per-residue inputs")
         parser.add_argument("--salt-molar", type=float, default=0.0)
