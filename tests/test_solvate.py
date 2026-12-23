@@ -190,6 +190,35 @@ def test_assembly_is_neutral_ordered_and_matches_gromacs_files(tmp_path, water_t
     assert json.loads((tmp_path / "solv" / "solvation.json").read_text())["n_water"] == result["n_water"]
 
 
+@pytest.mark.parametrize("periodic", [True, False])
+def test_bond_by_bond_terms_survive_solvation_and_decomposition(tmp_path, water_templates, periodic):
+    """gaff2_v4-candidate with every edge group: the solute terms of the dry, wet and decomposed files agree."""
+    from test_bond_rules import _mixed
+
+    from go_builder.decomposition import write_view
+
+    model, preset = _mixed(periodic), "gaff2_v4-candidate"
+    dry = (export_periodic_amber(model, tmp_path / "dry", preset=preset) if periodic
+           else prepare_amber(model, tmp_path / "dry", preset=preset, run=True))
+    wet = solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip3p", template_dir=water_templates,
+                        periodic_cell=periodic_cell_xy(model) if periodic else None)["files"]["prmtop"]
+    write_view(wet, tmp_path / "view.prmtop")
+    n = len(model["atoms"])
+
+    def terms(path):
+        parm = pmd.load_file(str(path))
+        out = [("q", a.idx, a.type, a.charge) for a in parm.atoms[:n]]
+        out += [(b.atom1.idx, b.atom2.idx, b.type.k, b.type.req) for b in parm.bonds if b.atom1.idx < n]
+        out += [(a.atom1.idx, a.atom2.idx, a.atom3.idx, a.type.k, a.type.theteq) for a in parm.angles if a.atom1.idx < n]
+        out += [(d.atom1.idx, d.atom2.idx, d.atom3.idx, d.atom4.idx, d.type.phi_k, d.type.per, d.type.phase, d.improper,
+                 d.ignore_end) for d in parm.dihedrals]
+        return sorted(out, key=str), {r.name for r in parm.residues}
+
+    (before, _), (after, _), (split, names) = (terms(p) for p in (dry["topology"], wet, tmp_path / "view.prmtop"))
+    assert after == before and split == before
+    assert {"PHC", "PHO", "ETO", "LCO", "LLH", "LOR", "HYO", "EPO", "CXH"} <= names
+
+
 def _terms(system):
     yield from ((b.atom1.idx, b.atom2.idx, b.type.k) for b in system.bonds)
     yield from ((a.atom1.idx, a.atom2.idx, a.atom3.idx, a.type.k) for a in system.angles)
