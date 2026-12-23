@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import platform
+import sys
 
 import numpy as np
 import pytest
@@ -120,6 +122,16 @@ def test_vectorized_collision_screen_matches_original_scalar_reference(
     assert _collision_free_vectorized(model, new_ids) is expected
 
 
+def _rounded(value):
+    if isinstance(value, float):
+        return round(value, 8) + 0.0  # + 0.0 turns -0.0 into 0.0
+    if isinstance(value, dict):
+        return {key: _rounded(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_rounded(item) for item in value]
+    return value
+
+
 def _model_hash(model):
     # The surface summary and warnings describe the sheet; the hashes predate them.
     for key in ("surface", "warnings"):
@@ -129,7 +141,7 @@ def _model_hash(model):
 
 
 @pytest.mark.parametrize(
-    "recipe,expected_hash",
+    "recipe,expected_hash,rounded_hash",
     [
         # Updated for Passo 1a geometry upgrade: _cap_edges samples 20/-20 deg tilts when
         # armchair-bay H-H clearance is <= 1.80 A, and OH/epoxide/COOH/COO use physical
@@ -137,14 +149,17 @@ def _model_hash(model):
         (
             {"nx": 8, "ny": 8, "seed": 17},
             "a3a6d9eda2783669d516df2ea2845ad93248ccee84493c9f85a09a613a17d0fb",
+            "86cbf03775e5e8106fce9f950925e9658d1bbdbbfc0124a0668aeb66ba6ba166",
         ),
         (
             {"nx": 8, "ny": 8, "seed": 17, "holes": [{"size": 4, "seed_atom": 145}]},
             "13b0bc8ff82914dda5da34200a8431ef5d0388dc5a4e0ccf7ee3a2aa4267b2a6",
+            "d74ab05c576efaced851607dc3beb41293f04c674f02eaea00392bb99797f477",
         ),
         (
             {"nx": 8, "ny": 8, "seed": 17, "pbc": [True, True, False]},
             "dbd282b10e4a328faab18dd443afcaeb783318a1052dfc61f1f29f64749c7dbd",
+            "7d174f2f334b2a3387b9e6f008dde1206d1196570bce813048fba94ba4a3823f",
         ),
         # Updated for Passo 1d-1: _orthonormal_edge_frame fixes non-orthogonal edge
         # vectors after sp3 puckering, and unified 1-4+ candidate scoring selects
@@ -164,11 +179,17 @@ def _model_hash(model):
                 },
             },
             "da1094d04a1c9abeaeaed83f7a90c008d74819850360f0760b5ee8532d01a325",
+            "dee8590ca5be9b7efa3be70843ff5d7c3b6d5e93973a01e7c8a4499182ff6d83",
         ),
     ],
 )
-def test_same_seed_models_keep_baseline_serialized_hash(recipe, expected_hash):
-    assert _model_hash(build_sheet(recipe)) == expected_hash
+def test_same_seed_models_keep_baseline_serialized_hash(recipe, expected_hash, rounded_hash):
+    model = build_sheet(recipe)
+    # The last bit of a coordinate depends on the processor (1e-16 A), so the exact hash holds only
+    # on the machine type that recorded it; graph and coordinates to 1e-8 A must agree everywhere.
+    if (sys.platform, platform.machine()) == ("darwin", "arm64"):
+        assert _model_hash(model) == expected_hash
+    assert _model_hash(_rounded(model)) == rounded_hash
 
 
 def test_placement_failure_report_remains_identical():
