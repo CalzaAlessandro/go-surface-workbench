@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from go_builder.build import build_sheet
-from go_builder.functionalize import open_epoxides
+from go_builder.functionalize import _local_plane, open_epoxides
 from go_builder.model import validate_model
 
 
@@ -249,3 +249,20 @@ def test_fraction_is_derived_for_zero_and_complete_loading(count):
     history = out["metadata"]["functionalization_history"][-1]
     assert history["placed_count"] == count
     assert history["actual_fraction"] == count / 2
+
+
+def test_epoxide_whose_nearby_sp2_carbons_lie_on_one_line_has_a_normal():
+    """Dense sheets leave some epoxide carbons with sp2 carbons on one side only, all on a line."""
+    line = [np.array([1.42 * i, 0.0, 0.0]) for i in range(4)]
+    atoms = {
+        i: {"position": list(p), "metadata": {"role": "sheet_carbon", "hybridization": "sp2" if i else "sp3"}}
+        for i, p in enumerate(line)
+    }
+    ns = {0: [(1, np.zeros(3), 1)], 1: [(2, np.zeros(3), 1)], 2: [(3, np.zeros(3), 1)], 3: []}
+    with pytest.raises(ValueError, match="normal is undefined"):
+        _local_plane(0, ns, atoms, np.zeros((3, 3)))
+    atoms[4] = {"position": [-0.71, 1.23, 0.0], "metadata": {"role": "sheet_carbon", "hybridization": "sp3"}}
+    ns[0].append((4, np.zeros(3), 1))
+    ns[4] = []
+    normal, _ = _local_plane(0, ns, atoms, np.zeros((3, 3)))
+    np.testing.assert_allclose(np.abs(normal), [0, 0, 1], atol=1e-9)

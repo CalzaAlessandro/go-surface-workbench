@@ -854,7 +854,7 @@ def _validate_output_paths(paths: list[Path | None]) -> None:
         raise ValueError("All output paths must be distinct")
     for path in active:
         if path.exists() or path.is_symlink():
-            raise FileExistsError(path)
+            raise FileExistsError(f"{path} already exists; choose another output or remove it first")
 
 
 def _parse_holes_spec(spec: str) -> dict:
@@ -2144,7 +2144,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
         from .fragments import inspect_fragment, prepare_fragment
 
         if args.output and args.output.exists():
-            raise FileExistsError(args.output)
+            raise FileExistsError(f"{args.output} already exists; choose another output or remove it first")
         if args.inspect:
             result = inspect_fragment(
                 args.input,

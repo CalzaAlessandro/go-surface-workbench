@@ -24,7 +24,7 @@ Z = {"H": 1, "C": 6, "N": 7, "O": 8, "F": 9, "P": 15, "S": 16, "Cl": 17, "Br": 3
 def _directory(path):
     path = Path(path)
     if path.exists():
-        raise FileExistsError(path)
+        raise FileExistsError(f"{path} already exists; choose another output or remove it first")
     return path
 
 
@@ -424,7 +424,7 @@ def espgen_to_reference(
     """
     output_path = Path(output_path)
     if output_path.exists():
-        raise FileExistsError(output_path)
+        raise FileExistsError(f"{output_path} already exists; choose another output or remove it first")
     atoms = _atoms(model)
     if (
         not isinstance(total_charge, (int, float))

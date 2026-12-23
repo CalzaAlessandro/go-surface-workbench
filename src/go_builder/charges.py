@@ -288,7 +288,7 @@ def audit_charge_sources(
     """
     output_dir = Path(output_dir)
     if output_dir.exists():
-        raise FileExistsError(output_dir)
+        raise FileExistsError(f"{output_dir} already exists; choose another output or remove it first")
     current_dir = Path(current_dir) if current_dir else REFERENCE / "current"
     old_dir = Path(old_dir) if old_dir else REFERENCE / "old"
     opls_dir = Path(opls_dir) if opls_dir else REFERENCE / "opls"

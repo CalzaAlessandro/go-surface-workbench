@@ -501,16 +501,16 @@ def _local_plane(carbon, ns, atoms, cell):
                 if atoms[j]["metadata"].get("hybridization") != "sp3":
                     planar.append(offsets[j])
         frontier = following
-    if len(planar) < 3:
-        # Saturated neighbourhood: fit every nearby sheet carbon.
-        planar = [v for j, v in offsets.items() if j != carbon]
-    if len(planar) < 3:
-        raise ValueError("Epoxide local sheet normal is undefined")
-    points = np.array(planar)
-    _, singular, axes = np.linalg.svd(points - points.mean(axis=0))
-    if singular[1] < 1e-6:
-        raise ValueError("Epoxide local sheet normal is undefined")
-    return axes[2], points
+    # Few sp2 carbons, or all of them on one line (lattice points off a line give at least about 0.5 A):
+    # fit every nearby sheet carbon.
+    for points in (planar, [v for j, v in offsets.items() if j != carbon]):
+        if len(points) < 3:
+            continue
+        points = np.array(points)
+        _, singular, axes = np.linalg.svd(points - points.mean(axis=0))
+        if singular[1] > 0.3:
+            return axes[2], points
+    raise ValueError("Epoxide local sheet normal is undefined")
 
 
 def _hydrolysis_geometry(model, group, attacked, ns, atoms, grid):

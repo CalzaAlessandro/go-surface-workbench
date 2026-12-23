@@ -126,7 +126,7 @@ def normalize_libraries(reference_dir, output_dir):
     """Write audited, scoped copies only. Never mutate supplied source files."""
     output_dir = Path(output_dir)
     if output_dir.exists():
-        raise FileExistsError(output_dir)
+        raise FileExistsError(f"{output_dir} already exists; choose another output or remove it first")
     libraries = {
         name: load_fragment_library(Path(reference_dir) / f"{name}_gaff2.lib", name)
         for name in FRAGMENTS
