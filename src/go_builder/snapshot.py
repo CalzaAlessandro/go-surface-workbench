@@ -212,7 +212,7 @@ def prepare_docking_receptor(
     if xyz.shape != (len(source.atoms), 3) or not np.isfinite(xyz).all():
         raise ValueError("Snapshot must contain finite coordinates for every topology atom")
     source.coordinates = xyz
-    _check_parameterized(source)
+    _check_parameterized(source, extra_points=True)
     if box is not None and any(c in receptor_mask for c in "<>"):
         raise ValueError(
             "A distance mask depends on the periodic image each molecule is stored in; "
@@ -233,7 +233,7 @@ def prepare_docking_receptor(
     if any(
         res.name.upper() in ("WAT", "HOH", "SOL", "TIP3", "TIP4", "TIP5")
         for res in selected.residues
-    ):
+    ) or any(a.atomic_number == 0 for a in selected.atoms):
         raise ValueError("Select a dry receptor mask; solvent is not a docking surface")
     raw = np.asarray(selected.coordinates).copy()
     selected.coordinates = make_whole(

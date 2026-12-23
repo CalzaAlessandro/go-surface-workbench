@@ -37,7 +37,7 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `prepare_fragment.py` | Optional: prepares a fragment from SDF/MOL/MOL2/SMILES and explicitly sets the reactive attachment site |
 | `01_build_GO.py` | Generates basal sheet, vacancies/holes, functional groups, and edge H-terminations |
 | `02_open_epoxides.py` | Optional: anti-opening of basal epoxides with the selected nucleophilic fragment |
-| `03_prepare_amber.py` | Assigns GAFF2 v3 templates/`L0_v2` charges by default (`--preset`, `--list-presets`, `--charge-model`) and prepares LEaP inputs; `--run` executes external AmberTools |
+| `03_prepare_amber.py` | Assigns GAFF2 v3 templates/`L0_v2` charges by default (`--preset`, `--list-presets`, `--charge-model`) and prepares LEaP inputs; `--run` writes the topology (without AmberTools for the default presets on a sheet without grafts) |
 | `04_prepare_docking_receptor.py` | Extracts native or equilibrated GO and constructs 3D bounding boxes without flattening |
 | `05_dock_boxes.py` | Bounded docking using AutoDock Vina or GNINA (with Vina scoring and CNN disabled) |
 | `06_assemble_docked_complex.py` | Assembles the complete receptor and pre-parameterized ligands in docked pose coordinates |
@@ -98,8 +98,8 @@ Key high-level builder flags (`01_build_GO.py` / `go.py build`):
 | `--config PATH`, `--init-config PATH` | Load a TOML/JSON configuration file or write an annotated starter TOML template |
 | `--list-presets` | Print packaged sheet recipes |
 
-Without `--run`, `03_prepare_amber.py` generates input files but does not execute
-AmberTools. With `--run`, it requires `tleap` on `$PATH` and verifies topology creation.
+Without `--run`, `03_prepare_amber.py` generates input files but writes no topology. With `--run`, it
+writes and checks the topology: `go.prmtop`, `go.inpcrd` and `go.pdb`. Grafted sheets and the superseded presets need `tleap` on `$PATH` for that.
 Existing outputs are never silently overwritten: specify a new target directory.
 
 JSON recipe fields:
@@ -124,8 +124,8 @@ unresolvable packing collisions fail gracefully with exit code 1 without truncat
 
 `lactol` places the cyclic hemiacetal of the five-ring edge lactone (the C=O
 carbon becomes CH(OH); `faces` picks the side of the hydroxyl). Export it with
-`--preset gaff2_v3.2`, which keeps `gaff2_v3.1` unchanged and adds **provisional**
-lactol parameters (types `k1`-`k7`); the other presets reject it. It is never added
+`--preset gaff2_v3.2.1`, which adds **provisional** lactol parameters (types
+`k1`-`k7`) to `gaff2_v3.1.1`; presets without them reject it. It is never added
 by composition targets.
 
 **Edges include hole and vacancy rims.** All edge groups are placed on rim
@@ -519,9 +519,10 @@ atoms of a sheet residue need not be adjacent: select residues on MOL2 or topolo
 
 ```bash
 uv run python go.py graft-template --model work/GO_graft.json --output-dir work/graft_params \
-  --preset gaff2_v3 --amberhome $AMBERHOME      # --amberhome is optional
+  --preset gaff2_v3.0.1 --amberhome $AMBERHOME      # --amberhome is optional
 ```
 
+Use `gaff2_v3.1.1` or `gaff2_v3.2.1` if the sheet has their edge groups.
 `template.json` pre-fills the sheet atoms from the chosen preset (taken from a copy of
 the sheet in which each graft is a hydroxyl) and, with `--amberhome`, the ff14SB charges
 of the amino-acid residues that the library describes: whole residues away from the graft
@@ -540,11 +541,50 @@ The anti-addition mechanism represents the design choice implemented in this wor
 
 ## Amber Topologies, Periodicity, Docking & MM/GBSA
 
-Supported Amber execution centers on **finite covalent flakes**, solvated within
-periodic boundary solvent boxes. Covalently periodic sheets can be written directly
-(`03_prepare_amber.py --direct-periodic`), but `sander`, `pmemd` and `pmemd.cuda` do not
-apply the minimum image to bonded terms across the cell: run periodic sheets with
-GROMACS (`periodic-molecules = yes`) or OpenMM, or use `--pmemd-periodic` (below). PDB coordinates do not preserve image shifts.
+The default is `gaff2_v3.0.1`. Its edge extensions are `gaff2_v3.1.1` and `gaff2_v3.2.1`. Use `--run` for a
+finite sheet and `--direct-periodic` for a covalently repeating sheet.
+Both paths use ParmEd to write the weighted improper quartets explicitly.
+For a sheet without grafts the dry-run LEaP files are diagnostic. LEaP alone selects a single improper
+and cannot reproduce this averaging. The superseded presets `gaff2_v3`,
+`gaff2_v3.1` and `gaff2_v3.2` (and the aliases `v3`, `v3.1`, `v3.2`,
+`gaff2-go-1.0`, `gaff2-go-1.1`) remain available by explicit name. Their energy
+depends on atom order: the command line and the export manifest
+(`preset_notice`) say so.
+
+Grafted sheets use the same presets. LEaP builds them, because the graft has GAFF2 or
+protein atom types, and writes one improper per sp2 carbon. With `--run` the builder then
+replaces those of the sheet with the averaged ones (`sheet_impropers` in the manifest).
+Do not run the `tleap.in` of a grafted sheet by hand: the averaging would be missing.
+
+- An `IMPROPER` row of the junction frcmod that covers a sheet carbon comes before the
+  preset, and is averaged over every order of the neighbours it allows. If several rows
+  cover it, the one with the fewest `X` wins, then the first in the file. Rows that repeat
+  the same types add periodicities.
+- Impropers centred on atoms of the grafted molecule stay as LEaP writes them. LEaP
+  chooses their order, as in any Amber system, so their energy can still change if you
+  reorder the atoms of the molecule.
+- With `gaff2_v3` the improper energy of the same grafted sheet depends on atom order.
+  On one distorted 6 x 6 sheet without grafts it was 27.0, 28.5 and 29.2 kcal/mol for
+  three orders, and 28.2 kcal/mol for all of them with `gaff2_v3.0.1`. Atom types and
+  charges are the same in both, so a filled template works with either.
+
+Bond lengths of a covalently periodic sheet can carry a shift declared by the preset
+(`PERIODIC_BOND_R0_SHIFT_A` in `ff_v3.py`; `periodic_lattice_correction` in the
+manifest). All present presets add 0.0195 Å to `ga-ga`, so graphene keeps C–C
+1.420 Å; finite sheets never get it. A new preset has no shift unless it declares one.
+
+A finite flake can be prepared without a box (`IFBOX=0`). Its graphical
+bounding cell has no physical role. For explicit periodic solvent, solvation
+creates the simulation box (`IFBOX=1`). A sheet bonded to its images already
+has a cell in the dry topology. Supply its exact in-plane lengths as
+`periodic_cell=periodic_cell_xy(model)` to `solvate_amber`. Solvation preserves
+these lengths and sets the height.
+
+PBC for nonbonded interactions alone cannot preserve a covalent seam.
+Use GROMACS (`periodic-molecules = yes`) or the direct periodic OpenMM
+export with periodic bonded forces for a mobile infinite sheet. The
+`--pmemd-periodic` workaround below freezes boundary atoms and changes
+the physical system. PDB coordinates alone do not preserve image shifts.
 
 The GROMACS export of a finite flake without a box writes one that leaves 4 nm of
 vacuum between images and says so (`box_notice`); a box already in the Amber files is kept.
@@ -598,6 +638,10 @@ estimates the equilibrated box, writes the largest usable cutoff per engine in `
 |---|---|---|
 | GROMACS, OpenMM | > 2 × cutoff | 1.0 nm → 20 A; 1.2 nm → 24 A |
 | `pmemd.cuda` | > about 3.3 × cut (refuses the box otherwise, "small box") | 8 A → 26.5 A; 9 A → 30 A; 10 A → 33 A |
+
+A periodic sheet exported without `--cutoff-nm` gets 1.0 nm, or 0.45 × the smallest cell height if
+that is shorter; the manifest records it (`cutoff_nm`). To compare the energy of cells of different
+size, give all of them the same value.
 
 The `pmemd.cuda` limit was measured on boxes built by the builder, with `--box` and by `tleap`
 (`solvateBox ... 10.0` on a flat 4 nm flake gave z = 30 A, refused with cut 9 and 10). It comes from

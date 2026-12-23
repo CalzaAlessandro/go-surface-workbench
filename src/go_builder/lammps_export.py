@@ -29,7 +29,7 @@ from typing import Any
 
 import numpy as np
 
-from .ff_v3 import resolve_force_field_preset
+from .ff_v3 import DEFAULT_AMBER_PRESET, preset_notice, resolve_force_field_preset
 from .periodic_topology import _resolve_periodic_cutoff_nm, build_v3_parmed_structure
 from .topology import (
     ENGINE_SOURCES,
@@ -41,6 +41,7 @@ from .topology import (
     _periodic_edges,
     _reduce_openmm_box_vectors,
     _require_whole_molecules,
+    _upstream_notice,
     _verify_supported_amber_terms,
 )
 
@@ -537,7 +538,7 @@ def export_periodic_lammps(
     model: dict[str, Any],
     output_prefix: str | Path,
     *,
-    preset: str = "gaff2_v3",
+    preset: str = DEFAULT_AMBER_PRESET,
     charge_model: str = "auto",
     charges_json: str | Path | None = None,
     reference_dir: str | Path | None = None,
@@ -546,7 +547,7 @@ def export_periodic_lammps(
     allow_finite: bool = True,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Export a periodic or finite GO model directly with ``gaff2_v3``/``gaff2_v3.1`` to LAMMPS."""
+    """Export a periodic or finite GO model directly to LAMMPS."""
     resolved_preset = resolve_force_field_preset(preset)
     if overwrite:
         raise ValueError("overwrite is unsupported; choose a fresh output prefix")
@@ -606,6 +607,7 @@ def export_periodic_lammps(
         "periodic": is_periodic,
         "cutoff_ang": resolved_cutoff_ang,
         "preset": ff_meta.get("preset", "gaff2_v3"),
+        **preset_notice(resolved_preset),
         "charge_model": ff_meta.get("charge_model"),
         "net_charge": float(sum(a["charge"] for a in assigned["atoms"])),
         **counts,
@@ -662,6 +664,7 @@ def export_lammps(
         "cutoff_ang": float(cutoff_ang),
         "source_topology_sha256": upstream["source_topology_sha256"],
         "preset": upstream["preset"],
+        **_upstream_notice(upstream),
         "charge_model": upstream["charge_model"],
         "net_charge": float(sum(float(a.charge) for a in structure.atoms)),
         **counts,

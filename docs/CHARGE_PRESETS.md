@@ -1,5 +1,8 @@
 # Charge presets and the RESP-first study
 
+> Since 0.3.2 the default is `gaff2_v3.0.1`, with the same atom types and charges as `gaff2_v3`. The text below
+> records the status at its date.
+
 *Status verified as of 2026-11-21* (Block 2 validated: `gaff2_v3` / `L0_v2c_a030`
 bundle in `resources/reference/gaff2_v3/PROVENANCE.json` and the `step2a`–`step2d`
 cross-validation logs).

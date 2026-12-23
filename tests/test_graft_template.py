@@ -77,6 +77,16 @@ def test_protein_charges_never_cover_the_grafted_atom(step, tmp_path):
         assert filled and not filled & {"N", "H", "CA", "HA"}
 
 
+@pytest.mark.parametrize("preset", ["gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1"])
+def test_corrected_presets_prefill_what_the_superseded_ones_did(grafted, preset, tmp_path):
+    new = write_graft_template(grafted, tmp_path / "new", preset=preset)
+    old = write_graft_template(grafted, tmp_path / "old", preset=preset.removesuffix(".1") if preset != "gaff2_v3.0.1" else "gaff2_v3")
+    assert "preset_notice" not in new and "depends on atom order" in old["preset_notice"]
+    atoms = [json.loads((tmp_path / name / "template.json").read_text())["atoms"] for name in ("new", "old")]
+    for a, b in zip(*atoms, strict=True):
+        assert (a["id"], a["atom_type"], a["charge"]) == (b["id"], b["atom_type"], b["charge"])
+
+
 def test_unknown_formal_charges_are_refused(grafted, tmp_path):
     unknown = {**grafted, "metadata": {**grafted["metadata"], "formal_charges_unknown": True}}
     with pytest.raises(ValueError, match="formal charges of this model are unknown"):

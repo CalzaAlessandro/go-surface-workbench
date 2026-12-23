@@ -15,7 +15,8 @@ install these programs.
   PDBQT inputs. Open Babel and MGLTools/AutoDockTools are not included; install
   suitable tools separately if needed for preparation. The GNINA path can use
   receptor PDB and ligand SDF inputs as described in the main README.
-- **Amber/AmberTools:** `tleap` is needed for topology preparation; Sander and
+- **Amber/AmberTools:** `tleap` is needed for grafted sheets, the superseded presets
+  and `--solvate`; the default preset writes a dry sheet without it. Sander and
   `MMPBSA.py` are needed for the corresponding simulation/analysis actions.
   Gaussian (`g16`) plus AmberTools RESP utilities are needed only for the
   optional external QM/RESP workflow. These programs are not installed by

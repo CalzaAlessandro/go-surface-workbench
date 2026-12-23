@@ -150,13 +150,15 @@ def test_v3_bundle_integrity_and_tamper_detection(tmp_path):
 def test_force_field_preset_resolution_and_listing():
     presets = list_force_field_presets()
     names = [p["name"] for p in presets]
-    assert names == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", "gaff2_current"]
-    assert presets[0]["default"] is True
-    assert all(preset["default"] is False for preset in presets[1:])
+    assert names == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2",
+                     "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_current"]
+    assert [p["name"] for p in presets if p["default"]] == ["gaff2_v3.0.1"]
     for alias in ("gaff2_v3.1", "gaff2-go-1.1", "v3.1"):
         assert resolve_force_field_preset(alias) == "gaff2_v3.1"
 
-    for alias in ("gaff2_v3", "gaff2-v3", "v3", "recommended", "resp-l0-v2", None):
+    for alias in (None, "recommended"):
+        assert resolve_force_field_preset(alias) == "gaff2_v3.0.1"
+    for alias in ("gaff2_v3", "gaff2-v3", "v3", "resp-l0-v2"):
         assert resolve_force_field_preset(alias) == "gaff2_v3"
     for alias in ("gaff2_current", "gaff2-current", "current", "resp-current", "legacy"):
         assert resolve_force_field_preset(alias) == "gaff2_current"
@@ -550,9 +552,11 @@ def test_l0_v2_rejects_sp3_only_anion_fallback():
 def test_prepare_amber_defaults_and_backward_compatibility(tmp_path):
     sheet = build_sheet({"nx": 5, "ny": 5, "seed": 41, "groups": {"OH": 2, "epoxide": 1, "COOH": 1}})
 
-    # Default preset -> gaff2_v3
+    default = prepare_amber(sheet, tmp_path / "development", run=True)
+    assert default["preset"] == "gaff2_v3.0.1" and default["writer"] == "direct"
+    # Historical v3 remains accessible explicitly.
     out_v3 = tmp_path / "amber_v3"
-    res_v3 = prepare_amber(sheet, out_v3, run=False)
+    res_v3 = prepare_amber(sheet, out_v3, preset="gaff2_v3", run=False)
     assert res_v3["preset"] == "gaff2_v3"
     assert res_v3["charge_model"] == "L0_v2c_a030"
     assert res_v3["custom_combination"] is False
@@ -843,7 +847,8 @@ def test_cli_list_presets_and_openmm_script(tmp_path):
     assert res_json.returncode == 0, res_json.stderr
     payload = json.loads(res_json.stdout)
     assert payload["status"] == "AVAILABLE_FORCE_FIELD_PRESETS"
-    assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2", "gaff2_current"]
+    assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2",
+                     "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_current"]
 
     prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
     inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
@@ -1156,10 +1161,10 @@ def test_exporters_hash_parsed_bytes_and_prepare_amber_verifies_bundle_once(tmp_
     calls = 0
     orig_verify = ff_v3.verify_v3_bundle
 
-    def counted_verify(reference_dir=None):
+    def counted_verify(reference_dir=None, **kwargs):
         nonlocal calls
         calls += 1
-        return orig_verify(reference_dir)
+        return orig_verify(reference_dir, **kwargs)
 
     monkeypatch.setattr(ff_v3, "verify_v3_bundle", counted_verify)
     monkeypatch.setattr(topo_mod, "verify_v3_bundle", counted_verify)
@@ -2896,3 +2901,19 @@ def test_neon_v2_preprocessor_branch_isolation_and_complex_nonstandard_14_scalin
         with pytest.raises(ValueError, match="Non-standard Amber 1-4 scaling factors"):
             export_gromacs(rec_p, rec_c, gmx_bad_dir / "rec")
         assert not gmx_bad_dir.exists()
+
+
+def test_epoxide_colouring_retries_when_the_greedy_pass_runs_out_of_colours():
+    # Fully epoxidized 32-carbon periodic cell, in an atom order that defeats plain DSATUR.
+    from go_builder.ff_v3 import _color_epoxide_graph
+
+    carbons = [[0, 6], [1, 17], [2, 29], [3, 26], [4, 21], [5, 8], [7, 11], [9, 16], [10, 25], [12, 14], [13, 20],
+               [15, 27], [18, 30], [19, 31], [22, 24], [23, 28]]
+    near = [[4, 7, 10, 11], [2, 3, 8, 15], [1, 5, 8, 14], [1, 7, 12, 15], [0, 6, 7, 13], [2, 7, 9, 14], [4, 8, 12, 13],
+            [0, 3, 4, 5], [1, 2, 6, 10], [5, 10, 13, 15], [0, 8, 9, 11], [0, 10, 12, 14], [3, 6, 11, 14], [4, 6, 9, 15],
+            [2, 5, 11, 12], [1, 3, 9, 13]]
+    colors = _color_epoxide_graph({u: set(v) for u, v in enumerate(near)}, carbons)
+    assert set(colors) == set(range(16)) and set(colors.values()) <= {0, 1, 2, 3}
+    assert all(colors[u] != colors[v] for u, found in enumerate(near) for v in found)
+    with pytest.raises(ValueError, match="more than 4 colors"):
+        _color_epoxide_graph({u: set(range(5)) - {u} for u in range(5)}, [[2 * u, 2 * u + 1] for u in range(5)])

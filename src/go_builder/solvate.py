@@ -585,6 +585,9 @@ def solvate_amber(
     output_dir.mkdir(parents=True)
     try:
         paths = {k: output_dir / f"go_solv.{k}" for k in ("prmtop", "inpcrd", "pdb", "top", "gro")}
+        # ParmEd keeps the GB radii and drops their name, which `snapshot` and `complex` need.
+        if source.parm_data.get("RADIUS_SET"):
+            amber.parm_data["RADIUS_SET"] = list(source.parm_data["RADIUS_SET"])
         amber.save(str(paths["prmtop"]))
         amber.coordinates = xyz
         amber.box = combined.box

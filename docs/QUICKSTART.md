@@ -16,22 +16,21 @@ and no undercoordinated atoms.
 | Output under `work/quickstart/` | Contents |
 |---|---|
 | `finite_GO.json`, `finite_GO.pdb` | Sheet connectivity and coordinates |
-| `amber/tleap.in`, `amber/GO_gaff2_v3.frcmod` | LEaP input and GAFF2 v3 parameter modifications |
-| `amber/assigned_model.json`, `amber/library_audit.json` | 18-type GO atom assignments, `L0_v2` charges, and library audit |
-| `amber/PROVENANCE.json`, `amber/manifest.json`, `amber/v3_libraries/` | SHA-256 provenance, input manifest, and 18 verified GAFF2 v3 unit libraries |
+| `amber/go.prmtop`, `amber/go.inpcrd` | Dry finite topology and coordinates with averaged impropers |
+| `amber/assigned_model.json` | Dedicated GO types and `L0_v2` charges |
+| `amber/PROVENANCE.json`, `amber/manifest.json` | Source hashes, parameter version, atom mapping and topology counts |
 
-To run the same steps individually:
+To run the same steps individually, use the commands below.
 
 ```bash
 uv run python 01_build_GO.py --recipe examples/finite_GO.json --output work/finite_GO.json --pdb work/finite_GO.pdb --json
 uv run python check_model.py --model work/finite_GO.json --json
-uv run python 03_prepare_amber.py --model work/finite_GO.json --output-dir work/amber --radii mbondi2
+uv run python 03_prepare_amber.py --model work/finite_GO.json --output-dir work/amber --radii mbondi2 --run
 ```
 
-This example prepares inputs using Python dependencies only. To compile an
-Amber topology, install AmberTools and pass `--run` to `03_prepare_amber.py`.
-See [engine setup](ENGINE_SETUP.md) for later simulation steps.
+The default preset `gaff2_v3.0.1` uses ParmEd directly and needs no AmberTools. Add `--solvate`
+to the preparation command for an explicit periodic solvent box. Solvation
+requires AmberTools. See [engine setup](ENGINE_SETUP.md) for subsequent steps.
 
-Graph checks establish connectivity and coordination. They do not establish
-electronic structure, parameter accuracy or equilibration; see
-[validation status](../VALIDATION.md).
+Graph checks establish connectivity and coordination. Electronic structure,
+physical accuracy and equilibration require separate [validation](../VALIDATION.md).

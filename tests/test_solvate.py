@@ -156,9 +156,11 @@ def test_invalid_solvation_requests_are_rejected(request_kwargs):
 
 @pytest.mark.parametrize("periodic", [True, False])
 def test_assembly_is_neutral_ordered_and_matches_gromacs_files(tmp_path, water_templates, periodic):
-    # A finite solute needs tleap, so the non-periodic box branch is exercised on the same solute.
-    model = build_sheet(PERIODIC)
-    dry = export_periodic_amber(model, tmp_path / "dry")
+    model = build_sheet(PERIODIC if periodic else FINITE)
+    if periodic:
+        dry = export_periodic_amber(model, tmp_path / "dry", preset="gaff2_v3.0.1")
+    else:
+        dry = prepare_amber(model, tmp_path / "dry", preset="gaff2_v3.0.1", run=True)
     top, crd = dry["topology"], dry["coordinates"]
     cell = periodic_cell_xy(model) if periodic else None
     result = solvate_amber(
@@ -166,6 +168,11 @@ def test_assembly_is_neutral_ordered_and_matches_gromacs_files(tmp_path, water_t
     )
     solute = pmd.load_file(top, xyz=crd)
     full = pmd.load_file(result["files"]["prmtop"], xyz=result["files"]["inpcrd"])
+    assert solute.ptr("IFBOX") == int(periodic)
+    assert full.parm_data["RADIUS_SET"] == solute.parm_data["RADIUS_SET"]
+    assert full.ptr("IFBOX") == 1
+    assert result["periodic_sheet"] == periodic
+    np.testing.assert_allclose(full.box[:3], result["box_angstrom"], atol=1e-4)
     n = len(solute.atoms)
     assert len(full.atoms) == result["n_atoms"] == n + result["n_na"] + result["n_cl"] + 3 * result["n_water"]
     assert abs(sum(a.charge for a in full.atoms)) < 0.01

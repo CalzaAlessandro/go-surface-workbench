@@ -4812,6 +4812,15 @@ def _model_dimensions_nm(model) -> tuple[list[float], list[float]]:
     return cell_nm, extent_nm
 
 
+def _pad_ribbon_cell(model, vacuum: float) -> None:
+    """Leave `vacuum` between a ribbon and its images across the free in-plane axis."""
+    if sum(model["pbc"][:2]) != 1:
+        return
+    axis = model["pbc"].index(False)
+    along = [a["position"][axis] for a in model["atoms"]]
+    model["cell"][axis][axis] = max(along) - min(along) + vacuum
+
+
 def _enlarge_for_groups(error: PlacementError, recipe: dict) -> None:
     """Prepend an explicit rebuild-larger estimate to a failed decoration."""
     if any(text.startswith("SHEET TOO SMALL") for text in error.suggestions):
@@ -5097,6 +5106,7 @@ def _build_sheet(recipe: dict) -> dict:
         cut_radius=cut_radius_a,
     )
     _apply_holes(model, recipe, rng, bond_length=length)
+    _pad_ribbon_cell(model, vacuum)
 
     clar_comp_parity_base = None
     if clar_spec["enabled"]:
@@ -5335,6 +5345,8 @@ def _build_sheet(recipe: dict) -> dict:
             clar_spec=clar_spec,
         )
 
+    _pad_ribbon_cell(model, vacuum)
+
     # GGG is a one-atom library fragment, so each pristine carbon needs a
     # distinct residue while retaining its original atom ID and graph order.
     next_resid = max(a.get("resid", 1) for a in model["atoms"]) + 1
@@ -5440,8 +5452,11 @@ def _apply_functionalization(model: dict, steps: list[dict], seed: int, ph: floa
         model = open_epoxides(model, {"seed": seed, **step}, product_geometry=True)
     if "composition" in model["metadata"]:
         model["metadata"]["composition"]["measured_before_functionalization"] = True
+    _pad_ribbon_cell(model, float(model["metadata"].get("recipe", {}).get("vacuum", 40)))
     for key in ("dimensions", "morphology"):
         if key in model["metadata"]:
             cell_nm, extent_nm = _model_dimensions_nm(model)
             model["metadata"][key]["extent_nm"] = extent_nm
+            if "cell_nm" in model["metadata"][key]:
+                model["metadata"][key]["cell_nm"] = cell_nm
     return model

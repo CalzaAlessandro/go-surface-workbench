@@ -1,6 +1,6 @@
 [project]
 name = "go-builder"
-version = "0.3.1"
+version = "0.3.2"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "THIRD_PARTY.md"]
@@ -27,6 +27,9 @@ packages = ["src/go_builder"]
 "resources/reference/gaff2_v3.1" = "go_builder/_resources/reference/gaff2_v3.1"
 "resources/reference/gaff2_v3.2" = "go_builder/_resources/reference/gaff2_v3.2"
 "resources/reference/current" = "go_builder/_resources/reference/current"
+"resources/reference/gaff2_v3.0.1" = "go_builder/_resources/reference/gaff2_v3.0.1"
+"resources/reference/gaff2_v3.1.1" = "go_builder/_resources/reference/gaff2_v3.1.1"
+"resources/reference/gaff2_v3.2.1" = "go_builder/_resources/reference/gaff2_v3.2.1"
 "resources/reference/old" = "go_builder/_resources/reference/old"
 "resources/reference/opls" = "go_builder/_resources/reference/opls"
 "resources/reference/SOURCES.json" = "go_builder/_resources/reference/SOURCES.json"

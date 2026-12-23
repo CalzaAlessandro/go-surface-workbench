@@ -34,7 +34,9 @@ import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+GO_SCRIPT = Path(__file__).resolve().parents[2] / "go.py"
+# An installed wheel has no go.py; `python -m go_builder` is the same program.
+RUNNER = [str(GO_SCRIPT)] if GO_SCRIPT.is_file() else ["-m", "go_builder"]
 _PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_-]*)\}")
 
 
@@ -206,7 +208,7 @@ def run_pipeline(
             folder = directory / name / f"attempt_{attempt:03d}"
             folder.mkdir(parents=True)
             arguments = [_substitute(a, {**places, "out": str(folder)}) for a in stage["args"]]
-            command = [sys.executable, str(ROOT / "go.py"), stage["command"], *arguments]
+            command = [sys.executable, *RUNNER, stage["command"], *arguments]
             log = folder / "stage.log"
             with log.open("w", encoding="utf-8") as handle:
                 code = subprocess.run(
@@ -229,7 +231,7 @@ def run_pipeline(
             state["stages"][name] = record
             state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
             if code != 0:
-                resume = shlex.join(["python", "go.py", "run", str(path), "--from", name])
+                resume = shlex.join(["python", *(RUNNER if RUNNER[0] == "-m" else ["go.py"]), "run", str(path), "--from", name])
                 summary.append(
                     {"stage": name, "status": "failed", "log": str(log), "error": record["error"],
                      "resume": resume}

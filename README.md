@@ -30,7 +30,7 @@
 - [License](#license)
 
 > [!NOTE]
-> Structure generation and the default Amber parameterization (`gaff2_v3` with `L0_v2` charges) are ready for finite graphene oxide sheets functionalized with standard basal and edge oxygen groups, with verified export to Amber, OpenMM and GROMACS. Periodic-sheet physics, additional edge motifs and non-Amber force fields are under active development; see [VALIDATION.md](VALIDATION.md) before running production simulations.
+> Structure generation and the default Amber parameterization (`gaff2_v3.0.1` with `L0_v2` charges) cover finite graphene oxide sheets with standard basal and edge oxygen groups, with export to Amber, OpenMM and GROMACS. Since 0.3.2 the energy of a sheet no longer depends on the order of its atoms; use `--preset gaff2_v3` to reproduce files of 0.3.1 or earlier. Periodic-sheet physics, additional edge motifs and non-Amber force fields are under active development; see [VALIDATION.md](VALIDATION.md) before running production simulations.
 
 ## Features
 
@@ -38,7 +38,7 @@
 - **Tunable spatial oxidation & $\pi$-system control:** Distribute oxygen groups in `dispersed`, `random`, compact `island` or branched Lerf–Klinowski `irregular_island` morphologies, with a Clar closed-shell Kekulé filter enabled by default in the CLI (`--clar` / `--no-clar`); a Hückel $\pi$-gap threshold is applied only when `--min-huckel-gap` is set above its default of `0`.
 - **Formal closed-shell Clar filter & edge-acid spacing:** By default, CLI builds (`01_build_GO.py` / `go.py build`) enforce bipartite $sp^2$ sublattice parity (`(N_A - N_B + OH + carbonyl)` even) and a perfect Kekulé matching across all four placement modes, so that every conjugated domain has a formal closed-shell Kekulé structure (this does not guarantee a stable restricted quantum-chemical wavefunction) (use `--no-clar` or `clar = false` only for intentional radical benchmarks). Edge carboxyls (`COOH`/`COO`) also prefer graph spacing $\ge 3$ C–C bonds along perimeters to avoid ortho/bay intra-edge cyclization unless site capacity requires fallback.
 - **Built-in structural verification:** Every model retains its authoritative bond graph and passes automated pre-export checks for steric clashes, bond lengths, coordination/valences and net formal charge in linear $O(N)$ runtime up to tens of thousands of atoms.
-- **Amber parameterization:** Assigns `gaff2_v3` bonded/Lennard-Jones parameters and `L0_v2` partial charges using dedicated graphene-oxide atom types designed not to collide with standard biomolecular, solvent or ion libraries (`ff19SB`, `GAFF2`, water, ions), or accepts custom per-atom charges (`--charge-model custom`).
+- **Amber parameterization:** Assigns `gaff2_v3.0.1` bonded/Lennard-Jones parameters and `L0_v2` partial charges using dedicated graphene-oxide atom types designed not to collide with standard biomolecular, solvent or ion libraries (`ff19SB`, `GAFF2`, water, ions), or accepts custom per-atom charges (`--charge-model custom`).
 - **Multi-engine & multi-format workflows:** Exports native inputs for **Amber**, **OpenMM** and **GROMACS**, alongside `JSON`, `PDB` (with `CONECT`), `MOL2`, `SDF`, `XYZ`, `EXTXYZ` and `CIF`, plus covalent epoxide functionalization (hydrolysis to trans-diols, or grafting of N/O/S donor fragments whose new junctions still need dedicated parameters) and docking receptor/box preparation.
 
 <picture>
@@ -90,7 +90,7 @@ uv run python check_model.py --model work/go.json --strict
 Assign force-field parameters with [03_prepare_amber.py](03_prepare_amber.py) and convert to GROMACS ([07_export_gromacs.py](07_export_gromacs.py)) or OpenMM ([08_export_openmm.py](08_export_openmm.py)), with optional covalent epoxide ring opening via [02_open_epoxides.py](02_open_epoxides.py), or directly at build time with `--open-epoxides` (hydrolysis) and `--graft` (amino acids, peptides, mixtures, PEG and other linkers of chosen length, beta-cyclodextrin amines or your own structure file; see [Covalent Functionalization](docs/REFERENCE.md); grafted junctions still need dedicated parameters):
 
 ```bash
-# Build from recipe, assign gaff2_v3 parameters + L0_v2 charges, and assemble with tleap
+# Build from recipe, write the finite Amber topology with ParmEd
 uv run python 01_build_GO.py --recipe examples/finite_GO.json --output work/finite_GO.json --pdb work/finite_GO.pdb
 uv run python 03_prepare_amber.py --model work/finite_GO.json --output-dir work/amber --radii mbondi2 --run
 
@@ -108,8 +108,8 @@ Custom user charges can be supplied via `--charge-model custom --charges-json <f
 | Stage | Key files |
 |---|---|
 | Structure builder | `work/finite_GO.json`, `finite_GO.pdb` (plus optional `.mol2`, `.sdf`, `.xyz`, `.cif`) |
-| Amber preparation (`--run`) | `work/amber/go.prmtop`, `go.inpcrd`, `tleap.in`, `GO_gaff2_v3.frcmod`, `v3_libraries/` |
-| Reproducibility & provenance | `work/amber/assigned_model.json`, `library_audit.json`, `PROVENANCE.json` |
+| Amber preparation (`--run`) | `work/amber/go.prmtop`, `go.inpcrd`, `go.pdb`, `manifest.json` |
+| Reproducibility & provenance | `work/amber/assigned_model.json`, `PROVENANCE.json` |
 | GROMACS export | `work/gmx/go.top`, `go.itp`, `go.gro` |
 | OpenMM export | `work/openmm/go.xml` |
 
@@ -117,13 +117,13 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 
 ## Chemistry & validation
 
-- **Supported chemistry (`gaff2_v3`):** Basal aromatic/graphitic carbons, aromatic `CH` edges, hydroxyls, basal and edge epoxides, edge carbonyls, carboxylic acids and deprotonated carboxylates. The default preset explicitly rejects other motifs (such as phenolic `sp2`-OH, planar furanic ethers or edge lactones) rather than silently mistyping them; the optional `gaff2_v3.1` preset covers these three, with the validation scope given in [VALIDATION.md](VALIDATION.md).
+- **Supported chemistry (`gaff2_v3.0.1`):** Basal aromatic/graphitic carbons, aromatic `CH` edges, hydroxyls, basal and edge epoxides, edge carbonyls, carboxylic acids and deprotonated carboxylates. The default preset explicitly rejects other motifs (such as phenolic `sp2`-OH, planar furanic ethers or edge lactones) rather than silently mistyping them; the optional `gaff2_v3.1.1` preset covers these three, with the validation scope given in [VALIDATION.md](VALIDATION.md).
 - **Verification scope:** Built geometries are checked automatically for topological and coordination validity (`geometry_status = "constructed_unrelaxed"`). The automated test suite covers export behaviour and library SHA-256 integrity; cross-engine energy/force parity and vibrational stability were measured in separate benchmark runs and are archived results; details, benchmark tables and known limitations are documented in [VALIDATION.md](VALIDATION.md) and [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Roadmap
 
-- **Available now:** Explicit-solvent boxes (`--solvate`), direct periodic topology writers, sheet construction, spatial oxidation & pore modes (including branched Lerf–Klinowski islands and `--clar` Kekulé screening), $O(N)$ structural checks, `gaff2_v3` + `L0_v2` Amber parameterization, custom charges, multi-format exports, covalent epoxide opening and docking preparation, cross-engine GROMACS and OpenMM exporters, the optional `gaff2_v3.1` edge-motif preset, and covalent grafting (amino acids, PEG, PEI, cyclodextrins and user structures) with pH-dependent protonation, as geometry.
-- **In progress:** force-field parameters for graft junctions (a fill-in template and decomposition views are available; edge lactols have a provisional `gaff2_v3.2` preset), large-sheet quantum-chemical electrostatic benchmarks, charge-model comparison and adsorption benchmarks against quantum chemistry and experiment.
+- **Available now:** Explicit-solvent boxes (`--solvate`), direct periodic topology writers, sheet construction, spatial oxidation & pore modes (including branched Lerf–Klinowski islands and `--clar` Kekulé screening), $O(N)$ structural checks, `gaff2_v3.0.1` + `L0_v2` Amber parameterization, custom charges, multi-format exports, covalent epoxide opening and docking preparation, cross-engine GROMACS and OpenMM exporters, the optional `gaff2_v3.1.1` edge-motif preset, and covalent grafting (amino acids, PEG, PEI, cyclodextrins and user structures) with pH-dependent protonation, as geometry.
+- **In progress:** force-field parameters for graft junctions (a fill-in template and decomposition views are available; edge lactols have a provisional `gaff2_v3.2.1` preset), large-sheet quantum-chemical electrostatic benchmarks, charge-model comparison and adsorption benchmarks against quantum chemistry and experiment.
 - **Planned:** additional force-field presets (`OPLS-AA`, `OpenFF`, `CHARMM36m`), longer periodic MD validation and automated explicit-solvent MD protocols.
 
 ## Documentation
@@ -146,7 +146,7 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 
 If you use this software or its parameter libraries, please cite:
 
-Alessandro Calza (2026). *GO Workbench*, version 0.3.1.
+Alessandro Calza (2026). *GO Workbench*, version 0.3.2.
 [DOI: 10.5281/zenodo.24119848](https://doi.org/10.5281/zenodo.24119848).
 
 Citation metadata is available in [CITATION.cff](CITATION.cff).
@@ -158,7 +158,7 @@ Citation metadata is available in [CITATION.cff](CITATION.cff).
 @software{Calza2026GOWorkbench,
   author = {Alessandro Calza},
   title = {GO Workbench},
-  version = {0.3.1},
+  version = {0.3.2},
   year = {2026},
   doi = {10.5281/zenodo.24119848},
   url = {https://github.com/CalzaAlessandro/go-surface-workbench}

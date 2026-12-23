@@ -91,3 +91,37 @@ def test_invalid_or_excessive_box_requests_are_explicit(options):
             box_size=options.pop("box_size", [12, 12, 12]),
             **options,
         )
+
+
+def test_four_site_water_does_not_block_a_dry_receptor(tmp_path):
+    """OPC carries its charge on a massless site; only the solvent has it."""
+    top, coordinates = methane(tmp_path, "dry")
+    system = pmd.load_file(str(top), xyz=str(coordinates))
+    n = len(system.atoms)
+    loose = pmd.Structure.copy(system, pmd.Structure)
+    xyz = [list(p) for p in system.coordinates]
+    lj = {"OW": (16.0, 8, 0.0, 0.21, 1.78), "EP": (0.0, 0, -1.36, 0.0, 0.0), "HW": (1.008, 1, 0.68, 0.0, 0.0)}
+    made = []
+    for name, kind, p in (("O", "OW", (12, 0, 0)), ("H1", "HW", (12.87, 0, 0)), ("H2", "HW", (11.8, 0.85, 0)),
+                          ("EPW", "EP", (12.1, 0.1, 0))):  # fmt: skip
+        mass, z, charge, epsilon, rmin = lj[kind]
+        atom = pmd.Atom(name=name, type=kind, mass=mass, atomic_number=z, charge=charge)
+        atom.atom_type = pmd.AtomType(kind, None, mass, z)
+        atom.atom_type.set_lj_params(epsilon, rmin)
+        loose.add_atom(atom, "WAT", 2)
+        made.append(atom)
+        xyz.append(list(p))
+    stiff = pmd.BondType(553.0, 0.8724)
+    loose.bond_types.append(stiff)
+    loose.bond_types.claim()
+    for k in (1, 2):
+        loose.bonds.append(pmd.Bond(made[0], made[k], type=stiff))
+    loose.coordinates = np.asarray(xyz, dtype=float)
+    wet = pmd.amber.AmberParm.from_structure(loose)
+    pair = tmp_path / "wet.prmtop", tmp_path / "wet.inpcrd"
+    for path in pair:
+        wet.save(str(path))
+    result = prepare_docking_receptor(*pair, tmp_path / "receptor", receptor_mask="!:WAT")
+    assert len(pmd.load_file(result["topology"]).atoms) == n
+    with pytest.raises(ValueError, match="dry receptor"):
+        prepare_docking_receptor(*pair, tmp_path / "wrong", receptor_mask=":WAT")

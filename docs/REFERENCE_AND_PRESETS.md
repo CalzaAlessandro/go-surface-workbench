@@ -1,5 +1,10 @@
 # Force-field presets, custom combinations and references
 
+> **Current default: `gaff2_v3.0.1`**, with `gaff2_v3.1.1` (phenol, ether, lactone) and
+> `gaff2_v3.2.1` (lactol) for edge groups. They correct `gaff2_v3`, `gaff2_v3.1` and
+> `gaff2_v3.2`, whose energy depends on atom order. The text below records the status of the
+> earlier presets at its date.
+
 *Status verified as of 2026-11-21* (Block 2 AMBER Core validated across `step2a`–`step2d`;
 `resources/reference/gaff2_v3/PROVENANCE.json`).
 

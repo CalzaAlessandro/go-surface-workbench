@@ -30,12 +30,15 @@ from .advisory import (
 from .ff import DEFAULT_REFERENCE, assign_current_fragments, normalize_libraries
 from .ff_v3 import (
     EDGE_PRESETS,
+    PATCH_PARENTS,
     RES_COLORS_EPX,
     assign_gaff2_v3,
     assign_gaff2_v31,
     assign_gaff2_v32,
+    base_preset,
     compute_l0_v2_charges,
     load_custom_charges,
+    preset_notice,
     resolve_force_field_preset,
     verify_v3_bundle,
     verify_v31_bundle,
@@ -237,7 +240,11 @@ def prepare_amber(
     include_decomp=False,
     salt_molar=0.0,
 ):
-    """Prepare exact atom creation and explicit LEaP bonds, optionally execute.
+    """Prepare LEaP inputs or write a topology with the selected preset.
+
+    With run=True, patch presets use the direct writer. LEaP alone cannot
+    represent the averaged GO impropers in a standalone frcmod. Grafted sheets
+    go through LEaP, and the sheet impropers it writes are then averaged.
 
     No bonds are reconstructed from coordinates. Existing output directories
     are protected even if overwrite=True (choose a fresh directory). Missing
@@ -259,8 +266,8 @@ def prepare_amber(
     if write_solvent_templates:
         validate_template_request(radii, salt_molar)
 
-    if preset is None:
-        resolved_preset = "gaff2_current" if reference_dir is not None else "gaff2_v3"
+    if preset is None and reference_dir is not None:
+        resolved_preset = "gaff2_current"
     else:
         resolved_preset = resolve_force_field_preset(preset)
     if charges_json is not None and charge_model != "custom":
@@ -272,17 +279,37 @@ def prepare_amber(
             "parameter_templates supplies dedicated charges and cannot be combined with explicit charge_model/charges_json overrides"
         )
 
+    grafted = parameter_templates is not None
+    if run and resolved_preset in PATCH_PARENTS and not grafted:
+        from .periodic_topology import _export_direct_amber
+
+        result = _export_direct_amber(
+            model, output_dir, periodic=False, preset=resolved_preset, charge_model=charge_model,
+            charges_json=charges_json, reference_dir=reference_dir, radii=radii,
+        )
+        if write_solvent_templates:
+            result["solvent_templates"] = write_implicit_solvent_templates(
+                output_dir, radii=radii, include_decomp=include_decomp, salt_molar=salt_molar,
+                descriptors=compute_crowding_descriptors(model),
+            )
+            _json(output_dir / "manifest.json", result)
+        return result
+
     executable = shutil.which(str(tleap)) if run else None
     if run and executable is None:
         raise ValueError(f"tleap executable unavailable: {tleap}")
 
-    if resolved_preset in ("gaff2_v3", *EDGE_PRESETS):
+    base = base_preset(resolved_preset)
+    if base in ("gaff2_v3", *EDGE_PRESETS):
         verify_fn, assign_fn = {
             "gaff2_v3": (verify_v3_bundle, assign_gaff2_v3),
             "gaff2_v3.1": (verify_v31_bundle, assign_gaff2_v31),
             "gaff2_v3.2": (verify_v32_bundle, assign_gaff2_v32),
-        }[resolved_preset]
-        bundle = verify_fn(reference_dir)
+        }[base]
+        from .periodic_topology import load_v3_frcmod_parameters
+
+        bundle = verify_fn(reference_dir, preset=resolved_preset)
+        sheet_rules = load_v3_frcmod_parameters(verified_bundle=bundle, preset=resolved_preset)["impropers"]
         frcmod_name = f"GO_{resolved_preset}.frcmod"
         frcmod_sha = bundle["frcmod_sha256"]
         lib_suffix = f"_{resolved_preset}.lib"
@@ -293,6 +320,7 @@ def prepare_amber(
             charge_model=charge_model,
             custom_charges=charges_json,
             parameter_templates=parameter_templates,
+            preset=resolved_preset,
         )
         output_dir.mkdir(parents=True)
         v3_lib_out = output_dir / (resolved_preset.removeprefix("gaff2_").replace(".", "") + "_libraries")
@@ -386,18 +414,23 @@ def prepare_amber(
 
     extra = []
     junction_frcmod_sha = None
+    junction_rules = []
     if parameter_templates:
         junction_bytes = Path(parameter_templates["frcmod"]).read_bytes()
+        if resolved_preset in PATCH_PARENTS:
+            from .periodic_topology import _improper_rules
+
+            junction_rules = _improper_rules(junction_bytes.decode("utf-8", errors="replace"))
         junction_frcmod_sha = hashlib.sha256(junction_bytes).hexdigest()
         (output_dir / "junction.frcmod").write_bytes(junction_bytes)
         extra = ["loadAmberParams junction.frcmod"]
     residues = _residue_map(assigned)
     assigned["atoms"].sort(key=lambda atom: residues[(atom["resid"], atom["resname"])])
-    if resolved_preset == "gaff2_v3":
+    if base == "gaff2_v3":
         leap_type_keys = sorted(_V30_LEAP_ATOM_TYPES)
-    elif resolved_preset == "gaff2_v3.1":
+    elif base == "gaff2_v3.1":
         leap_type_keys = sorted(_V31_LEAP_ATOM_TYPES)
-    elif resolved_preset == "gaff2_v3.2":
+    elif base == "gaff2_v3.2":
         leap_type_keys = sorted(_V32_LEAP_ATOM_TYPES)
     else:
         leap_type_keys = sorted(
@@ -411,7 +444,7 @@ def prepare_amber(
             add_atom_types_lines.append(f'  {{ "{tname}" "{elem}" "{hyb}" }}')
         add_atom_types_lines.append("}")
     lines = [
-        "source leaprc.gaff2",
+        *([] if resolved_preset in PATCH_PARENTS and not grafted else ["source leaprc.gaff2"]),
         *add_atom_types_lines,
         f"loadAmberParams {frcmod_name}",
         *extra,
@@ -446,9 +479,12 @@ def prepare_amber(
         lines.append(f'bond {atom_map[bond["a"]]} {atom_map[bond["b"]]} "{order}"')
     # Creating the finite solute does not automatically create a solvated system.
     # Retain requested box in the graph; users must choose solvation separately.
-    lines.extend(
-        ["check mol", "saveAmberParm mol go.prmtop go.inpcrd", "savePdb mol go.pdb", "quit"]
-    )
+    lines.append("check mol")
+    if resolved_preset in PATCH_PARENTS and not grafted:
+        lines.append("# Diagnostics only. Re-run 03_prepare_amber.py with --run for averaged impropers.")
+    else:
+        lines.append("saveAmberParm mol go.prmtop go.inpcrd")
+    lines.extend(["savePdb mol go.pdb", "quit"])
     leap_input = output_dir / "tleap.in"
     leap_input.write_text("\n".join(lines) + "\n")
     _json(output_dir / "assigned_model.json", assigned)
@@ -467,6 +503,7 @@ def prepare_amber(
     result = {
         "status": "inputs_prepared",
         "preset": resolved_preset,
+        **preset_notice(resolved_preset),
         "charge_model": ff_meta.get("charge_model"),
         "custom_combination": bool(ff_meta.get("custom_combination", False)),
         "parameterized": False,
@@ -488,6 +525,19 @@ def prepare_amber(
     }
     if junction_frcmod_sha is not None:
         result["junction_frcmod_sha256"] = junction_frcmod_sha
+    if resolved_preset in PATCH_PARENTS:
+        result["improper_limitation"] = (
+            "LEaP writes one order-dependent improper per sp2 centre; the averaged impropers of "
+            "this preset require " + (
+                "--run, which averages them after LEaP." if grafted
+                else "the direct writer. Use --run for finite sheets or --direct-periodic."
+            )
+        )
+    elif resolved_preset in PATCH_PARENTS.values():
+        result["improper_limitation"] = (
+            "Historical preset with order-dependent impropers and colour-dependent angles. "
+            "Use it only to reproduce earlier files."
+        )
     if run:
         completed = subprocess.run(
             [executable, "-f", "tleap.in"],
@@ -510,6 +560,17 @@ def prepare_amber(
             raise ValueError(
                 f"LEaP parameterization failed (missing terms/junctions remain fatal); inspect {output_dir / 'tleap.log'}"
             )
+        if grafted and resolved_preset in PATCH_PARENTS:
+            import parmed as pmd
+
+            from .periodic_topology import _verify_epoxide_angles, average_sheet_impropers
+
+            parm = pmd.load_file(str(top), xyz=str(crd))
+            top.unlink()  # a failure below must not leave a topology without the averaging
+            result["sheet_impropers"] = average_sheet_impropers(parm, sheet_rules, junction_rules)
+            _verify_epoxide_angles(parm, grafted=True)
+            parm.save(str(top), overwrite=True)
+            del result["improper_limitation"]
         imported = import_amber(top, crd)
         actual = {frozenset((b["a"], b["b"])) for b in imported["bonds"]}
         serials = {a["id"]: i for i, a in enumerate(assigned["atoms"], 1)}
@@ -599,7 +660,8 @@ def _load_amber(topology, coordinates=None):
     return _load_amber_with_digests(topology, coordinates)[0]
 
 
-def _check_parameterized(structure):
+def _check_parameterized(structure, *, extra_points=False):
+    """``extra_points`` accepts the massless charge sites of four-site water, for tools that drop the solvent."""
     for bond in structure.bonds:
         if (
             bond.type is None
@@ -680,7 +742,7 @@ def _check_parameterized(structure):
     if any(
         not math.isfinite(a.charge)
         or not math.isfinite(a.mass)
-        or a.mass <= 0
+        or (a.mass <= 0 and not (extra_points and a.mass == 0 and a.atomic_number == 0))
         or not math.isfinite(a.epsilon)
         or not math.isfinite(a.rmin)
         for a in structure.atoms
@@ -1589,6 +1651,10 @@ def _link_upstream_provenance(topology, coordinates, *, top_sha: str | None = No
     }
 
 
+def _upstream_notice(upstream):
+    return preset_notice(upstream["preset"])
+
+
 def _upgrade_gromacs_precision(
     top_path: Path, itp_path: Path, structure, converted, *, molecule_starts=(0,)
 ) -> int:
@@ -1865,6 +1931,7 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
                 itp_bond_precision_upgraded=bonds_upgraded,
                 preset=upstream["preset"],
                 **box_report,
+                **_upstream_notice(upstream),
                 charge_model=upstream["charge_model"],
                 atom_count=len(structure.atoms),
                 bond_count=len(structure.bonds),
@@ -2740,6 +2807,7 @@ def export_openmm(
                 "source_topology_sha256": upstream["source_topology_sha256"],
                 "xml_sha256": hashlib.sha256(xml_bytes).hexdigest(),
                 "preset": upstream["preset"],
+                **_upstream_notice(upstream),
                 "charge_model": upstream["charge_model"],
                 "atom_count": counts["atoms"],
                 "bond_count": counts["bonds"],

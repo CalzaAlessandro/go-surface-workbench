@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "preset_id": "gaff2_v3.0.1",
+  "version": "3.0.1",
+  "tier": "patch_candidate",
+  "created_date": "2026-12-10",
+  "status": "provisional_bonded_invariance_patch",
+  "parent_preset": "gaff2_v3",
+  "charge_model": "L0_v2 (L0_v2c_a030 dual-regime HF/6-31G* MK RESP)",
+  "bonded_model": "gaff2_v3 with colour-independent epoxide angles and averaged impropers",
+  "conventions": {
+    "vdw_combining_rule": "Lorentz-Berthelot (arithmetic sigma, geometric epsilon)",
+    "nonbonded_exclusions": "1-2 and 1-3 excluded",
+    "scee_14": 1.2,
+    "scnb_14": 2.0,
+    "lj_source": "gaff2.dat MOD4 identical to GAFF2",
+    "amber_namespace_audited_types": 129,
+    "amber_namespace_collisions": 0,
+    "improper_convention": "I2_full_average"
+  },
+  "bonded_angle_patches": [
+    {
+      "class": "C-C-C angle between three different epoxide units (carbon centre)",
+      "rows_changed": [
+        "gy-gx-gz",
+        "ge-gx-gy",
+        "ge-gx-gz",
+        "gx-gy-gz",
+        "ge-gy-gx",
+        "ge-gy-gz",
+        "gx-gz-gy",
+        "ge-gz-gx",
+        "ge-gz-gy",
+        "gx-ge-gy",
+        "gx-ge-gz",
+        "gy-ge-gz"
+      ],
+      "from_K_theta0": [
+        62.26,
+        118.0
+      ],
+      "to_K_theta0": [
+        83.1076,
+        109.82109
+      ],
+      "status": "PROVISIONAL",
+      "reason": "One DFT instance supports the value and its theta0 comes out of a prior with a missing entry; a fit-level DFT panel with epoxide triplets is still needed."
+    },
+    {
+      "class": "C-ga-C angle between two epoxide carbons (sp2 centre)",
+      "rows_changed": [
+        "gx-ga-gx",
+        "gy-ga-gy",
+        "gz-ga-gz",
+        "ge-ga-ge"
+      ],
+      "from_K_theta0": [
+        64.1914,
+        118.02676
+      ],
+      "to_K_theta0": [
+        64.2771,
+        118.01853
+      ],
+      "status": "value of the released rows with two different colours"
+    }
+  ],
+  "improper_rule": "Per sp2 centre, the first matching rule in file order (epoxide colours not distinguished) fixes the coefficients; the force constant is divided equally over both orientations of every neighbour allowed by a rule with the same coefficients.",
+  "limitations": [
+    "tleap and the standalone OpenMM/GROMACS parameter files write one order-dependent improper per centre; only the builder writes the averaged impropers, directly or, for a grafted sheet, after LEaP.",
+    "Calibration and validation records belong to the parent preset; this patch was not refitted against QM data."
+  ],
+  "source_sha256": {
+    "gaff2_v3/PROVENANCE.json": "b97585dde9e9e0485b5e547739d564d4e106fbb26e19acba6f249ef9c85a9880",
+    "gaff2_v3/GO_gaff2_v3.frcmod": "0d581dd6d81988523c4086a5c499e7d90380998a389da2c0a76dd16868a63268"
+  },
+  "files": {
+    "CAB_gaff2_v3.0.1.lib": {
+      "sha256": "98d130a28b3717be334a66790de35dba678a1684fc7407f9238e61323ec26d57",
+      "bytes": 1281
+    },
+    "CBD_gaff2_v3.0.1.lib": {
+      "sha256": "02048cbfe695a6dfbf7532332bb7ce6f6d13532039fec6bdbd7d46603c10f54b",
+      "bytes": 1526
+    },
+    "CBX_gaff2_v3.0.1.lib": {
+      "sha256": "275768ff6b7cb6b8657df33b58bf866655f1a481cbfc6a034cdc879e8150963c",
+      "bytes": 1651
+    },
+    "EH2_gaff2_v3.0.1.lib": {
+      "sha256": "20140a00a22b92920b43d0b2a35b6bc4931bb544f3e7ace854602dc6052e6dc6",
+      "bytes": 1531
+    },
+    "EH3_gaff2_v3.0.1.lib": {
+      "sha256": "de82b82e304cf51f71a0d1579bd215bb358bd3bdc66e652c34312624c5d56937",
+      "bytes": 1531
+    },
+    "EH4_gaff2_v3.0.1.lib": {
+      "sha256": "ca429694f7765f1f1ab73324b19034b6bdd2d28afdcf7b135af914ed1abf0ab1",
+      "bytes": 1531
+    },
+    "EP2_gaff2_v3.0.1.lib": {
+      "sha256": "933c516fefcebdb42318d8dfc9f89c3ce00d54c32f8cfbc1edd360f3d6c8991b",
+      "bytes": 1409
+    },
+    "EP3_gaff2_v3.0.1.lib": {
+      "sha256": "aa35dacba2cc0c3cf21abea7d19f61a3bffd8aed66f16366062cb007123f47b5",
+      "bytes": 1409
+    },
+    "EP4_gaff2_v3.0.1.lib": {
+      "sha256": "df5045475c5f7cd0ca302722899e49c93a3906e76d7d9fab8de51caacbefded0",
+      "bytes": 1409
+    },
+    "EPH_gaff2_v3.0.1.lib": {
+      "sha256": "49a51ca8b3c5f0ec04b1ce4e27706b149d58b9a6dd7494f3ebf86f27489c43a4",
+      "bytes": 1531
+    },
+    "EPT_gaff2_v3.0.1.lib": {
+      "sha256": "43841d31e815d7562c06a89930681a3ad0699d98dffe90cfb29400f6cd8d4d06",
+      "bytes": 1654
+    },
+    "EPX_gaff2_v3.0.1.lib": {
+      "sha256": "3a97c32ac2eb74435eaca9ba79a89fe0b0c715db5363b32345cd3356203a5f8b",
+      "bytes": 1409
+    },
+    "ET2_gaff2_v3.0.1.lib": {
+      "sha256": "aa6a8a8327e08ebce16e5a32b8a8d24e57f5cb1c75a3f038e7d5eca1cbaf04b2",
+      "bytes": 1654
+    },
+    "ET3_gaff2_v3.0.1.lib": {
+      "sha256": "779f559219ddece9970880bc0b907ca155207b2c6b1b33ae9d1b8b809cbbbd42",
+      "bytes": 1654
+    },
+    "ET4_gaff2_v3.0.1.lib": {
+      "sha256": "114e37c3fc9d68af8b3426ab8b41bc428a22bc9dcb692fe212705a5bb41567b9",
+      "bytes": 1654
+    },
+    "GGG_gaff2_v3.0.1.lib": {
+      "sha256": "aa8782018720a9cf341b59a34354420cae97d6af02fd095ea40c761eda482f03",
+      "bytes": 1088
+    },
+    "GO_gaff2_v3.0.1.frcmod": {
+      "sha256": "1dc9301be775528948a851cb830c748c6544c9294240ff7419eb0227d6be5dd0",
+      "bytes": 23422
+    },
+    "GRT_gaff2_v3.0.1.lib": {
+      "sha256": "5f2abeb3c79f4ebea2aa3b8007bdf3b7600fae1f994e597e40ddc2a85481dec1",
+      "bytes": 1281
+    },
+    "HYD_gaff2_v3.0.1.lib": {
+      "sha256": "9c1eb3cd18707d17b46941131112d324459f46ca91335385213dae3b42b91994",
+      "bytes": 1402
+    },
+    "L0_v2_charges.json": {
+      "sha256": "3fd31b53c6e1a91491d2a295bdb37284bd8b19820b25b01de5a9b6c9a302a758",
+      "bytes": 1726
+    },
+    "leaprc.go_gaff2_v3.0.1": {
+      "sha256": "dca775f98bdad2e670e7d223d264685fdad40b666f95c3534bea77ccbb7d0e9c",
+      "bytes": 1329
+    },
+    "GO_gaff2_v3.0.1_ffnonbonded.itp": {
+      "sha256": "182c224a054f2271ef55586544a8aa822549020cc3ec327d34167050d44cc405",
+      "bytes": 1573
+    },
+    "GO_gaff2_v3.0.1_ffbonded.itp": {
+      "sha256": "ca04da841d7510546cfcd9916909a110e54ac5c43ea8081253b58492f84e7dd6",
+      "bytes": 37207
+    },
+    "GO_gaff2_v3.0.1_openmm.xml": {
+      "sha256": "0397b204f52fa4e3ede658ed0ce964f6ed453133b4ef914a8c6d4086d58f0541",
+      "bytes": 62249
+    },
+    "GO_gaff2_v3.0.1_lammps.inc": {
+      "sha256": "1899445bbb777792ae3ed6efb7d15085988fdaa896da5ea9617c60b80bf05608",
+      "bytes": 1902
+    }
+  },
+  "host_loading": "No GAFF or GAFF2 source in leaprc. Load host parameters independently."
+}

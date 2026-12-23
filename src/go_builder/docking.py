@@ -51,9 +51,11 @@ def _positive_int(value: int, name: str) -> int:
     return value
 
 
-def _read_pdb_atoms(path: Path, *, pdbqt: bool) -> list[tuple[str, tuple[float, float, float]]]:
+def _read_pdb_atoms(path: Path, *, pdbqt: bool, first_model: bool = False) -> list[tuple[str, tuple[float, float, float]]]:
     atoms: list[tuple[str, tuple[float, float, float]]] = []
     for line_number, line in enumerate(path.read_text().splitlines(), 1):
+        if first_model and line.startswith("ENDMDL"):
+            break
         if not line.startswith(("ATOM  ", "HETATM")):
             continue
         if len(line) < 54:
@@ -321,7 +323,9 @@ def _validate_pose_heavy_atom_count(path: Path, engine: str, expected_count: int
         ]
     else:
         atoms = [
-            element for element, _ in _read_pdb_atoms(path, pdbqt=True) if element not in {"H", "D"}
+            element
+            for element, _ in _read_pdb_atoms(path, pdbqt=True, first_model=True)
+            if element not in {"H", "D"}
         ]
     if len(atoms) != expected_count:
         raise ValueError(f"{engine} output heavy-atom count does not match ligand input")
