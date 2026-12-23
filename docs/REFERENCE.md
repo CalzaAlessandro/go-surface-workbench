@@ -142,7 +142,8 @@ six-membered rings made only of sp2 carbons).
 `lactol` places the cyclic hemiacetal of the five-ring edge lactone (the C=O
 carbon becomes CH(OH); `faces` picks the side of the hydroxyl). Export it with
 `--preset gaff2_v3.2.1`, which adds **provisional** lactol parameters (types
-`k1`-`k7`) to `gaff2_v3.1.1`; presets without them reject it. It is never added
+`k1`-`k7`) to `gaff2_v3.1.1` (`gaff2_v4-candidate`, under test, has them too); presets without
+them reject it. It is never added
 by composition targets.
 
 **Edges include hole and vacancy rims.** All edge groups are placed on rim
@@ -614,21 +615,33 @@ manifest). The six `gaff2_v3*` presets add 0.0195 Å to `ga-ga`, so graphene kee
 
 This preset is not for production: its values may change, and every export says so
 (`preset_notice` in its manifest). It keeps the atom types, charges, torsions and Lennard-Jones terms of
-`gaff2_v3.0.1` and changes one angle row. C–C and C–O bonds get their length, and the epoxide C–C
+`gaff2_v3.2.1` and changes one angle class, so it covers the same groups: phenol, planar ether, edge
+lactone and edge lactol included. On a sheet without these groups it differs from the default
+`gaff2_v3.0.1` only in the bonds and in that angle class. C–C and C–O bonds get their length, and the epoxide C–C
 also its stiffness, from the bond graph:
 
 | Bond | Depends on |
 |---|---|
-| aromatic C–C | pi bond order of the sheet (Hückel, one electron per carbon) |
+| aromatic C–C | pi bond order of the sheet (Hückel, one electron per carbon; the ring carbons of phenol, ether and lactone take part) |
 | C–C outside the epoxide ring, sp³ to sp³ or aromatic carbon | sp³–sp³, epoxide–sp² or other sp³–sp² |
 | epoxide C–C | oxygenated carbons bonded to the pair: none, one, two or more; if none, whether another lies within three bonds |
 | epoxide C–O | which of its two carbons has more oxygenated neighbours |
 | C–OH on the sheet | oxygenated neighbours of the carbon |
 
-"Oxygenated" means an sp³ carbon with OH or an epoxide oxygen. Two patterns are absent from the fit
-and keep the values of their atom types: a C–C bond between an sp³ carbon and C=O (which does not
-count as a neighbour), and the bonds of an edge epoxide, one with H on a ring carbon.
-`bond_rule_notice` says how many such bonds a sheet has.
+"Oxygenated" means an sp³ carbon with OH or an epoxide oxygen; the CH₂ of a lactone and the two sp³
+carbons of a lactol count too. Three patterns are absent from the fit and keep the values of their
+atom types:
+
+- a C–C bond between an sp³ carbon and C=O (which does not count as a neighbour);
+- the bonds of an edge epoxide, one with H on a ring carbon;
+- every bond with an atom of a phenol, ether, lactone or lactol, the ring bonds on their carbons
+  included. These have the values of `gaff2_v3.2.1`. The bond from a plain ring carbon to the CH₂ of a
+  five-membered lactone is the exception: it takes the shift of the other sp³–sp² bonds.
+
+`bond_rule_notice` says how many such bonds a sheet has, group by group (`group:phenol` and so on under
+`bond_rule`; a bond between two groups is counted once). The charges of phenol, ether and lactone bind
+water too weakly. The lactol terms are provisional: they come from two model compounds, and its charges
+bind water too weakly in TIP3P. Grafted sheets are refused.
 
 Finite and periodic sheets use the same rule and numbers, without a lattice shift. Coordinates
 and atom order do not matter. The numbers are in `BOND_RULE.json` beside the frcmod, the code in
