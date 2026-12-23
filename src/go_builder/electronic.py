@@ -16,7 +16,12 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import maximum_bipartite_matching
 from scipy.spatial import ConvexHull
 
-from .model import _blossom_max_matching, _hopcroft_karp_matching_dict, _minimum_image_delta, adjacency
+from .model import (
+    _blossom_max_matching,
+    _hopcroft_karp_matching_dict,
+    _minimum_image_delta,
+    adjacency,
+)
 
 
 def _hex_cycles_in_graph(nodes: set[int], adj_map: dict[int, set[int]]) -> list[tuple[int, ...]]:

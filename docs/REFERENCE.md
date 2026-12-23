@@ -636,8 +636,10 @@ and atom order do not matter. The numbers are in `BOND_RULE.json` beside the frc
 
 The Amber, GROMACS, LAMMPS and OpenMM files hold one value per bond. A frcmod, and so LEaP,
 has one value per pair of atom types: use `--run` or `--direct-periodic`, never the LEaP input.
-The bond orders need a dense diagonalization: 10 s for 4,000 atoms, 1 min and 4 GB of memory
-for 9,000, 5 min and at least 7 GB for 15,000 (one laptop).
+Up to 1,000 connected pi carbons the bond orders come from a dense diagonalization; above that, from
+the resolvent of the same Hamiltonian, which gives the same lengths (largest difference found: 6 × 10⁻¹⁵ Å).
+A sheet of 15,000 atoms takes 10 to 19 s and less than 1 GB for the whole topology on one laptop, of
+which the bond orders are less than 1 s ([measurements](PERFORMANCE.md#topology-of-large-sheets)).
 
 A finite flake can be prepared without a box (`IFBOX=0`). Its graphical
 bounding cell has no physical role. The GROMACS export then writes a box that
