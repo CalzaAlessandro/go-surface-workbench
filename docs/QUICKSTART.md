@@ -17,7 +17,7 @@ and no undercoordinated atoms.
 |---|---|
 | `finite_GO.json`, `finite_GO.pdb` | Sheet connectivity and coordinates |
 | `amber/go.prmtop`, `amber/go.inpcrd` | Dry finite topology and coordinates with averaged impropers |
-| `amber/assigned_model.json` | Dedicated GO types and `L0_v2` charges |
+| `amber/assigned_model.json` | Dedicated GO types and RBI charges |
 | `amber/PROVENANCE.json`, `amber/manifest.json` | Source hashes, parameter version, atom mapping and topology counts |
 
 To run the same steps individually, use the commands below.

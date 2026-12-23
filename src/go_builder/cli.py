@@ -40,6 +40,12 @@ STAGES = (
     "run",
 )
 
+CHARGE_MODEL_CHOICES = ("auto", "rbi", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom")
+CHARGE_MODEL_HELP = (
+    "Charges: auto (those of the preset), rbi (one charge per chemical role; l0_v2, l0_v2_v31 and l0_v2_v32 are "
+    "older names of it), current_lib (deprecated fragment libraries) or custom (with --charges-json)"
+)
+
 
 def _add_solvent_template_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -550,9 +556,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         )
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom"),
+            choices=CHARGE_MODEL_CHOICES,
             default="auto",
-            help="Charge model override (auto selects preset default)",
+            help=CHARGE_MODEL_HELP,
         )
         parser.add_argument(
             "--charges-json",
@@ -585,8 +591,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--preset", help="Force-field preset for direct export from --model")
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom"),
+            choices=CHARGE_MODEL_CHOICES,
             default="auto",
+            help=CHARGE_MODEL_HELP,
         )
         parser.add_argument("--charges-json", type=Path)
         parser.add_argument("--reference-dir", type=Path)
@@ -605,8 +612,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--cutoff-nm", type=float, default=None)
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom"),
+            choices=CHARGE_MODEL_CHOICES,
             default="auto",
+            help=CHARGE_MODEL_HELP,
         )
         parser.add_argument("--charges-json", type=Path)
         parser.add_argument("--reference-dir", type=Path)
@@ -621,8 +629,9 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         parser.add_argument("--cutoff-ang", type=float, default=None)
         parser.add_argument(
             "--charge-model",
-            choices=("auto", "l0_v2", "l0_v2_v31", "l0_v2_v32", "current_lib", "custom"),
+            choices=CHARGE_MODEL_CHOICES,
             default="auto",
+            help=CHARGE_MODEL_HELP,
         )
         parser.add_argument("--charges-json", type=Path)
         parser.add_argument("--reference-dir", type=Path)
@@ -1839,12 +1848,14 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
             print(f"  - {p['name']:<20s} [{tag}, {enabled}, {p.get('readiness')}]")
         return
     if not error and stage == "amber" and result.get("status") == "AVAILABLE_FORCE_FIELD_PRESETS":
+        from .ff_v3 import charge_model_label
+
         print("Available AMBER force-field presets:")
         for p in result["presets"]:
             default_tag = " [DEFAULT]" if p.get("default") else ""
             print(f"  - {p['name']:<16s} ({p.get('tier', 'preset')}, v{p.get('version', '?')}){default_tag}")
             print(f"      Bonded : {p.get('bonded_model')}")
-            print(f"      Charges: {p.get('charge_model')} | {p.get('status')}")
+            print(f"      Charges: {charge_model_label(p.get('charge_model'))} | {p.get('status')}")
         return
     if not error and stage == "build" and result.get("status") in ("CONFIG_INITIALIZED", "CONFIG_WRITTEN"):
         print(f"[{result['status']}] Wrote configuration to {result['output']}")
@@ -1901,6 +1912,10 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
         )
         if result.get(key) is not None
     }
+    if "charge_model" in summary:
+        from .ff_v3 import charge_model_label
+
+        summary["charge_model"] = charge_model_label(summary["charge_model"])
     summary.setdefault("status", "COMPLETED")
     if "datasets" in result:
         summary["datasets"] = len(result["datasets"])

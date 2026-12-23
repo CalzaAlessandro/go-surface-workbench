@@ -268,7 +268,7 @@ Water opening needs no fragment. Each selected basal epoxide becomes a
 trans-1,2-diol: the ring oxygen stays on its face as a hydroxyl and the water
 oxygen is added to the other carbon from the opposite face (+1 O and +2 H per
 epoxide). The two products are ordinary `OH` groups, named and recorded like the
-hydroxyls placed by the builder, so `gaff2_v3` types them and `L0_v2` charges
+hydroxyls placed by the builder, so `gaff2_v3` types them and RBI charges
 them with no new parameters. As for any constructed sheet, the geometry is
 unrelaxed and no reaction path or equilibrium is implied.
 

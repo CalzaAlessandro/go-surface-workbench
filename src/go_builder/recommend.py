@@ -32,7 +32,7 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
         why = f"grafted sheet: {preset} does not cover grafts yet, and here the energy depends on atom order"
         preset = base_preset(preset)
     lines.append(f"Preset         : {preset} ({why})")
-    lines.append("Charges        : L0_v2 (default; the bonded torsions were fitted with these charges)")
+    lines.append("Charges        : RBI, one charge per chemical role (default; the bonded torsions were fitted with these charges)")
     if model.get("metadata", {}).get("requires_parameterization"):
         lines.append(
             "  Caution      : grafted junctions are not covered by these presets or charges; "
