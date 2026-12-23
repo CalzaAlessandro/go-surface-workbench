@@ -277,6 +277,17 @@ def validate_periodic_model(model: dict[str, Any], *, require_periodic: bool = T
     id_to_idx = {int(a["id"]): i for i, a in enumerate(atoms)}
     coords = np.asarray([a["position"] for a in atoms], dtype=float)
 
+    if is_periodic:
+        # Engines repeat the box on every axis: a ribbon must not touch its image across the free one.
+        spread = np.ptp(coords @ inv_cell, axis=0)
+        for ax in (0, 1):
+            gap = (1.0 - spread[ax]) * heights[ax]
+            if not pbc[ax] and gap < 3.0:
+                raise ValueError(
+                    f"The cell leaves {gap:.2f} A between the ribbon and its image along {'xy'[ax]}, where it is not "
+                    "periodic. Build the ribbon again, or enlarge that edge of 'cell'"
+                )
+
     adj: list[list[int]] = [[] for _ in range(n_atoms)]
     bond_image: dict[tuple[int, int], np.ndarray] = {}
     max_bond_mic_err = 0.0
@@ -1323,8 +1334,11 @@ def _export_direct_amber(
     radii, current_reference_dir=None, overwrite=False,
 ):
     """Write the same explicit bonded expansion for finite and periodic sheets."""
-    if not periodic and any(model["pbc"]):
-        raise ValueError("Periodic sheets require --direct-periodic")
+    if not periodic:
+        # A finite sheet may sit in a box of its own (an imported topology). The dry file has none.
+        if any(any(bond.get("image") or ()) for bond in model["bonds"]):
+            raise ValueError("Periodic sheets require --direct-periodic")
+        model = {**model, "pbc": [False] * 3, "cell": None}
     import parmed as pmd
 
     from .topology import (
@@ -1370,6 +1384,8 @@ def _export_direct_amber(
         crd_path = out_dir / "go.inpcrd"
         amber_parm.save(str(top_path), overwrite=False)
         amber_parm.save(str(crd_path), overwrite=False)
+        if not periodic:
+            amber_parm.save(str(out_dir / "go.pdb"), overwrite=False)
 
         reloaded = pmd.load_file(str(top_path), xyz=str(crd_path))
         if resolved_preset in PATCH_PARENTS:

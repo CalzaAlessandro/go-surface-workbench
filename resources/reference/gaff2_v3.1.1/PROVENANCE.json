@@ -67,7 +67,7 @@
   ],
   "improper_rule": "Per sp2 centre, the first matching rule in file order (epoxide colours not distinguished) fixes the coefficients; the force constant is divided equally over both orientations of every neighbour allowed by a rule with the same coefficients.",
   "limitations": [
-    "tleap and the standalone OpenMM/GROMACS parameter files write one order-dependent improper per centre; only the direct builder writes the averaged impropers.",
+    "tleap and the standalone OpenMM/GROMACS parameter files write one order-dependent improper per centre; only the builder writes the averaged impropers, directly or, for a grafted sheet, after LEaP.",
     "Calibration and validation records belong to the parent preset; this patch was not refitted against QM data."
   ],
   "source_sha256": {

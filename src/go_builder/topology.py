@@ -563,7 +563,7 @@ def prepare_amber(
     elif resolved_preset in PATCH_PARENTS.values():
         result["improper_limitation"] = (
             "Historical preset with order-dependent impropers and colour-dependent angles. "
-            "For reconstruction use the matching patch preset with --run."
+            "Use it only to reproduce earlier files."
         )
     if resolved_preset in BOND_RULE_PRESETS:
         result["bond_rule_limitation"] = (

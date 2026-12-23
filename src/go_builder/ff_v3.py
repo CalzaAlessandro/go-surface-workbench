@@ -164,7 +164,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "name": "gaff2_v3.1",
         "preset_id": "gaff2_v3.1",
         "version": "3.1.0",
-        "tier": "optional_extension",
+        "tier": "historical",
         "default": False,
         "charge_model": "l0_v2_v31",
         "frcmod_filename": "GO_gaff2_v3.1.frcmod",
@@ -181,7 +181,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "name": "gaff2_v3.2",
         "preset_id": "gaff2_v3.2",
         "version": "3.2.0",
-        "tier": "provisional_extension",
+        "tier": "historical",
         "default": False,
         "charge_model": "l0_v2_v32",
         "frcmod_filename": "GO_gaff2_v3.2.frcmod",
@@ -198,7 +198,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "name": "gaff2_v3.0.1",
         "preset_id": "gaff2_v3.0.1",
         "version": "3.0.1",
-        "tier": "patch_candidate",
+        "tier": "recommended",
         "default": True,
         "charge_model": "l0_v2",
         "frcmod_filename": "GO_gaff2_v3.0.1.frcmod",
@@ -213,7 +213,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "name": "gaff2_v3.1.1",
         "preset_id": "gaff2_v3.1.1",
         "version": "3.1.1",
-        "tier": "patch_candidate",
+        "tier": "optional_extension",
         "default": False,
         "charge_model": "l0_v2_v31",
         "frcmod_filename": "GO_gaff2_v3.1.1.frcmod",
@@ -228,7 +228,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "name": "gaff2_v3.2.1",
         "preset_id": "gaff2_v3.2.1",
         "version": "3.2.1",
-        "tier": "patch_candidate",
+        "tier": "provisional_extension",
         "default": False,
         "charge_model": "l0_v2_v32",
         "frcmod_filename": "GO_gaff2_v3.2.1.frcmod",
@@ -404,7 +404,8 @@ def _verify_bundle_common(
     missing_required = sorted(required_files - set(files))
     if missing_required:
         raise ValueError(
-            f"Incomplete {label} bundle manifest; missing required entries: {missing_required}"
+            f"Incomplete {label} bundle manifest; missing required entries: {missing_required}. "
+            "If the folder belongs to another preset, name it with --preset"
         )
     expected_names = set(files) | {"PROVENANCE.json"}
     extra_files = sorted(
@@ -1459,7 +1460,7 @@ def assign_gaff2_v3(
     metadata["force_field"] = {
         "preset": preset,
         "version": bundle["provenance"]["version"],
-        "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
+        "tier": "custom_combination" if custom_combo else FORCE_FIELD_PRESETS[preset]["tier"],
         "custom_combination": custom_combo,
         "name": f"GAFF2 + GO_{preset}.frcmod",
         "bonded_model": f"GO_{preset} (18 lowercase GO-only types, 4-color DSATUR epoxides)",
@@ -2107,7 +2108,7 @@ def assign_gaff2_v31(
     metadata["force_field"] = {
         "preset": preset,
         "version": bundle["provenance"]["version"],
-        "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
+        "tier": "custom_combination" if custom_combo else FORCE_FIELD_PRESETS[preset]["tier"],
         "custom_combination": custom_combo,
         "name": f"GAFF2 + GO_{preset}.frcmod",
         "bonded_model": f"GO_{preset} (30 lowercase GO-only types, additive PHN/ETH/LAC)",
@@ -2263,7 +2264,7 @@ def assign_gaff2_v32(
     metadata["force_field"] = {
         "preset": preset,
         "version": bundle["provenance"]["version"],
-        "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
+        "tier": "custom_combination" if custom_combo else FORCE_FIELD_PRESETS[preset]["tier"],
         "custom_combination": custom_combo,
         "name": f"GAFF2 + GO_{preset}.frcmod",
         "bonded_model": f"GO_{preset} (37 lowercase GO-only types, additive PHN/ETH/LAC and edge lactol)",
