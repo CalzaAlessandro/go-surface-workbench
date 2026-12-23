@@ -1,4 +1,4 @@
-"""Prepare and run AutoDock Vina boxes tied to a specific receptor snapshot."""
+"""Prepare and run docking boxes tied to a specific receptor snapshot: Vina and the programs built on it."""
 
 from __future__ import annotations
 
@@ -10,11 +10,20 @@ import re
 import shlex
 import shutil
 import subprocess
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 from rdkit import Chem
 
+# Default executable, whether it reads and writes SDF, and the name in messages.
+ENGINES = {
+    "vina": ("vina", False, "Vina"),
+    "qvina": ("qvina2", False, "QuickVina 2"),
+    "qvina-w": ("qvinaw", False, "QVina-W"),
+    "smina": ("smina", True, "smina"),
+    "gnina": ("gnina", True, "GNINA"),
+}
 _CONFIG_KEYS = ("center_x", "center_y", "center_z", "size_x", "size_y", "size_z")
 _BOX_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 _VINA_ELEMENT = {
@@ -318,7 +327,7 @@ def _gnina_score(path: Path) -> float:
 
 
 def _validate_pose_heavy_atom_count(path: Path, engine: str, expected_count: int) -> None:
-    if engine == "gnina":
+    if ENGINES[engine][1]:
         atoms = [
             atom
             for atom in _read_sdf(path, exactly_one=False)[0].GetAtoms()
@@ -366,8 +375,9 @@ def _command(
     ]
 
 
-def _gnina_command(
-    gnina: str,
+def _smina_command(
+    engine: str,
+    executable: str,
     receptor: Path,
     ligand: Path,
     config: Path,
@@ -378,7 +388,7 @@ def _gnina_command(
     seed: int,
 ) -> list[str]:
     return [
-        gnina,
+        executable,
         "--receptor",
         str(receptor),
         "--ligand",
@@ -395,11 +405,7 @@ def _gnina_command(
         str(seed),
         "--scoring",
         "vina",
-        "--cnn_scoring",
-        "none",
-        "--no_gpu",
-        "--pose_sort_order",
-        "Energy",
+        *(("--cnn_scoring", "none", "--no_gpu", "--pose_sort_order", "Energy") if engine == "gnina" else ()),
         "--out",
         str(output),
     ]
@@ -430,11 +436,14 @@ def dock_boxes(
     run: bool = False,
     engine: str = "vina",
     gnina: str = "gnina",
+    executable: str | None = None,
 ) -> dict:
-    """Prepare reviewable Vina/GNINA jobs or run boxes and seeds sequentially.
+    """Prepare reviewable docking jobs or run boxes and seeds sequentially.
+
+    ``engine`` is a key of ``ENGINES``; ``executable`` replaces its default name or path.
 
     Receptor identity is checked against the hashed snapshot PDB by one-to-one
-    element and coordinate matching. GNINA accepts a receptor PDB or PDBQT and
+    element and coordinate matching. smina and GNINA accept a receptor PDB or PDBQT and
     a one-record graph-bearing ligand SDF or PDBQT. No atom typing or charges
     are converted by this function.
     """
@@ -445,8 +454,10 @@ def dock_boxes(
     seed = _positive_int(seed, "seed")
     if not isinstance(run, bool):
         raise ValueError("run must be a boolean")
-    if engine not in {"vina", "gnina"}:
-        raise ValueError("engine must be 'vina' or 'gnina'")
+    if engine not in ENGINES:
+        raise ValueError(f"engine must be one of {', '.join(ENGINES)}")
+    default, reads_sdf, engine_label = ENGINES[engine]
+    executable = executable or {"vina": vina, "gnina": gnina}.get(engine, default)
     boxes_path = Path(boxes_path).resolve(strict=True)
     receptor = Path(receptor_pdbqt).resolve(strict=True)
     ligand = Path(ligand_pdbqt).resolve(strict=True)
@@ -455,22 +466,20 @@ def dock_boxes(
     document, reference, boxes = _load_boxes(boxes_path)
     receptor_format = receptor.suffix.lower().lstrip(".")
     ligand_format = ligand.suffix.lower().lstrip(".")
-    if engine == "vina":
+    if not reads_sdf:
         if receptor_format != "pdbqt" or ligand_format != "pdbqt":
-            raise ValueError("Vina requires receptor and ligand PDBQT inputs")
+            raise ValueError(f"{engine_label} requires receptor and ligand PDBQT inputs")
     else:
         if receptor_format not in {"pdb", "pdbqt"}:
-            raise ValueError("GNINA receptor must be a PDB or PDBQT file")
+            raise ValueError(f"{engine_label} receptor must be a PDB or PDBQT file")
         if ligand_format not in {"sdf", "pdbqt"}:
-            raise ValueError("GNINA ligand must be an SDF or PDBQT file")
+            raise ValueError(f"{engine_label} ligand must be an SDF or PDBQT file")
     _validate_receptor_identity(reference, receptor, pdbqt=receptor_format == "pdbqt")
     ligand_heavy_atoms = _input_heavy_atom_count(ligand, ligand_format)
     if ligand_heavy_atoms < 1:
         raise ValueError("ligand input must contain at least one heavy atom")
-    if engine == "vina" and (not isinstance(vina, str) or not vina or "\0" in vina):
-        raise ValueError("vina must be a nonempty executable name or path")
-    if engine == "gnina" and (not isinstance(gnina, str) or not gnina or "\0" in gnina):
-        raise ValueError("gnina must be a nonempty executable name or path")
+    if not isinstance(executable, str) or not executable or "\0" in executable:
+        raise ValueError(f"{engine} must be a nonempty executable name or path")
     out_dir = Path(output_dir).resolve()
     if out_dir.exists():
         if not out_dir.is_dir() or any(out_dir.iterdir()):
@@ -487,10 +496,9 @@ def dock_boxes(
     for box in boxes:
         for run_index in range(runs):
             run_seed = seed + len(commands)
-            extension = "pdbqt" if engine == "vina" else "sdf"
+            extension = "sdf" if reads_sdf else "pdbqt"
             result_path = out_dir / f"{box['id']}_run_{run_index + 1:03d}.{extension}"
-            command_builder = _command if engine == "vina" else _gnina_command
-            executable = vina if engine == "vina" else gnina
+            command_builder = partial(_smina_command, engine) if reads_sdf else _command
             argv = command_builder(
                 executable,
                 receptor,
@@ -521,7 +529,7 @@ def dock_boxes(
         "status": "inputs_prepared",
         "docking_completed": False,
         "engine": engine,
-        "score_field": "vina_score" if engine == "vina" else "minimizedAffinity",
+        "score_field": "minimizedAffinity" if reads_sdf else "vina_score",
         "schema_version": document["schema_version"],
         "boxes_file": str(boxes_path),
         "reference_receptor_pdb": str(reference),
@@ -543,7 +551,7 @@ def dock_boxes(
         "commands": len(commands),
     }
     manifest_path = out_dir / "manifest.json"
-    if engine == "vina":
+    if not reads_sdf:
         manifest["receptor_pdbqt"] = str(receptor)
         manifest["ligand_pdbqt"] = str(ligand)
     else:
@@ -556,11 +564,8 @@ def dock_boxes(
     manifest["status"] = "docking_running"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     scored: list[dict] = []
-    engine_label = "Vina" if engine == "vina" else "GNINA"
     try:
-        executable = _resolve_binary(
-            vina if engine == "vina" else gnina, "Vina" if engine == "vina" else "GNINA"
-        )
+        executable = _resolve_binary(executable, engine_label)
         for item in commands:
             item["argv"][0] = executable
         (out_dir / "commands.json").write_text(json.dumps({"commands": commands}, indent=2) + "\n")
@@ -577,7 +582,7 @@ def dock_boxes(
             if not output.is_file() or output.stat().st_size == 0:
                 raise RuntimeError(f"{engine_label} produced no nonempty output for {stem}")
             _validate_pose_heavy_atom_count(output, engine, ligand_heavy_atoms)
-            score = _best_score(output) if engine == "vina" else _gnina_score(output)
+            score = _gnina_score(output) if reads_sdf else _best_score(output)
             scored.append({**item, "score": score})
         best_per_box = []
         for box in boxes:

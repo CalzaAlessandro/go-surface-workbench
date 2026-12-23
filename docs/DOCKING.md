@@ -69,31 +69,46 @@ In the Python API, the option is `ligand_reference_coordinates=[...]`, with one
 file or `None` per ligand. The reference must be an Amber restart
 or a PDB in the complete template order.
 
-Standard GNINA outputs do not guarantee the required H atoms: the source
-documentation for `stripH` states that nonpolar H atoms are always removed.
-No flag is introduced here to retain them. A GNINA SDF lacking H atoms
-must be completed **externally**, preserving the template's identity,
-protonation, and stereochemical geometry, before this assembly step.
-[Official GNINA source](https://github.com/gnina/gnina/blob/master/gninasrc/main/main.cpp).
-The same constraint applies to PDBQT files that have lost H atoms.
+### Poses from any program
 
-With AutoDock Vina the hydrogens can be kept. Meeko writes the ligand PDBQT with the information needed to rebuild
-every atom, and its export returns an all-atom SDF that `complex` accepts:
+Docking programs drop nonpolar hydrogens, reorder atoms, and some write the receptor with the ligand or move it.
+`pose` turns their output into the complete ligand in Amber order:
 
 ```bash
-obabel snapshot/receptor.pdb -xr -O receptor.pdbqt         # rigid receptor
-mk_prepare_ligand.py -i ligand.sdf -o ligand.pdbqt         # same molecule as the Amber ligand, all H
-uv run python go.py dock --engine vina --boxes snapshot/boxes.json --receptor receptor.pdbqt \
-  --ligand ligand.pdbqt --output-dir dock --run
-mk_export.py dock/box_001_run_001.pdbqt -s poses.sdf       # all atoms; the first pose is used
+uv run python 14_import_pose.py --pose docked.sdf --model 1 \
+  --ligand-topology ligand.parm7 --ligand-reference-coordinates ligand.rst7 \
+  --boxes snapshot/boxes.json --output pose_1.rst7
 ```
 
-Open Babel and Meeko are separate programs. Check the atom types they assign. Open Babel may write aromatic
-carbons of the sheet as `C` or `A`; the Vina score treats the two alike. `complex` reads only the first pose
-of an SDF: save another pose in its own file.
+`pose_1.rst7` is the `--ligand-coordinates` of `complex`.
 
-This command does not perform alignment, assign charges,
-reconstruct the ligand from distances, or generate H atoms.
+- **Formats:** PDBQT (Vina, QuickVina), `.dlg` (AutoDock 4, AutoDock-GPU), SDF and `.sd` (smina, GNINA, rDock,
+  WATVina), MOL2 (DOCK 6), PDB. `--model` is the position in the file; AutoDock 4 does not sort its runs by energy.
+- **Matching:** by atom names if the bonds agree with them, otherwise by the molecular graph. An equivalence that
+  would exchange atoms with different charges or types is refused.
+- **Hydrogens** of the pose are kept. Missing ones are placed from the reference geometry around each atom.
+  Methyl and hydroxyl groups then have the torsion of the reference (`hydrogens_placed_with_free_torsion`):
+  minimize before MD.
+- **Receptor in the pose file:** give `--boxes`. The receptor is recognized, and if the program moved it, the whole
+  pose is brought back by superposition. A different receptor is refused.
+- **Periodic sheets:** with `--boxes`, a pose at the outer edge of the copies is refused, because that edge does not exist.
+- An inverted stereocentre is refused.
+
+Which programs work on GO, and which do not: [DOCKING_ENGINES.md](DOCKING_ENGINES.md).
+
+With Vina the whole path is:
+
+```bash
+mk_prepare_ligand.py -i ligand.sdf -o ligand.pdbqt         # Meeko; same molecule as the Amber ligand
+uv run python go.py dock --engine vina --boxes snapshot/boxes.json --receptor snapshot/receptor.pdbqt \
+  --ligand ligand.pdbqt --output-dir dock --run
+uv run python 14_import_pose.py --pose dock/box_001_run_001.pdbqt --ligand-topology ligand.parm7 \
+  --ligand-reference-coordinates ligand.rst7 --boxes snapshot/boxes.json --output pose_1.rst7
+```
+
+`complex` itself reads only complete poses:
+
+it does not align, assign charges, reconstruct the ligand from distances, or generate H atoms.
 
 ## Output
 
@@ -130,14 +145,55 @@ each copy. Those analyses require consistent partitions and trajectories.
 
 The output files are dry. Solvation, counterions, and any relaxation
 are subsequent steps in the MD workflow; this command does not
-start them. Add water and ions with [`solvate`](REFERENCE.md#water-after-the-fact-solvate). The covalent solute must be finite, and the coordinates must
-contain whole molecules.
+start them. Add water and ions with [`solvate`](REFERENCE.md#water-after-the-fact-solvate). The coordinates must
+contain whole molecules. The receptor may be a finite flake or a [periodic sheet](#periodic-sheets).
 
 The components must use a consistent protocol for GB radii, 1–4 factors, and
 LJ types with the same names. Incompatible data are rejected: a
 force field is not adapted on the fly. The numerical compatibility check does not validate
 surface charges, pose correctness, or the thermodynamic
 interpretation of GBSA.
+
+### Periodic sheets
+
+A sheet or ribbon that repeats through the cell can be docked on directly. No second, finite model is needed.
+
+1. `04_prepare_docking_receptor.py` recognizes it. `receptor.pdb` is one cell surrounded by copies of itself, at
+   least 12 Å beyond the search boxes, so no box contains an edge. `receptor.parm7` and `receptor.rst7` stay the
+   periodic sheet with its cell.
+2. Dock on `receptor.pdbqt`, `receptor.mol2` or `receptor.pdb`. All three hold the copies.
+3. Give `receptor.parm7`, `receptor.rst7` and the pose to `06_assemble_docked_complex.py`. The pose fits as it is,
+   because each copy is a lattice translation. A molecule docked beside another cell is moved by whole cells
+   (`periodic` in `manifest.json`). A warning appears if a molecule is less than 10 Å from its own copy.
+4. Continue with [`solvate`](REFERENCE.md#water-after-the-fact-solvate), then
+   [MD](REFERENCE.md#periodic-sheets-in-pmemdcuda---pmemd-periodic).
+
+GB has no periodic form. For MM/GBSA, turn the frames into finite systems:
+
+```bash
+uv run python 13_periodic_gbsa.py --topology solvated/go_solv.prmtop --trajectory md.nc \
+  --ligand-mask ':370' --stride 10 --salt-molar 0.15 --output-dir gbsa
+cd gbsa && MMPBSA.py -O -i solvent_templates/mmpbsa_gb2.in -o gb.dat \
+  -cp compl.parm7 -rp rec.parm7 -lp lig.parm7 -y dry.nc
+```
+
+Each frame has the molecule at the centre and copies of the sheet at least 50 Å around it (`--reach`). Water, ions
+and other molecules are removed. Only differences have meaning: the bonded terms of the sheet are zero in these
+files. Ribbons are not supported here.
+
+### The sheet must be large for GB
+
+The GB desolvation of an adsorbed molecule converges slowly with the size of the sheet, and a small sheet makes
+binding look too strong. Bisphenol A on a neutral 3.4 × 3.4 nm GO cell, one geometry, GB part of ΔG in kcal/mol:
+
+| Sheet | `igb=2` | `igb=5` |
+|---|---:|---:|
+| 1 × 1 cell (3.4 nm) | 4.08 | −0.66 |
+| 3 × 3 cells (10 nm) | 6.27 | 6.74 |
+
+With 5 × 5 cells the values changed by at most 0.24. A finite flake of a few nanometres has the same error.
+Compare flakes of different size only at the same distance from the molecule to the edge, and test two values of
+`--reach` when the sheet or the molecule is charged.
 
 The GO–PEG/amino-acid/peptide/cyclodextrin bond remains internal to the receptor.
 Cutting it to treat the modification as a noncovalent ligand would change

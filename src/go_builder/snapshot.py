@@ -17,7 +17,7 @@ import numpy as np
 import parmed as pmd
 
 from .complexes import _check_pose_bonds, _read_pose, _write_component
-from .model import load_model, save_model
+from .model import load_model, save_model, write_pdb
 from .topology import _check_parameterized, import_amber
 
 
@@ -153,6 +153,198 @@ def gather_molecules(coordinates, bonds, cell, *, periodic_axes=()):
             xyz[molecules[placed]] += step @ cell
             moved.append(int(molecules[placed][0]))
     return xyz, sorted(moved)
+
+
+# Copies of the sheet around the cell reach this far beyond the search boxes; Vina scores pairs up to 8 A.
+COPY_MARGIN = 12.0  # A
+
+
+def periodic_sheet(coordinates, bonds, box):
+    """In-plane axes along which the solute repeats, and its coordinates whole along the others.
+
+    No axis for a finite molecule, a missing cell or an oblique one; ``make_whole`` then decides.
+    """
+    from .solvate import covalent_repeats
+
+    xyz = np.asarray(coordinates, dtype=float)
+    if box is None or not np.allclose(np.asarray(box)[3:], 90.0, atol=1e-5, rtol=0):
+        return [], xyz
+    lengths = np.asarray(box[:3], dtype=float)
+    axes, _, images = covalent_repeats(xyz, bonds, lengths)
+    if not axes:
+        return [], xyz
+    if 2 in axes:
+        raise ValueError("The solute repeats along z; only sheets and ribbons lying in xy are supported")
+    whole, _ = gather_molecules(xyz + images * lengths, bonds, np.diag(lengths), periodic_axes=axes)
+    return axes, whole
+
+
+def sheet_with_copies(structure, coordinates, lengths, axes, margin):
+    """Graph of the cell [0, L) of a periodic sheet and of the whole residues within ``margin`` around it.
+
+    Docking programs use atoms and positions, not covalent periodicity: with its copies the sheet has no edge
+    where a ligand can go. Bonds to residues beyond the margin are missing. Every copy is a lattice translation,
+    so a pose fits the periodic sheet as it is.
+    """
+    xyz = np.asarray(coordinates, dtype=float)
+    lengths = np.asarray(lengths, dtype=float)
+    repeats = np.isin(np.arange(3), axes)
+
+    def nearest(vector):
+        return vector - np.rint(vector / lengths) * lengths * repeats
+
+    base = np.array(xyz)
+    for residue in structure.residues:
+        # Walk along the bonds of the residue; atoms without one follow the first atom.
+        members = [atom.idx for atom in residue.atoms]
+        inside, done = set(members), {members[0]}
+        base[members[0]] -= np.floor(xyz[members[0]] / lengths) * lengths * repeats
+        queue = [members[0]]
+        for atom in queue:
+            for partner in structure.atoms[atom].bond_partners:
+                if partner.idx in inside and partner.idx not in done:
+                    done.add(partner.idx)
+                    base[partner.idx] = base[atom] + nearest(xyz[partner.idx] - xyz[atom])
+                    queue.append(partner.idx)
+        for atom in inside - done:
+            base[atom] = base[members[0]] + nearest(xyz[atom] - xyz[members[0]])
+
+    counts = [range(-int(np.ceil(margin / lengths[k])) - 1, int(np.ceil(margin / lengths[k])) + 2) if repeats[k]
+              else range(1) for k in range(3)]
+    copies = sorted(itertools.product(*counts), key=lambda n: (any(n), n))  # the cell itself first
+    atoms, index = [], {}
+    resid = 0
+    for copy in copies:
+        placed = base + np.array(copy) * lengths
+        near = np.all(((placed >= -margin) & (placed <= lengths + margin)) | ~repeats, axis=1)
+        for residue in structure.residues:
+            members = [atom.idx for atom in residue.atoms]
+            if any(copy) and not near[members].any():
+                continue
+            resid += 1
+            for atom in residue.atoms:
+                index[atom.idx, copy] = len(atoms) + 1
+                atoms.append({
+                    "id": len(atoms) + 1, "name": atom.name,
+                    "element": pmd.periodic_table.Element[atom.atomic_number],
+                    "resid": resid, "resname": residue.name, "position": placed[atom.idx].tolist(),
+                    "charge": float(atom.charge), "atom_type": atom.type, "formal_charge": 0,
+                    "metadata": {"source": atom.idx},
+                })
+    bonds = []
+    for bond in structure.bonds:
+        a, b = bond.atom1.idx, bond.atom2.idx
+        step = np.rint((base[a] + nearest(xyz[b] - xyz[a]) - base[b]) / lengths * repeats).astype(int)
+        for copy in copies:
+            first, second = index.get((a, copy)), index.get((b, tuple((np.array(copy) + step).tolist())))
+            if first and second:
+                bonds.append({"a": min(first, second), "b": max(first, second), "order": 1.0, "image": [0, 0, 0]})
+    return {
+        "schema_version": 1, "name": "periodic_sheet_with_copies", "atoms": atoms, "bonds": bonds,
+        "cell": None, "pbc": [False] * 3,
+        "metadata": {"representation": "amber_import", "bond_orders_unknown": True, "formal_charges_unknown": True,
+                     "parameterized": True},
+    }
+
+
+_CATIONIC_N = {"n4", "nx", "ny", "nz", "n+"}
+
+
+def autodock_types(structure):
+    """AutoDock type and united-atom charge of each atom; ``None`` for hydrogens merged into their carbon.
+
+    Types follow the covalent graph of the topology, not the distances. Vina and its relatives use the types
+    only; the charges are those of the force field, while AutoDock 4 was calibrated with Gasteiger charges.
+    """
+    kinds, charges = [], [float(a.charge) for a in structure.atoms]
+    flat = {a.idx for a in structure.atoms if a.atomic_number == 6 and len(a.bond_partners) == 3}
+    for atom in structure.atoms:
+        partners = atom.bond_partners
+        symbol = pmd.periodic_table.Element[atom.atomic_number]
+        if symbol == "H":
+            if len(partners) == 1 and partners[0].atomic_number == 6:
+                charges[partners[0].idx] += charges[atom.idx]
+                charges[atom.idx] = 0.0
+                kinds.append(None)
+            else:
+                kinds.append("HD")
+        elif symbol == "C":
+            # Vina treats A and C alike; AutoDock 4 does not.
+            planar = sum(p.idx in flat for p in partners)
+            carbonyl = any(p.atomic_number == 8 and len(p.bond_partners) == 1 for p in partners)
+            aromatic = atom.idx in flat and planar and not carbonyl and planar + sum(
+                p.atomic_number == 7 for p in partners) >= 2
+            kinds.append("A" if aromatic else "C")
+        elif symbol == "O":
+            kinds.append("OA")
+        elif symbol == "N":
+            # A free lone pair: two neighbours, or an amine nitrogen (not an amide, an aniline or an ammonium).
+            planar = any(p.idx in flat for p in partners)
+            lone = len(partners) == 2 or (len(partners) == 3 and not planar and atom.type.lower() not in _CATIONIC_N)
+            kinds.append("NA" if lone else "N")
+        elif symbol == "S":
+            kinds.append("SA" if len(partners) <= 2 else "S")
+        else:
+            kinds.append(symbol)
+    return kinds, charges
+
+
+def write_receptor_pdbqt(structure, placed, path):
+    """Rigid receptor for Vina, smina, GNINA and QuickVina; ``placed`` lists (atom index, residue number, xyz)."""
+    kinds, charges = autodock_types(structure)
+    lines = ["REMARK Rigid receptor; types from the Amber graph, charges from the Amber topology.\n"]
+    for index, resid, (x, y, z) in placed:
+        if kinds[index] is None:
+            continue
+        atom, serial = structure.atoms[index], len(lines)
+        name = atom.name[:4] if len(atom.name) >= 4 else f" {atom.name}"
+        lines.append(
+            f"ATOM  {serial % 100000:5d} {name:<4s} {atom.residue.name[:3]:>3s} A{resid % 10000:4d}    "
+            f"{x:8.3f}{y:8.3f}{z:8.3f}{1.0:6.2f}{0.0:6.2f}    {charges[index]:+6.3f} {kinds[index]:<2s}\n"
+        )
+    Path(path).write_text("".join(lines))
+
+
+def write_receptor_mol2(structure, placed, bonds, path):
+    """All-atom receptor for rDock and DOCK 6: Tripos types from the graph, charges from the Amber topology."""
+    kinds, _ = autodock_types(structure)
+    carboxylate = {p.idx for a in structure.atoms if a.atomic_number == 6 for p in a.bond_partners
+                   if p.atomic_number == 8 and len(p.bond_partners) == 1
+                   and sum(q.atomic_number == 8 and len(q.bond_partners) == 1 for q in a.bond_partners) == 2}
+    flat = {a.idx for a in structure.atoms if a.atomic_number == 6 and len(a.bond_partners) == 3}
+
+    def tripos(atom):
+        degree, symbol = len(atom.bond_partners), pmd.periodic_table.Element[atom.atomic_number]
+        if symbol == "C":
+            return "C.ar" if kinds[atom.idx] == "A" else {4: "C.3", 3: "C.2"}.get(degree, "C.1")
+        if symbol == "O":
+            return "O.co2" if atom.idx in carboxylate else "O.2" if degree == 1 else "O.3"
+        if symbol == "N":
+            if degree == 4:
+                return "N.4"
+            carbonyl = any(p.atomic_number == 6 and any(q.atomic_number == 8 and len(q.bond_partners) == 1
+                                                        for q in p.bond_partners) for p in atom.bond_partners)
+            if degree == 3:
+                return "N.am" if carbonyl else "N.pl3" if any(p.idx in flat for p in atom.bond_partners) else "N.3"
+            return "N.ar" if degree == 2 else "N.1"
+        return {"S": "S.3" if degree <= 2 else "S.o2", "P": "P.3"}.get(symbol, symbol)
+
+    types = [tripos(atom) for atom in structure.atoms]
+    atoms, links, residues = [], [], {}
+    for serial, (index, resid, (x, y, z)) in enumerate(placed, 1):
+        atom = structure.atoms[index]
+        residues.setdefault(resid, f"{atom.residue.name[:3]}{resid}")
+        atoms.append(f"{serial:7d} {atom.name:<6s} {x:10.4f} {y:10.4f} {z:10.4f} {types[index]:<6s} "
+                     f"{resid:5d} {residues[resid]:<9s} {atom.charge:9.5f}\n")
+    for number, (first, second) in enumerate(bonds, 1):
+        pair = {types[placed[first - 1][0]], types[placed[second - 1][0]]}
+        kind = ("ar" if pair in ({"C.ar"}, {"C.ar", "N.ar"}) or "O.co2" in pair else "am" if pair == {"C.2", "N.am"}
+                else "2" if pair in ({"C.2", "O.2"}, {"C.2"}) else "1")
+        links.append(f"{number:6d} {first:6d} {second:6d} {kind}\n")
+    Path(path).write_text(
+        f"@<TRIPOS>MOLECULE\nreceptor\n{len(atoms)} {len(links)} {len(residues)} 0 0\nSMALL\nUSER_CHARGES\n\n"
+        "@<TRIPOS>ATOM\n" + "".join(atoms) + "@<TRIPOS>BOND\n" + "".join(links)
+    )
 
 
 def cover_boxes(coordinates, *, box_size=(20, 20, 20), overlap=5.0, padding=5.0, max_boxes=4096):
@@ -372,15 +564,28 @@ def prepare_docking_receptor(
         raise ValueError("Select a dry receptor mask; solvent is not a docking surface")
     raw = np.asarray(selected.coordinates).copy()
     bonds = [(b.atom1.idx, b.atom2.idx) for b in selected.bonds]
-    selected.coordinates, moved = gather_molecules(make_whole(raw, bonds, _cell(box)), bonds, _cell(box))
-    _check_pose_bonds(selected, selected.coordinates)
-    chemistry = _checked_chemistry(assigned_model, selected) if assigned_model is not None else None
-    selected.box = None
+    axes, whole = periodic_sheet(raw, bonds, box)
+    if axes:
+        moved = []
+        selected.coordinates = whole
+        selected.box = np.asarray(box, dtype=float)
+        _check_pose_bonds(selected, whole, periodic_axes=axes)
+        chemistry = None  # an assigned model describes a finite molecule
+    else:
+        selected.coordinates, moved = gather_molecules(make_whole(raw, bonds, _cell(box)), bonds, _cell(box))
+        _check_pose_bonds(selected, selected.coordinates)
+        chemistry = _checked_chemistry(assigned_model, selected) if assigned_model is not None else None
+        selected.box = None
     heavy = np.asarray([a.atomic_number > 1 for a in selected.atoms])
     if not heavy.any():
         raise ValueError("Receptor has no heavy atoms")
+    surface = selected.coordinates[heavy]
+    if axes:
+        # One cell, whichever images the frame holds.
+        surface = np.vstack([surface.min(axis=0), surface.max(axis=0)])
+        surface[0, axes], surface[1, axes] = 0.0, np.asarray(box[:3], dtype=float)[axes]
     boxes = cover_boxes(
-        selected.coordinates[heavy],
+        surface,
         box_size=box_size,
         overlap=overlap,
         padding=padding,
@@ -388,7 +593,19 @@ def prepare_docking_receptor(
     )
     radius_label = " ".join(source.parm_data.get("RADIUS_SET", []))
     output_dir.mkdir(parents=True)
-    files, verification = _write_component(selected, output_dir / "receptor", radius_label)
+    files, verification = _write_component(selected, output_dir / "receptor", radius_label, pdb=not axes)
+    copies = None
+    if axes:
+        copies = sheet_with_copies(selected, whole, box[:3], axes, padding + COPY_MARGIN)
+        files["pdb"] = str(output_dir / "receptor.pdb")
+        write_pdb(copies, files["pdb"], allow_undercoordinated=True)
+        placed = [(a["metadata"]["source"], a["resid"], a["position"]) for a in copies["atoms"]]
+        links = [(b["a"], b["b"]) for b in copies["bonds"]]
+    else:
+        placed = [(a.idx, a.residue.idx + 1, xyz) for a, xyz in zip(selected.atoms, selected.coordinates, strict=True)]
+        links = [(a + 1, b + 1) for a, b in bonds]
+    write_receptor_pdbqt(selected, placed, output_dir / "receptor.pdbqt")
+    write_receptor_mol2(selected, placed, links, output_dir / "receptor.mol2")
     imported = import_amber(files["topology"], files["coordinates"])
     if chemistry is not None:
         atoms, orders, digest = chemistry
@@ -420,6 +637,8 @@ def prepare_docking_receptor(
         "coordinates": files["coordinates"],
         "receptor_pdb": "receptor.pdb",
         "receptor_pdb_sha256": _hash(files["pdb"]),
+        "receptor_pdbqt": "receptor.pdbqt",
+        "receptor_mol2": "receptor.mol2",
         "model": str(output_dir / "receptor.json"),
         "boxes": boxes,
         "boxes_file": str(output_dir / "boxes.json"),
@@ -449,5 +668,15 @@ def prepare_docking_receptor(
         "coverage": "full 3D padded bounding volume; not a solvent-accessibility or reaction model",
         "docking_executed": False,
     }
+    if axes:
+        result["periodic"] = {
+            "axes": ["xyz"[axis] for axis in axes],
+            "cell_angstrom": [float(v) for v in box[:3]],
+            "copies_reach_beyond_boxes_angstrom": COPY_MARGIN,
+            "docking_atom_count": len(copies["atoms"]),
+            "note": "receptor.pdb is the cell with its copies around it, for docking only. receptor.parm7 and "
+            "receptor.rst7 are the periodic sheet: give them to `complex` with the pose."
+            + (" The assigned model was not used: it applies to finite molecules." if assigned_model else ""),
+        }
     (output_dir / "boxes.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     return result

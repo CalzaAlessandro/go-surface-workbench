@@ -163,7 +163,7 @@ def test_go_snapshot_preserves_finite_epoxides_and_rejects_bad_frame(tmp_path):
     assert not (tmp_path / "rejected").exists()
 
 
-def test_periodic_go_reimaged_epoxide_valid_for_md_but_not_finite_docking(tmp_path):
+def test_periodic_go_reimaged_epoxide_valid_for_md_and_docking(tmp_path):
     from go_builder.periodic_topology import build_v3_parmed_structure
 
     model = _go_flake(periodic=True)
@@ -179,9 +179,8 @@ def test_periodic_go_reimaged_epoxide_valid_for_md_but_not_finite_docking(tmp_pa
     top, crd = tmp_path / "periodic.parm7", tmp_path / "periodic.rst7"
     moved.save(str(top))
     moved.save(str(crd))
-    with pytest.raises(ValueError, match="winding"):
-        prepare_docking_receptor(top, crd, tmp_path / "rejected")
-    assert not (tmp_path / "rejected").exists()
+    result = prepare_docking_receptor(top, crd, tmp_path / "docking")
+    assert result["periodic"]["axes"] == ["x", "y"]
 
 
 @pytest.mark.parametrize("field", ["coordinates", "cell_lengths", "cell_angles", "time"])

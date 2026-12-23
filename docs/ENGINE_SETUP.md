@@ -5,16 +5,10 @@ archives. Install each engine separately under its own license and use a
 version supported by your environment. The Python package dependencies do not
 install these programs.
 
-- **Vina:** install AutoDock Vina and pass its executable on `PATH` or with
-  `--vina /path/to/vina` to `05_dock_boxes.py`. The docking code also expects
-  `vina_split` when splitting output poses.
-- **GNINA (optional):** install GNINA separately and pass its path with
-  `--gnina /path/to/gnina`; the default workflow uses Vina scoring with CNN
-  scoring disabled.
-- **PDBQT preparation:** the Vina path requires prepared receptor and ligand
-  PDBQT inputs. Open Babel and MGLTools/AutoDockTools are not included; install
-  suitable tools separately if needed for preparation. The GNINA path can use
-  receptor PDB and ligand SDF inputs as described in the main README.
+- **Docking:** `05_dock_boxes.py` runs Vina, QuickVina, smina or GNINA from `PATH`, or from
+  `--executable /path/to/program`. [DOCKING_ENGINES.md](DOCKING_ENGINES.md) lists these and other programs
+  with the result of a test on GO. The receptor files are written by the builder. For Vina and QuickVina the
+  ligand must be a PDBQT, for example from Meeko.
 - **Amber/AmberTools:** `tleap` is needed for topology preparation; Sander and
   `MMPBSA.py` are needed for the corresponding simulation/analysis actions.
   Gaussian (`g16`) plus AmberTools RESP utilities are needed only for the

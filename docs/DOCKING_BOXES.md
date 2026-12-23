@@ -1,7 +1,7 @@
 # Docking boxes for graphene oxide snapshots
 
-`go_builder.docking.dock_boxes` prepares reproducible AutoDock Vina or GNINA
-runs against a selected receptor snapshot. The boxes JSON ties all box centers
+`go_builder.docking.dock_boxes` prepares reproducible AutoDock Vina, QuickVina,
+smina or GNINA runs against a selected receptor snapshot. The boxes JSON ties all box centers
 to the exact `receptor.pdb` snapshot created by the snapshot workflow. This
 supports both flat native structures and folded or undulating equilibrated
 structures: centers and sizes come from the selected snapshot's analysis,
@@ -22,7 +22,7 @@ may be absent. Missing or changed heavy atoms are rejected. This is an identity
 check only; it does not infer bonds, prepare receptor charges, or repair
 coordinates.
 
-Vina requires receptor and ligand PDBQT files. GNINA accepts the
+Vina and QuickVina require receptor and ligand PDBQT files. smina and GNINA accept the
 snapshot-matching receptor PDB or PDBQT and either a one-record ligand SDF or
 PDBQT. SDF ligand input is checked with RDKit for a valid molecular graph and
 finite 3D coordinates. PDBQT input is checked for parseable atom records; this
@@ -88,9 +88,8 @@ protonation and oxidation state. Without this input those quantities remain
 unknown. Check the electronic state independently even when the electron
 count and multiplicity agree.
 
-A covalently infinite sheet cannot serve as a whole finite docking receptor.
-Build and parameterize a separate finite model with defined edges. For
-periodic QM, Extended XYZ retains the original cell and periodic axes.
+A periodic sheet or ribbon is written with its copies around the search boxes;
+see [Periodic sheets](DOCKING.md#periodic-sheets). For periodic QM, Extended XYZ retains the original cell and periodic axes.
 P1 CIF regenerates the nonperiodic clearance and readers may apply full
 three-dimensional periodicity. Check the actual cell after import.
 
@@ -108,12 +107,13 @@ The default remains Vina:
 manifest = dock_boxes(boxes, receptor_pdbqt, ligand_pdbqt, output_dir)
 ```
 
-GNINA can use a snapshot PDB with an SDF ligand:
+GNINA and smina take an SDF ligand. Prefer the PDBQT receptor: with a large PDB they are
+[slow to start](DOCKING_ENGINES.md):
 
 ```python
 manifest = dock_boxes(
     boxes,
-    "snapshot/receptor.pdb",
+    "snapshot/receptor.pdbqt",
     "ligand.sdf",
     "gnina_run",
     engine="gnina",

@@ -105,7 +105,7 @@ uv run python 08_export_openmm.py --topology work/amber/go.prmtop --coordinates 
 
 Adding `--solvate` also writes a neutralized water box (OPC, TIP3P or TIP4P-Ew, 0.15 M NaCl, 10 Å of water around the sheet; a cube for finite sheets) for Amber and GROMACS while keeping the dry system, and reports which cutoffs each engine can use with it; see [docs/REFERENCE.md](docs/REFERENCE.md#explicit-solvent---solvate). Covalently periodic sheets run in GROMACS or OpenMM; in Amber use `--pmemd-periodic` (atoms at the cell boundary held fixed) with `pmemd.cuda` or `sander`, not CPU `pmemd`.
 
-Custom user charges can be supplied via `--charge-model custom --charges-json <file>`. The legacy `--preset gaff2_current` option remains available for backwards compatibility. For docking, [prepare a whole finite receptor](docs/DOCKING_BOXES.md#recover-a-finite-receptor) from the parameterized sheet and verify the engine-specific atom types and hydrogens. AutoDock Vina requires a prepared PDBQT receptor and ligand. A covalently periodic sheet needs a separate finite model with chemically defined edges for this workflow. Before MD, [check the starting geometry and minimise the system](VALIDATION.md#from-a-constructed-sheet-to-an-md-system-or-docking-receptor).
+Custom user charges can be supplied via `--charge-model custom --charges-json <file>`. The legacy `--preset gaff2_current` option remains available for backwards compatibility. For docking, [prepare a whole finite receptor](docs/DOCKING_BOXES.md#recover-a-finite-receptor) from the parameterized sheet and verify the engine-specific atom types and hydrogens. The receptor is written as PDBQT, MOL2 and PDB. A periodic sheet is written with copies of its cell around it, so the pose goes [straight back onto the periodic sheet](docs/DOCKING.md#periodic-sheets). Before MD, [check the starting geometry and minimise the system](VALIDATION.md#from-a-constructed-sheet-to-an-md-system-or-docking-receptor).
 
 ## Tutorial for MD, docking, restarts and QM
 
@@ -138,7 +138,9 @@ needed, minimize and equilibrate the complete system. Preserve the resulting
 topology together with its trajectory and restart state. For direct docking,
 use the dry starting coordinates above or a reviewed minimized geometry.
 A covalently infinite sheet requires an engine with periodic bonded terms.
-Build a separate finite model with defined edges for finite-receptor docking.
+Docking works on it directly: the receptor is written with copies of the cell
+around it, and the pose goes back onto the periodic sheet
+([how](docs/DOCKING.md#periodic-sheets)).
 
 ### 2. Recover the receptor from one or several conformations
 
@@ -181,25 +183,27 @@ Set `LIGAND_SDF` to a prepared 3D ligand with a single conformer and
 
 ```bash
 BOXES=$(report_value boxes_file <<< "$snapshot")
-RECEPTOR=$(dirname "$BOXES")/$(report_value receptor_pdb <<< "$snapshot")
+RECEPTOR=$(dirname "$BOXES")/$(report_value receptor_pdbqt <<< "$snapshot")
 python -m go_builder dock --engine gnina --boxes "$BOXES" \
   --receptor "$RECEPTOR" --ligand "$LIGAND_SDF" --output-dir "$DOCK_OUT"
 ```
 
 To execute, repeat with `--run` and a fresh destination after checking the
-engine installation. For Vina use `--engine vina` and prepared receptor and
-ligand PDBQT inputs. PatchDock requires an external run. Recover the complete
-ligand in the receptor coordinate system before assembly. Preserve the
+engine installation. For Vina use `--engine vina` and a ligand PDBQT.
+[Which programs work on GO](docs/DOCKING_ENGINES.md) lists the
+others. Preserve the
 selected frame, pose, box and seed. Engine-specific protonation, hydrogen
-handling and atom typing require independent checks. Commands that keep all
-hydrogens with Vina are in [DOCKING.md](docs/DOCKING.md).
+handling and atom typing require independent checks.
 
-Set `POSE` to a single selected all-atom SDF pose, `LIG_TOP` to the ligand
-Amber topology and `LIG_REF` to its ordered pre-docking reference. Use
-compatible radii and 1–4 conventions. Stop if atoms are missing or
-stereochemistry has changed. Choose a new `COMPLEX_OUT`.
+Set `DOCKED` to the output file of the chosen run, `LIG_TOP` to the ligand
+Amber topology, `LIG_REF` to its ordered pre-docking restart and `POSE` to a new
+`.rst7` file. [`pose`](docs/DOCKING.md#poses-from-any-program) restores the atom
+order and the hydrogens that docking programs drop. Use compatible radii and
+1–4 conventions. Choose a new `COMPLEX_OUT`.
 
 ```bash
+python -m go_builder pose --pose "$DOCKED" --model 1 --ligand-topology "$LIG_TOP" \
+  --ligand-reference-coordinates "$LIG_REF" --boxes "$BOXES" --output "$POSE"
 complex=$(python -m go_builder complex \
   --receptor-topology "$(report_value topology <<< "$snapshot")" \
   --receptor-coordinates "$(report_value coordinates <<< "$snapshot")" \
@@ -302,6 +306,7 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 | Scaling timings | [Benchmarks](docs/PERFORMANCE.md) |
 | Covalent functionalization | [Fragments](docs/FRAGMENTS.md) |
 | External programs | [Engine setup](docs/ENGINE_SETUP.md) |
+| Docking programs tested on GO | [Docking programs](docs/DOCKING_ENGINES.md) |
 | Trajectory alignment | [Alignment](docs/ALIGNMENT.md) |
 | Third-party notices and datasets | [Third-party licenses](THIRD_PARTY.md) |
 

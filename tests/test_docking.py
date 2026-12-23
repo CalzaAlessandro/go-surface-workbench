@@ -525,3 +525,27 @@ def test_vina_output_with_several_poses_is_read_from_the_first_one(tmp_path):
     manifest = dock_boxes(boxes, receptor, ligand, out, vina=str(fake), cpus=1, runs=1, run=True)
     assert manifest["docking_completed"] is True
     assert (out / "summary.csv").read_text().splitlines()[1].split(",")[1] == "-8.0"
+
+
+@pytest.mark.parametrize("engine,default", [("smina", "smina"), ("gnina", "gnina")])
+def test_smina_takes_no_gnina_option(tmp_path, engine, default):
+    boxes, receptor, _, _ = _inputs(tmp_path)
+    ligand = tmp_path / "ligand.sdf"
+    _write_sdf(ligand)
+    dock_boxes(boxes, receptor, ligand, tmp_path / "plan", engine=engine)
+    argv = json.loads((tmp_path / "plan/commands.json").read_text())["commands"][0]["argv"]
+    assert argv[0] == default and argv[argv.index("--scoring") + 1] == "vina"
+    assert ("--cnn_scoring" in argv) == ("--no_gpu" in argv) == (engine == "gnina")
+
+
+def test_quickvina_uses_the_vina_command_and_its_own_executable(tmp_path):
+    boxes, receptor, ligand, _ = _inputs(tmp_path)
+    commands = {}
+    for number, (engine, executable) in enumerate([("vina", None), ("qvina", None), ("qvina-w", "/opt/qw")]):
+        dock_boxes(boxes, receptor, ligand, tmp_path / f"plan{number}", engine=engine, executable=executable)
+        text = (tmp_path / f"plan{number}/commands.json").read_text().replace(f"plan{number}", "plan")
+        commands[engine] = json.loads(text)["commands"][0]["argv"]
+    assert [argv[0] for argv in commands.values()] == ["vina", "qvina2", "/opt/qw"]
+    assert commands["vina"][1:] == commands["qvina"][1:] == commands["qvina-w"][1:]
+    with pytest.raises(ValueError, match="one of vina"):
+        dock_boxes(boxes, receptor, ligand, tmp_path / "plan9", engine="ledock")

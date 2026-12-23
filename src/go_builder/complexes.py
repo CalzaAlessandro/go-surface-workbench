@@ -7,6 +7,7 @@ No fitting, bond inference, solvation, charge assignment or MD is performed.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
 import re
@@ -315,11 +316,14 @@ def _read_sdf(path, structure):
     raise refusal
 
 
-def _check_pose_bonds(structure, xyz):
+def _check_pose_bonds(structure, xyz, *, periodic_axes=()):
     """Check a whole receptor or ligand after restoring Amber atom order."""
     for bond in structure.bonds:
         a, b = bond.atom1, bond.atom2
-        length = float(np.linalg.norm(xyz[a.idx] - xyz[b.idx]))
+        vector = xyz[a.idx] - xyz[b.idx]
+        for axis in periodic_axes:
+            vector[axis] -= round(vector[axis] / structure.box[axis]) * structure.box[axis]
+        length = float(np.linalg.norm(vector))
         _check_go_bond_length(a.element_name, b.element_name, length, a.idx + 1, b.idx + 1)
         if not 0.3 < length < max(3.0, 3 * bond.type.req):
             raise ValueError(
@@ -387,7 +391,7 @@ def _read_pose(path, structure, *, snapshot_selection=None):
     return coords, "amber_restart_topology_order"
 
 
-def _load_component(topology, coordinates, reference_coordinates=None):
+def _load_component(topology, coordinates, reference_coordinates=None, *, receptor=False):
     topology, coordinates = Path(topology), Path(coordinates)
     try:
         structure = pmd.load_file(str(topology))
@@ -468,9 +472,17 @@ def _load_component(topology, coordinates, reference_coordinates=None):
             active_scaling.add((round(value.scee, 7), round(value.scnb, 7)))
     if len(active_scaling) > 1:
         raise ValueError("Mixed proper-torsion SCEE/SCNB protocols require explicit validation")
-    _check_pose_bonds(structure, xyz)
-    structure.box = None
+    axes, box = [], None
+    if receptor and coordinate_format == "amber_restart_topology_order":
+        from .snapshot import periodic_sheet
+
+        box = pmd.amber.Rst7.open(str(coordinates)).box
+        axes, xyz = periodic_sheet(xyz, [(b.atom1.idx, b.atom2.idx) for b in structure.bonds], box)
+        structure.coordinates = xyz
+    structure.box = np.asarray(box, dtype=float) if axes else None
+    _check_pose_bonds(structure, xyz, periodic_axes=axes)
     return structure, {
+        "periodic_axes": axes,
         "source_topology": str(topology.resolve()),
         "source_coordinates": str(coordinates.resolve()),
         "topology_sha256": _hash(topology),
@@ -575,11 +587,16 @@ def _combine(parts):
         for a, b in _exclusions(part):
             merged.atoms[offset + a].exclude(merged.atoms[offset + b])
         offset += len(part.atoms)
-    merged.box = None
+    merged.box = parts[0].box
     return merged
 
 
-def _pdb_model(structure):
+def _pdb_model(structure, periodic_axes=()):
+    def image(bond):
+        first, second = sorted((bond.atom1.idx, bond.atom2.idx))
+        vector = structure.coordinates[second] - structure.coordinates[first]
+        return [-round(float(vector[k] / structure.box[k])) if k in periodic_axes else 0 for k in range(3)]
+
     return {
         "schema_version": 1,
         "name": "parameterized_docking_complex",
@@ -603,12 +620,12 @@ def _pdb_model(structure):
                 "a": min(b.atom1.idx, b.atom2.idx) + 1,
                 "b": max(b.atom1.idx, b.atom2.idx) + 1,
                 "order": 1.0,
-                "image": [0, 0, 0],
+                "image": image(b),
             }
             for b in structure.bonds
         ],
-        "cell": None,
-        "pbc": [False] * 3,
+        "cell": np.diag(structure.box[:3]).tolist() if periodic_axes else None,
+        "pbc": [axis in periodic_axes for axis in range(3)],
         "metadata": {
             "representation": "amber_import",
             "bond_orders_unknown": True,
@@ -624,9 +641,9 @@ _MIN_HYDROGEN_CONTACT = 0.5  # A
 _MAX_CHARGE_REMAINDER = 0.01  # e, rounding of a charge program
 
 
-def _hydrogen_contacts(structure):
+def _hydrogen_contacts(structure, periodic_axes=()):
     """Short contacts with a hydrogen (to minimize); any other clash, or a shorter one, stops the assembly."""
-    report = check_geometry_integrity(_pdb_model(structure), max_clashes=len(structure.atoms))
+    report = check_geometry_integrity(_pdb_model(structure, periodic_axes), max_clashes=len(structure.atoms))
     for clash in report["clashes"]:
         if "H" not in clash["elements"] or clash["distance"] < _MIN_HYDROGEN_CONTACT:
             raise ValueError(
@@ -652,11 +669,12 @@ def _spread_charge_remainder(structure, information):
     information["charge_shift_per_atom"] = shift
 
 
-def _write_component(structure, prefix, radii_label, *, allow_clashes=False):
+def _write_component(structure, prefix, radii_label, *, allow_clashes=False, pdb=True):
+    """Topology, restart and PDB; a periodic structure keeps its cell, and its PDB has no CONECT records."""
     parm = pmd.amber.AmberParm.from_structure(structure.copy(pmd.Structure))
-    parm.box = None
+    parm.box = structure.box
     parm.parm_data["RADIUS_SET"] = [radii_label]
-    top, crd, pdb = (Path(str(prefix) + suffix) for suffix in (".parm7", ".rst7", ".pdb"))
+    top, crd, pdb_path = (Path(str(prefix) + suffix) for suffix in (".parm7", ".rst7", ".pdb"))
     parm.save(str(top), overwrite=False)
     parm.save(str(crd), overwrite=False)
     reread = pmd.load_file(str(top), xyz=str(crd))
@@ -669,13 +687,57 @@ def _write_component(structure, prefix, radii_label, *, allow_clashes=False):
     after = [(a.solvent_radius, a.screen) for a in reread.atoms]
     if not np.allclose(before, after, atol=1e-7, rtol=0):
         raise ValueError("Amber assembly altered GB radii/screens")
-    write_pdb(_pdb_model(reread), pdb, allow_undercoordinated=True, allow_clashes=allow_clashes)
-    # The shared writer includes a generic construction remark; replace it for
-    # these already parameterized inputs without changing ATOM/CONECT records.
-    text = pdb.read_text().splitlines(keepends=True)
-    text[0] = "REMARK Parameterized docking components; topology is authoritative.\n"
-    pdb.write_text("".join(text))
-    return {"topology": str(top), "coordinates": str(crd), "pdb": str(pdb)}, verification
+    files = {"topology": str(top), "coordinates": str(crd)}
+    if not pdb:
+        return files, verification
+    if structure.box is not None:
+        pmd.formats.PDBFile.write(reread, str(pdb_path))
+    else:
+        write_pdb(_pdb_model(reread), pdb_path, allow_undercoordinated=True, allow_clashes=allow_clashes)
+        # The shared writer includes a generic construction remark; replace it for
+        # these already parameterized inputs without changing ATOM/CONECT records.
+        text = pdb_path.read_text().splitlines(keepends=True)
+        text[0] = "REMARK Parameterized docking components; topology is authoritative.\n"
+        pdb_path.write_text("".join(text))
+    return {**files, "pdb": str(pdb_path)}, verification
+
+
+# Ligand copies closer than this feel each other through the cell.
+_OWN_IMAGE_DISTANCE = 10.0  # A
+
+
+def _place_on_periodic_sheet(parts, axes):
+    """Bring each ligand to the cell where the sheet is stored, by lattice translations; make room along the others.
+
+    Returns the translations in cells and the shortest distance of a ligand from its own copy.
+    """
+    from scipy.spatial import cKDTree
+
+    sheet = parts[0]
+    lengths = np.asarray(sheet.box[:3], dtype=float)
+    middle = sheet.coordinates.mean(axis=0)
+    shifts, own = [], math.inf
+    for part in parts[1:]:
+        xyz = np.array(part.coordinates)
+        shift = [0, 0, 0]
+        for axis in axes:
+            shift[axis] = int(-round(float((xyz[:, axis].mean() - middle[axis]) / lengths[axis])))
+        xyz += np.array(shift) * lengths
+        part.coordinates = xyz
+        shifts.append(shift)
+        for step in itertools.product((-1, 0, 1), repeat=len(axes)):
+            if any(step):
+                move = np.zeros(3)
+                move[axes] = np.array(step) * lengths[axes]
+                own = min(own, float(cKDTree(xyz).query(xyz + move)[0].min()))
+    # The free edges of a dry sheet are vacuum: keep a molecule clear of the copies across them.
+    extent = np.ptp(np.vstack([part.coordinates for part in parts]), axis=0)
+    box = np.array(sheet.box, dtype=float)
+    for axis in {0, 1, 2} - set(axes):
+        if box[axis] < extent[axis] + 12.0:
+            box[axis] = extent[axis] + 20.0
+    sheet.box = box
+    return shifts, own
 
 
 def assemble_complex(
@@ -723,11 +785,14 @@ def assemble_complex(
     else:
         references = list(ligand_reference_coordinates)
     loaded = [
-        _load_component(top, xyz, reference)
-        for (top, xyz), reference in zip(pairs, [None, *references], strict=True)
+        _load_component(top, xyz, reference, receptor=number == 0)
+        for number, ((top, xyz), reference) in enumerate(zip(pairs, [None, *references], strict=True))
     ]
     parts = [item[0] for item in loaded]
     information = [item[1] for item in loaded]
+    axes = information[0]["periodic_axes"]
+    if axes:
+        shifts, own_image = _place_on_periodic_sheet(parts, axes)
     if integer_ligand_charge:
         for part, entry in zip(parts[1:], information[1:], strict=True):
             _spread_charge_remainder(part, entry)
@@ -758,7 +823,9 @@ def assemble_complex(
         raise ValueError("Docking coordinates exceed PDB representation limits")
     if write_solvent_templates:
         validate_template_request(information[0]["radii"], salt_molar)
-    hydrogen_contacts = _hydrogen_contacts(complex_structure)
+        if axes:
+            raise ValueError("GB has no periodic form: assemble and solvate, then use `periodic-gbsa` on the trajectory")
+    hydrogen_contacts = _hydrogen_contacts(complex_structure, axes)
     output_dir.mkdir(parents=True)
     outputs = {}
     verification = {}
@@ -792,6 +859,19 @@ def assemble_complex(
         "Poses and GO/graft charge models require scientific validation; assembly is technical preparation only.",
         "Multiple ligands represent simultaneous occupancy; combined MM/GBSA is not a separate affinity for each ligand.",
     ]
+    periodic = None
+    if axes:
+        periodic = {
+            "axes": ["xyz"[axis] for axis in axes],
+            "cell_angstrom": [float(v) for v in complex_structure.box[:3]],
+            "ligand_cell_shifts": shifts,
+            "ligand_to_own_image_angstrom": round(own_image, 2),
+        }
+        if own_image < _OWN_IMAGE_DISTANCE:
+            warnings.append(
+                f"A ligand is {own_image:.1f} A from its own periodic copy: it feels itself through the cell. "
+                "Use a larger cell."
+            )
     if hydrogen_contacts:
         shortest = min(contact["distance"] for contact in hydrogen_contacts)
         warnings.append(
@@ -833,10 +913,11 @@ def assemble_complex(
         "hydrogen_contacts": hydrogen_contacts,
         "cross_component_bonds": 0,
         "roundtrip_verified": verification,
+        "periodic": periodic,
         "gbsa": {
-            "ready": True,
-            "binding_ready": True,
-            "blockers": [],
+            "ready": not axes,
+            "binding_ready": not axes,
+            "blockers": ["periodic sheet: use `periodic-gbsa` on frames of the solvated system"] if axes else [],
             "warnings": warnings,
             "masks": masks,
             "radii_set": information[0]["radii"],

@@ -38,6 +38,8 @@ STAGES = (
     "decompose",
     "graft-template",
     "solvate",
+    "periodic-gbsa",
+    "pose",
     "run",
 )
 
@@ -723,7 +725,8 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
             "--ligand-pdbqt", "--ligand", dest="ligand_pdbqt", required=True, type=Path
         )
         parser.add_argument("--output-dir", required=True, type=Path)
-        parser.add_argument("--engine", choices=("vina", "gnina"), default="vina")
+        parser.add_argument("--engine", choices=("vina", "qvina", "qvina-w", "smina", "gnina"), default="vina")
+        parser.add_argument("--executable", help="Name or path of the engine, when it is not the usual one")
         parser.add_argument("--vina", default="vina")
         parser.add_argument("--gnina", default="gnina")
         parser.add_argument("--exhaustiveness", type=int, default=16)
@@ -782,6 +785,38 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         _add_solvation_arguments(parser, optional=False)
         parser.add_argument("--ion-seed", type=int, default=0, help="Seed for the ion positions (default: 0)")
         parser.add_argument("--tleap", default="tleap")
+    elif stage == "periodic-gbsa":
+        parser.add_argument("--topology", required=True, type=Path, help="Solvated or dry prmtop of the simulation")
+        parser.add_argument(
+            "--coordinates", "--trajectory", dest="coordinates", required=True, type=Path,
+            help="Amber NetCDF trajectory, or one frame (restart, GRO, PDB)",
+        )
+        parser.add_argument("--ligand-mask", required=True, help="Amber mask of the adsorbed molecule, e.g. ':370'")
+        parser.add_argument("--output-dir", required=True, type=Path)
+        parser.add_argument("--start", type=int, default=1, help="First frame, one-based (default: 1)")
+        parser.add_argument("--stop", type=int, help="Last frame (default: the last one)")
+        parser.add_argument("--stride", type=int, default=1)
+        parser.add_argument(
+            "--reach", type=float, default=50.0, metavar="A",
+            help="Least distance from the molecule to the edge of the sheet, in A (default: 50); GB energies are not "
+            "converged below about 40",
+        )
+        parser.add_argument("--include-decomp", action="store_true", help="Also write per-residue inputs")
+        parser.add_argument("--salt-molar", type=float, default=0.0)
+    elif stage == "pose":
+        parser.add_argument("--pose", required=True, type=Path, help="Docking output: PDB, PDBQT, MOL2, SDF, AutoDock .dlg or LeDock .dok")
+        parser.add_argument("--ligand-topology", required=True, type=Path)
+        parser.add_argument(
+            "--ligand-reference-coordinates", type=Path,
+            help="Amber restart of the ligand before docking; needed when the pose lacks hydrogens",
+        )
+        parser.add_argument(
+            "--boxes", type=Path,
+            help="boxes.json of the receptor; needed when the pose file also holds the receptor, and used to refuse "
+            "poses on the rim of a periodic sheet",
+        )
+        parser.add_argument("--model", type=int, default=1, help="Pose number in the file (default: 1)")
+        parser.add_argument("--output", required=True, type=Path, help="Ligand coordinates for `complex` (.rst7)")
     elif stage == "check":
         parser.add_argument("--model", required=True, type=Path)
         parser.add_argument(
@@ -2070,6 +2105,22 @@ def _solvate(args: argparse.Namespace) -> dict:
 def _dispatch(stage: str, args: argparse.Namespace) -> dict:
     if stage == "solvate":
         return _solvate(args)
+    if stage == "pose":
+        from .poses import import_pose
+
+        return {"status": "POSE_IMPORTED", **import_pose(
+            args.pose, args.ligand_topology, args.output, boxes=args.boxes, model=args.model,
+            reference_coordinates=args.ligand_reference_coordinates,
+        )}
+    if stage == "periodic-gbsa":
+        from .periodic_gbsa import prepare_periodic_gbsa
+
+        result = prepare_periodic_gbsa(
+            args.topology, args.coordinates, args.output_dir, ligand_mask=args.ligand_mask, reach=args.reach,
+            start=args.start, stop=args.stop, stride=args.stride, include_decomp=args.include_decomp,
+            salt_molar=args.salt_molar,
+        )
+        return {"status": "PERIODIC_GBSA_PREPARED", "output_dir": str(args.output_dir), **result}
     if stage == "alignment":
         from .alignment import patch_inputs
 
@@ -2119,6 +2170,7 @@ def _dispatch(stage: str, args: argparse.Namespace) -> dict:
             run=args.run,
             engine=args.engine,
             gnina=args.gnina,
+            executable=args.executable,
         )
         result["output_dir"] = str(args.output_dir)
         return result

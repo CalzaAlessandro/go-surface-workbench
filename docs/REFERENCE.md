@@ -39,7 +39,7 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `02_open_epoxides.py` | Optional: anti-opening of basal epoxides with the selected nucleophilic fragment |
 | `03_prepare_amber.py` | Assigns GAFF2 v3 templates and RBI charges by default (`--preset`, `--list-presets`, `--charge-model`) and prepares the Amber inputs; `--run` writes the finite topology, with ParmEd for the current presets and with `tleap` for the superseded ones and for grafted sheets |
 | `04_prepare_docking_receptor.py` | Extracts native or equilibrated GO and constructs 3D bounding boxes without flattening |
-| `05_dock_boxes.py` | Bounded docking using AutoDock Vina or GNINA (with Vina scoring and CNN disabled) |
+| `05_dock_boxes.py` | Bounded docking with AutoDock Vina, QuickVina, smina or GNINA (CNN disabled) |
 | `06_assemble_docked_complex.py` | Assembles the complete receptor and pre-parameterized ligands in docked pose coordinates |
 | `07_export_gromacs.py` | Exports a completed Amber topology into GROMACS `.top`, `.itp`, and `.gro` |
 | `08_export_openmm.py` | Exports a completed Amber topology into a standalone OpenMM `<System>` XML (`NoCutoff`, `CutoffNonPeriodic`, `PME`); the `*_openmm.xml` files of the reference bundles hold parameters only, without residue templates |
@@ -49,6 +49,8 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `compare_ESP.py` | Evaluates electrostatic potential RMSD across candidate charge sets on identical grids |
 | `10_decomposition_view.py` | Analysis-only copies of a prmtop with finer residues for per-residue decomposition |
 | `12_solvate.py` | Water and ions around an existing dry Amber system: relaxed sheet, ribbon, flake or docked complex |
+| `13_periodic_gbsa.py` | Frames of a molecule on a periodic sheet as finite systems for `MMPBSA.py` |
+| `14_import_pose.py` | Pose of any docking program as complete Amber coordinates of the ligand |
 | `11_graft_template.py` | Fill-in parameter template (`--parameter-templates`) for a grafted sheet |
 | `import_Amber.py` | Alternative entry point to 01: imports existing topologies without guessing bonds |
 | `check_model.py` | Inspects molecular graphs, GBSA prerequisites, and selection masks |
@@ -61,7 +63,7 @@ the end of the prefix is replaced.
 All commands are accessible via the `go.py` unified CLI: `fragment`, `build`,
 `functionalize`, `amber`, `gromacs`, `openmm`, `lammps`, `audit`, `qm`, `esp-import`, `esp`, `import`,
 `check`, `snapshot`, `dock`, `complex`, `alignment`, `decompose`, `graft-template`, `solvate`,
-`run`. Run `go.py <command> --help`
+`periodic-gbsa`, `pose`, `run`. Run `go.py <command> --help`
 to list specific options.
 
 ## Generating a Graphene Oxide Sheet
@@ -860,23 +862,26 @@ sheet and any attached grafts.
 
 Script 04 stitches finite flake images across boundaries following explicit bonds while
 preserving out-of-plane corrugations. It outputs `receptor.parm7`, `receptor.rst7`,
-`receptor.pdb`, molecular graphs, and `boxes.json`. Grid boxes span the true 3D envelope
+`receptor.pdb`, `receptor.pdbqt`, `receptor.mol2`, molecular graphs, and `boxes.json`. Grid boxes span the true 3D envelope
 rather than assuming idealized planar sheets.
+
+For a periodic sheet or ribbon, `receptor.pdb` holds one cell with its copies around it, for docking only;
+the Amber files stay periodic. See [Periodic sheets](DOCKING.md#periodic-sheets), also for MM/GBSA.
 
 ### AutoDock Vina & Empirical GNINA Docking
 
-GNINA allows direct input of receptor PDB and ligand SDF files:
+The [tested programs](DOCKING_ENGINES.md) are Vina, QuickVina, smina and GNINA. GNINA and smina read an SDF ligand:
 
 ```bash
 uv run python 05_dock_boxes.py --boxes work/GO_snapshot/boxes.json \
-  --receptor work/GO_snapshot/receptor.pdb --ligand ligand.sdf \
+  --receptor work/GO_snapshot/receptor.pdbqt --ligand ligand.sdf \
   --engine gnina --gnina /path/to/gnina --cpus 8 \
   --runs 3 --exhaustiveness 16 --num-modes 10 \
   --output-dir work/dock_gnina --run
 ```
 
 The execution worker sets `--scoring vina --cnn_scoring none --no_gpu --pose_sort_order Energy`.
-For AutoDock Vina, use `--engine vina` with pre-prepared PDBQT files and specify `--vina /path/to/vina`.
+The other engines take the ligand as PDBQT. `--executable` gives the path of the engine.
 Resource allocation (`--cpus`) and search depth (`--exhaustiveness`) are passed explicitly.
 Without `--run`, the script writes execution plans; `--slurm --run` submits jobs to the scheduler.
 Logs, random seeds, input hashes, and top poses are recorded. Details in [DOCKING_BOXES.md](../docs/DOCKING_BOXES.md).
@@ -894,8 +899,8 @@ uv run python 06_assemble_docked_complex.py \
   --output-dir work/complex_pose1
 ```
 
-Coordinates must be complete and defined in the docked reference frame; missing hydrogens
-are not reconstructed from PDBQT. Multiple ligands can be specified by repeating flags;
+Coordinates must be complete and defined in the docked reference frame; [`pose`](DOCKING.md#poses-from-any-program)
+prepares them from the output of a docking program. Multiple ligands can be specified by repeating flags;
 overlapping candidate poses require separate complex assemblies. Assembly preserves
 intramolecular bonds and does not introduce covalent bonds between receptor and ligand.
 Masks are extracted directly from the resulting topology. Details in [DOCKING.md](../docs/DOCKING.md).
