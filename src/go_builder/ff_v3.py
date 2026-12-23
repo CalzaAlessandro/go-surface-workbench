@@ -1,4 +1,4 @@
-"""Block 2 versioned AMBER GAFF2 v3 force field & dual-regime L0_v2 RESP charges.
+"""Block 2 versioned AMBER GAFF2 v3 force field and RBI charges (`L0_v2` in file names, JSON values and function names).
 
 Implements:
 - Integrity-verified resource loading from ``resources/reference/gaff2_v3/``.
@@ -9,7 +9,7 @@ Implements:
   lactones/esters, lactols, aldehydes) and unparameterized covalent junctions.
 - Deterministic 4-color DSATUR graph coloring of epoxide units (gx, gy, gz, ge)
   eliminating the intra- vs inter-epoxide 58.5 deg / 115 deg angle ambiguity.
-- Dual-regime L0_v2 charge calculator (fixed role charges when N_COO == 0;
+- RBI charge calculator (fixed role charges when N_COO == 0;
   graph-distance sp2 sheet delocalization exp(-0.30 * d_graph) when N_COO > 0)
   plus auditable per-atom custom charge injection.
 """
@@ -136,6 +136,17 @@ def graft_preset_error(preset: str) -> str:
     )
 
 
+# RBI is the charge model; L0_v2 is its identifier in file names, JSON values and function names.
+RBI_NAMES = ("rbi", "RBI", "l0_v2", "L0_v2")
+
+
+def charge_model_label(name: str | None) -> str | None:
+    """Name of a charge model as shown to a reader: the stored identifier follows in brackets."""
+    if name and name.lower().startswith(("l0_v2", "go_rbi")):
+        return f"RBI ({name})"
+    return name
+
+
 FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
     "gaff2_v3": {
         "name": "gaff2_v3",
@@ -149,7 +160,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "status": "historical_order_dependent",
         "description": (
             "Historical AMBER GAFF2 v3 (18 GO-only types, 4-color epoxides) "
-            "+ L0_v2 dual-regime HF/6-31G* MK RESP charges."
+            "+ RBI charges (one per chemical role, HF/6-31G* RESP)."
         ),
     },
     "gaff2_v3.1": {
@@ -166,7 +177,7 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "status": "historical_order_dependent",
         "description": (
             "Block 4B additive Priority-3 edge extension (phenols PHN, planar furanic ethers ETH, "
-            "edge lactones LAC) over frozen GAFF2-GO 1.0 + GO-RBI v3.1_local charges."
+            "edge lactones LAC) over frozen GAFF2-GO 1.0 + RBI charges for these groups."
         ),
     },
     "gaff2_v3.2": {
@@ -1013,7 +1024,7 @@ def _round_v31_charges(
                 added += increment
             units[anchor] += -scale - local - round(role_charges["COO_anchor"] * scale) - added
     if int(units.sum()) != target:
-        raise ValueError("L0_v2 six-decimal integer charge closure failed")
+        raise ValueError("RBI six-decimal integer charge closure failed")
     return units / scale
 
 
@@ -1033,7 +1044,7 @@ def _compute_dual_regime_l0_charges(
     exclude_roles = set(l0_data["exclude_bfs_roles"])
     alpha = _to_charge_float(l0_data["alpha"])
     if isinstance(l0_data["d_max"], bool) or not isinstance(l0_data["d_max"], (int, np.integer)):
-        raise ValueError("L0_v2 d_max must be an integer")
+        raise ValueError("RBI d_max must be an integer")
     d_max = int(l0_data["d_max"])
     delta_sheet = _to_charge_float(l0_data["delta_sheet_e"])
 
@@ -1105,12 +1116,12 @@ def _compute_dual_regime_l0_charges(
         regime = "neutral_fixed_roles"
 
     if not np.all(np.isfinite(q)):
-        raise ValueError("L0_v2 charge calculation produced nonfinite values")
+        raise ValueError("RBI charge calculation produced nonfinite values")
     net_q = float(q.sum())
     residual = net_q - float(expected_fc)
     if not math.isfinite(net_q) or not math.isfinite(residual) or abs(residual) >= 1e-9:
         raise ValueError(
-            f"L0_v2 charge conservation check failed: sum={net_q}, expected={expected_fc}"
+            f"RBI charge conservation check failed: sum={net_q}, expected={expected_fc}"
         )
 
     charge_meta = {
@@ -1154,7 +1165,7 @@ def compute_l0_v2_charges(
     reference_dir: str | Path | None = None,
     verified_bundle: dict[str, Any] | None = None,
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """Compute exact L0_v2 (L0_v2c_a030) dual-regime HF/6-31G* MK RESP charges."""
+    """Compute the RBI charges (`L0_v2c_a030`) of a sheet."""
     info = verified_bundle if verified_bundle is not None else verify_v3_bundle(reference_dir)
     l0_data = json.loads(info["l0_v2_bytes"].decode("utf-8"))
     roles = _validate_roles_arg(model, roles)
@@ -1405,7 +1416,7 @@ def assign_gaff2_v3(
     bundle = verified_bundle if verified_bundle is not None else verify_v3_bundle(reference_dir, preset=preset)
     roles, res_list, v3_types, atom_color = decompose_go_v3(assigned)
 
-    if charge_model in ("auto", "l0_v2", "L0_v2"):
+    if charge_model in ("auto", *RBI_NAMES):
         q_vec, charge_meta = compute_l0_v2_charges(
             assigned, roles, verified_bundle=bundle
         )
@@ -1425,7 +1436,7 @@ def assign_gaff2_v3(
         q_tag = f"custom:{charge_meta['source']}"
     else:
         raise ValueError(
-            f"Unsupported charge_model {charge_model!r} for gaff2_v3; choose l0_v2, current_lib, or custom"
+            f"Unsupported charge_model {charge_model!r} for gaff2_v3; choose rbi, current_lib, or custom"
         )
 
     for rnum, rname, pairs in res_list:
@@ -2076,7 +2087,7 @@ def assign_gaff2_v31(
     bundle = verified_bundle if verified_bundle is not None else verify_v31_bundle(reference_dir, preset=preset)
     roles, res_list, v31_types, atom_color = decompose_go_v31(assigned)
 
-    if charge_model in ("auto", "l0_v2", "L0_v2", "l0_v2_v31", "go_rbi_v31_local"):
+    if charge_model in ("auto", *RBI_NAMES, "l0_v2_v31", "go_rbi_v31_local"):
         q_vec, charge_meta = compute_l0_v2_v31_charges(
             assigned, roles, verified_bundle=bundle
         )
@@ -2090,7 +2101,7 @@ def assign_gaff2_v31(
         q_tag = f"custom:{charge_meta['source']}"
     else:
         raise ValueError(
-            f"Unsupported charge_model {charge_model!r} for gaff2_v3.1; choose l0_v2_v31, l0_v2, or custom"
+            f"Unsupported charge_model {charge_model!r} for gaff2_v3.1; choose rbi or custom"
         )
 
     for rnum, rname, pairs in res_list:
@@ -2232,7 +2243,7 @@ def assign_gaff2_v32(
     bundle = verified_bundle if verified_bundle is not None else verify_v32_bundle(reference_dir, preset=preset)
     roles, res_list, v31_types, atom_color = decompose_go_v32(assigned)
 
-    if charge_model in ("auto", "l0_v2", "L0_v2", "l0_v2_v32", "go_rbi_v32_local"):
+    if charge_model in ("auto", *RBI_NAMES, "l0_v2_v32", "go_rbi_v32_local"):
         q_vec, charge_meta = compute_l0_v2_v32_charges(
             assigned, roles, verified_bundle=bundle
         )
@@ -2246,7 +2257,7 @@ def assign_gaff2_v32(
         q_tag = f"custom:{charge_meta['source']}"
     else:
         raise ValueError(
-            f"Unsupported charge_model {charge_model!r} for {preset}; choose l0_v2_v32, l0_v2, or custom"
+            f"Unsupported charge_model {charge_model!r} for {preset}; choose rbi or custom"
         )
 
     for rnum, rname, pairs in res_list:

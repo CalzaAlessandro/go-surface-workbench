@@ -31,7 +31,7 @@
 - [License](#license)
 
 > [!NOTE]
-> The development default for ungrafted sheets is `gaff2_v3.0.1` with `L0_v2` charges. It removes the dependence of selected bonded terms on atom order and equivalent epoxide labels. Physical accuracy remains under evaluation. Pin the preset and the builder revision when reproducing older structures. See [VALIDATION.md](VALIDATION.md).
+> The development default for ungrafted sheets is `gaff2_v3.0.1` with [RBI charges](docs/CHARGE_PRESETS.md), one charge per chemical role. It removes the dependence of selected bonded terms on atom order and equivalent epoxide labels. Physical accuracy remains under evaluation. Pin the preset and the builder revision when reproducing older structures. See [VALIDATION.md](VALIDATION.md).
 
 ## Features
 
@@ -39,7 +39,7 @@
 - **Tunable spatial oxidation & $\pi$-system control:** Distribute oxygen groups in `dispersed`, `random`, compact `island` or branched Lerf–Klinowski `irregular_island` morphologies (the last is what the command line builds unless you say otherwise), with a Clar closed-shell Kekulé filter enabled by default in the CLI (`--clar` / `--no-clar`); a positive `--min-huckel-gap` threshold is available only for finite sheets. Periodic cells and ribbons use graph screening without a band-gap estimate.
 - **Formal closed-shell Clar filter & edge-acid spacing:** By default, CLI builds (`01_build_GO.py` / `go.py build`) enforce bipartite $sp^2$ sublattice parity (`(N_A - N_B + OH + carbonyl)` even) and a perfect Kekulé matching across all four placement modes, so that every conjugated domain has a formal closed-shell Kekulé structure (this does not guarantee a stable restricted quantum-chemical wavefunction). Set `clar=True` explicitly in Python recipes to request the same filter. Edge carboxyls (`COOH`/`COO`) also prefer graph spacing $\ge 3$ C–C bonds along perimeters to avoid ortho/bay intra-edge cyclization unless site capacity requires fallback.
 - **Built-in structural verification:** Every model retains its authoritative bond graph and passes automated pre-export checks for steric clashes, bond lengths, coordination/valences and net formal charge in linear $O(N)$ runtime up to tens of thousands of atoms.
-- **Amber parameterization:** Assigns `gaff2_v3.0.1` bonded/Lennard-Jones parameters and `L0_v2` partial charges using dedicated graphene-oxide atom types designed not to collide with standard biomolecular, solvent or ion libraries (`ff19SB`, `GAFF2`, water, ions), or accepts custom per-atom charges (`--charge-model custom`).
+- **Amber parameterization:** Assigns `gaff2_v3.0.1` bonded/Lennard-Jones parameters and RBI partial charges using dedicated graphene-oxide atom types designed not to collide with standard biomolecular, solvent or ion libraries (`ff19SB`, `GAFF2`, water, ions), or accepts custom per-atom charges (`--charge-model custom`).
 - **Multi-engine & multi-format workflows:** Exports native inputs for **Amber**, **OpenMM** and **GROMACS**, alongside `JSON`, `PDB` (with `CONECT`), `MOL2`, `SDF`, `XYZ`, `EXTXYZ` and `CIF`, plus covalent epoxide functionalization (hydrolysis to trans-diols, or grafting of N/O/S donor fragments whose new junctions still need dedicated parameters) and docking receptor/box preparation.
 
 <picture>
@@ -47,7 +47,7 @@
   <img alt="Four graphene oxide oxidation placement modes on a 4 x 4 nm sheet" src="docs/images/placement_modes.svg" width="100%">
 </picture>
 
-*Four spatial oxidation morphologies generated on identical `4.0 × 4.0 nm` graphene scaffolds (`O/C = 0.35`, pH `7.4`, `seed = 42`, `2` island nuclei): `dispersed`, `random`, compact `island` and branched Lerf–Klinowski `irregular_island` (`branching = 0.70`), showing preserved aromatic $sp^2$ six-membered domains.*
+*Four spatial oxidation morphologies generated on identical `4.0 × 4.0 nm` graphene scaffolds (`--oc 0.35 --priority OH epoxide carboxyl --ph 7.4 --seed 42`, `2` island nuclei; 100 hydroxyls, 49 epoxides and 25 carboxylates each): `dispersed`, `random`, compact `island` and branched Lerf–Klinowski `irregular_island` (`branching = 0.70`), showing preserved aromatic $sp^2$ six-membered domains. The builder warns that these carboxylates are crowded for a sheet of this size. Drawn by [`scripts/render_placement_modes.py`](scripts/render_placement_modes.py).*
 
 ## Installation & quickstart
 
@@ -269,7 +269,7 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 
 ## Roadmap
 
-- **Available now:** Explicit-solvent boxes (`--solvate`), direct periodic topology writers, sheet construction, spatial oxidation & pore modes (including branched Lerf–Klinowski islands and `--clar` Kekulé screening), $O(N)$ structural checks, `gaff2_v3.0.1` + `L0_v2` Amber parameterization, custom charges, multi-format exports, covalent epoxide opening and docking preparation, cross-engine GROMACS and OpenMM exporters, the optional `gaff2_v3.1.1` edge-motif preset, and covalent grafting (amino acids, PEG, PEI, cyclodextrins and user structures) with pH-dependent protonation, as geometry.
+- **Available now:** Explicit-solvent boxes (`--solvate`), direct periodic topology writers, sheet construction, spatial oxidation & pore modes (including branched Lerf–Klinowski islands and `--clar` Kekulé screening), $O(N)$ structural checks, `gaff2_v3.0.1` + RBI Amber parameterization, custom charges, multi-format exports, covalent epoxide opening and docking preparation, cross-engine GROMACS and OpenMM exporters, the optional `gaff2_v3.1.1` edge-motif preset, and covalent grafting (amino acids, PEG, PEI, cyclodextrins and user structures) with pH-dependent protonation, as geometry.
 - **In progress:** force-field parameters for graft junctions (a fill-in template and decomposition views are available; edge lactols have a provisional `gaff2_v3.2.1` preset), large-sheet quantum-chemical electrostatic benchmarks, charge-model comparison and adsorption benchmarks against quantum chemistry and experiment.
 - **Planned:** additional force-field presets (`OPLS-AA`, `OpenFF`, `CHARMM36m`), longer periodic MD validation and automated explicit-solvent MD protocols.
 

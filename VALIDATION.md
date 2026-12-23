@@ -23,12 +23,14 @@ Sheets that carry a phenol, ether or lactone **and** a COO⁻ get corrected
 charges around the carboxylate (`gaff2_v3.1`, `gaff2_v3.1.1`, `gaff2_v3.2`,
 `gaff2_v3.2.1`). The rule was fitted with the ring carbon that bears the COO⁻
 left out of the redistribution. The code included it as soon as one such edge
-group was present anywhere on the sheet, and moved up to 0.03 e onto that
-carbon even with the phenol 37 Å away. The edge-group charges were fitted on
-neutral models only, so no fitted value depends on this. Files written before
-the correction show `min_acceptor_distance_bonds: 0` in their charge metadata:
-regenerate them. All other sheets keep their charges. The anionic mixed-sheet
-ESP figures below precede the correction and have not been repeated.
+group was present anywhere on the sheet, even with the phenol 37 Å away. On 18
+built sheets (2 to 4 nm) the correction raises that carbon by 0.02 to 0.04 e,
+to 0.1093 e, and lowers each of the other sp² carbons nearby by at most 0.003
+e. The COO⁻ atoms do not change. The edge-group charges were fitted on neutral
+models only, so no fitted value depends on this. Files written before the
+correction show `min_acceptor_distance_bonds: 0` in their charge metadata:
+regenerate them. All other sheets keep their charges. The ESP figures below
+say which mixed sheets were computed before the correction.
 
 For the three development presets above, direct Amber export checks angles
 against bonded C–O–C triangles before writing and after reading the topology.
@@ -187,10 +189,10 @@ It does not establish support for CMAP in other assembly workflows.
 The default parameters remain unchanged.
 
 ## Historical automated regression suite
-- Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **702 passed** with AmberTools 24 on the path and OpenMM added (`uv run --with openmm`); **684 passed, 18 skipped** without them (the skips need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / `L0_v2` graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset (now `gaff2_v3.2.1`).
+- Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **702 passed** with AmberTools 24 on the path and OpenMM added (`uv run --with openmm`); **684 passed, 18 skipped** without them (the skips need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / RBI graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset (now `gaff2_v3.2.1`).
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
 
-## Core Amber Force-Field Validation (`gaff2_v3` + `L0_v2`)
+## Core Amber Force-Field Validation (`gaff2_v3` + RBI charges)
 - **Parameterization acceptance criteria:** **11/11 internal acceptance criteria passed** (bonded parameters fitted on `37` core finite models plus 2 pyrene-carboxyl torsion scans; several of the benchmarks below overlap the fitting data and are not blind tests):
   - `0/129` Amber atom-type namespace collisions across 18 lowercase GO-only types (`ga, gb, gc, gd, ge, gh, gk, gm, go, gp, gq, gu, gw, gx, gy, gz, g1, g6`);
   - `0` imaginary harmonic modes across `52/52` in-domain finite models (`max min F_RMS = 1.88e-4 kJ/(mol·nm) < 0.01`);
@@ -199,8 +201,8 @@ The default parameters remain unchanged.
   - `pyrene_COOH` torsion MAE `0.0445 kcal/mol` (`pyrene_COO`: `0.0123 kcal/mol`);
   - `52/52` Amber `sander` vs OpenMM single-point energy/force parity (`max|ΔE| = 0.0141 kJ/mol`, `max|ΔF| = 0.0317 kJ/(mol·nm)`);
   - `4/4` synthetic dense multi-group + `ff19SB+TIP3P+Na` co-loading stress tests passing.
-- **Electrostatic potential (`HF/6-31G*` MK ESP, `L0_v2`):** `40`-model training median RRMS `18.85%`; `14`-model `C54` size-transfer panel `15.35%` (`C54_neutral_9` `17.05%`, `C54_anionic_5` `8.85%`; excluded from the fits but inspected when selecting the charge variant, so not a blind test); permutation- and Kekulé-invariant (`< 1e-12 e`); exact integer formal-charge conservation.
-- **Multi-suite cross-comparison:** `52/58` finite reference models supported in-domain and `6/58` unsupported edge motifs cleanly rejected; on the $\pi$–$\pi$ stacking curves used in that comparison `gaff2_v3` + `L0_v2` has `MAE = 1.231 kcal/mol` against `2.154` for the legacy preset (other scans depend on the region sampled), and dense-OH electrostatic accuracy is better than AM1-BCC/ABCG2.
+- **Electrostatic potential (`HF/6-31G*` MK ESP, RBI):** `40`-model training median RRMS `18.85%`; `14`-model `C54` size-transfer panel `15.35%` (`C54_neutral_9` `17.05%`, `C54_anionic_5` `8.85%`; excluded from the fits but inspected when selecting the charge variant, so not a blind test); permutation- and Kekulé-invariant (`< 1e-12 e`); exact integer formal-charge conservation.
+- **Multi-suite cross-comparison:** `52/58` finite reference models supported in-domain and `6/58` unsupported edge motifs cleanly rejected; on the $\pi$–$\pi$ stacking curves used in that comparison `gaff2_v3` + RBI has `MAE = 1.231 kcal/mol` against `2.154` for the legacy preset (other scans depend on the region sampled), and dense-OH electrostatic accuracy is better than AM1-BCC/ABCG2.
 - **Cross-engine topology parity:**
   - **Evaluated engines:** native Amber **`sander` 24.0 (`AmberTools 25`)** and `tleap`, **OpenMM 8.6.1** (`AmberPrmtopFile` native vs pure-Python `export_openmm` XML across `NoCutoff`, `CutoffNonPeriodic`, and boxed `PME`), and **OpenMM `GromacsTopFile`** reading exported `.top`/`.itp` on exact `.inpcrd` coordinates;
   - Energies and forces were compared on selected cases, not on all 58 models: `5` for the OpenMM XML export, `3` of them also for `sander` and the GROMACS `.top`, plus `1` boxed PME case. GROMACS files were read by OpenMM; the native `gmx` engine was not part of this comparison;
@@ -212,7 +214,7 @@ The default parameters remain unchanged.
 
 ## Optional Edge-Motif Extension (`gaff2_v3.1` / GAFF2-GO 1.1)
 - Adds phenolic, ether and lactone edge motifs (`12` additional atom types); `gaff2_v3` output is unchanged by the extension; shared motifs differ between the two presets only by charge rounding (`≤ 0.5 × 10⁻⁶ e` per atom in the regression tests).
-- ESP against `HF/6-31G*` with the local (`L0_v2`-type) charges on single-motif extended sheets: RRMS between `18.6%` and `22.7%` (6 sheets). A first set of ternary mixed sheets ranged from `23%` to `46%` (4 sheets with low RHF singlet-stability eigenvalues, `0.016–0.041`). Eight new mixed sheets built with a Hückel-gap filter give `18.5–23.2%` for the 6 neutral and `10.7–11.7%` (RMSE `5.1–5.5 kcal/mol/e`) for the 2 anionic ones; their internal singlet eigenvalues are higher (`0.052–0.090`), but **all eight HF references still carry an external RHF→UHF instability**, so these numbers are measured against flagged references. The `EF2` and `LC5` templates are extrapolations without dedicated QM validation. Per-sheet tables for these mixed-sheet panels are research results not yet bundled in this repository.
+- ESP against `HF/6-31G*` with the RBI charges of this preset on single-motif extended sheets: RRMS between `18.6%` and `22.7%` (6 sheets). A first set of ternary mixed sheets ranges from `23%` to `46%` (4 sheets with low RHF singlet-stability eigenvalues, `0.016–0.041`). Its two anionic sheets (phenol, COO⁻ and epoxide on a 68-carbon skeleton) were recomputed with the corrected charges: `37.3%` and `22.6%` (RMSE `16.7` and `10.6 kcal/mol/e`), before `37.9%` and `23.0%`. Eight new mixed sheets built with a Hückel-gap filter give `18.5–23.2%` for the 6 neutral and `10.7–11.7%` (RMSE `5.1–5.5 kcal/mol/e`) for the 2 anionic ones. The anionic figures were computed before the [charge correction](#development-branch) and have not been repeated. For all eight, the internal singlet eigenvalues are higher (`0.052–0.090`), but **all eight HF references still carry an external RHF→UHF instability**, so these numbers are measured against flagged references. The `EF2` and `LC5` templates are extrapolations without dedicated QM validation. Per-sheet tables for these mixed-sheet panels are research results not yet bundled in this repository.
 
 ## Parameter coverage for neighbouring groups (2026-12-04)
 - Every bond, angle and torsion centre between any two lattice carbon types is present in `gaff2_v3`, `gaff2_v3.1` and `gaff2_v3.2` (regression test).
@@ -237,11 +239,11 @@ The default parameters remain unchanged.
 - These are engine checks on small systems, not thermodynamic validation of the force field in water.
 
 ## Known Limitations
-- The two carbonyl-bearing test sheets (lowest RHF singlet-stability eigenvalues, `0.013`) show ESP RRMS of `70–77%` with fixed local charges.
+- The two carbonyl-bearing test sheets (lowest RHF singlet-stability eigenvalues, `0.013`) show ESP RRMS of `70–77%` with RBI charges.
 - Lennard-Jones parameters are those of `GAFF2` (`gaff2.dat`); the aromatic ring torsion term was refitted and ends at the lower bound imposed on the fit (`2.40 kcal/mol` per path vs `3.625` in `GAFF2`), so it should not be read as a free optimum.
 - The Clar/Kekulé filter guarantees a formal closed-shell bond assignment, not a stable restricted QM wavefunction (`HF` references of controlled sheets show RHF→UHF instabilities).
 
 ## Domains Under Active Development
-- Larger-sheet (`80–190` atoms) closed-shell QM electrostatic/vibrational benchmarks and charge regularization refinements (`L1_reg`/`SQE`) remain in progress.
+- Larger-sheet (`80–190` atoms) closed-shell QM electrostatic/vibrational benchmarks and charge models that respond to neighbouring groups (`L1_reg`, `SQE`) remain in progress.
 - The default `gaff2_v3.0.1` preset rejects phenolic `sp2`-OH, planar ether and edge lactone motifs; use the optional `gaff2_v3.1.1` preset within the scope above.
 - Periodic covalent MD benchmarks across external engines and non-Amber force fields (`OPLS-AA`, `OpenFF`, `CHARMM36m`) remain outside current production validation claims.

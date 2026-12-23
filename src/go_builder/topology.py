@@ -32,6 +32,7 @@ from .ff_v3 import (
     BOND_RULE_PRESETS,
     EDGE_PRESETS,
     PATCH_PARENTS,
+    RBI_NAMES,
     RES_COLORS_EPX,
     assign_gaff2_v3,
     assign_gaff2_v31,
@@ -404,7 +405,7 @@ def prepare_amber(
                 q_model_name = "current_lib"
                 if charge_model == "current_lib":
                     q_info["source_dir"] = str(cur_dir.resolve())
-            elif charge_model in ("l0_v2", "L0_v2"):
+            elif charge_model in RBI_NAMES:
                 q_vec, q_info = compute_l0_v2_charges(assigned)
                 for idx, atom in enumerate(assigned["atoms"]):
                     atom["charge"] = float(q_vec[idx])

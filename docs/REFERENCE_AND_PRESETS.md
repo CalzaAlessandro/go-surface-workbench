@@ -9,18 +9,19 @@
 `resources/reference/gaff2_v3/PROVENANCE.json`).
 
 The CLI now ships versioned AMBER preset selection (`03_prepare_amber.py --list-presets`,
-`--preset gaff2_v3 | gaff2_v3.1 | gaff2_current`, `--charge-model {auto,l0_v2,current_lib,custom}`,
+`--preset gaff2_v3 | gaff2_v3.1 | gaff2_current`, `--charge-model {auto,rbi,current_lib,custom}`,
 `--charges-json`) plus multi-engine exporters (`07_export_gromacs.py`,
 `08_export_openmm.py`). **`gaff2_v3` (`resources/reference/gaff2_v3`:
 `GO_gaff2_v3.frcmod`, 18 `*_gaff2_v3.lib` with 4-color DSATUR epoxides,
-`L0_v2_charges.json`) is the validated and only recommended AMBER preset** (pairing cleanly with default `L0_v2` charges or external custom charges via `--charge-model custom --charges-json`), while **`gaff2_current` (`resources/reference/current`: `GO_gaff2.frcmod` + legacy libraries)** is **deprecated** (known bonded/charge defects) and kept untouched only for archival backwards compatibility (selected with `--preset gaff2_current` or implicit `--reference-dir` without `--preset`).
+`L0_v2_charges.json`) is the validated and only recommended AMBER preset** (pairing cleanly with default RBI charges or external custom charges via `--charge-model custom --charges-json`), while **`gaff2_current` (`resources/reference/current`: `GO_gaff2.frcmod` + legacy libraries)** is **deprecated** (known bonded/charge defects) and kept untouched only for archival backwards compatibility (selected with `--preset gaff2_current` or implicit `--reference-dir` without `--preset`).
 
 For sheets with phenolic, ether or lactone edge groups, choose the optional
-`gaff2_v3.1` preset (`gaff2-go-1.1`). It pairs the local GO-RBI extension
+`gaff2_v3.1` preset (`gaff2-go-1.1`). It pairs RBI charges for these groups
 with the additive M2 parameters. Assigned charges sum to the formal charge at
 six decimal places. The EF2 and LC5 templates extrapolate beyond the fitted
 motifs. Mixed functionalized sheets have passed topology checks; on eight new mixed sheets the
-ESP RRMS is 18.5–23.2% (neutral) and 10.7–11.7% (anionic), against HF references that all
+ESP RRMS is 18.5–23.2% (neutral) and 10.7–11.7% (anionic, computed before the charge correction for COO⁻ beside
+edge groups), against HF references that all
 carry an external RHF→UHF instability (see VALIDATION.md). The scope of each
 template is documented in [the preset provenance](../resources/reference/gaff2_v3.1/PROVENANCE.json).
 
@@ -34,13 +35,13 @@ with **unscaled `1.0` harmonic frequencies**.
 
 | Use | Candidate | Verified evidence & readiness (2026-11-21) |
 |---|---|---|
-| **Validated CLI default (Block 2)** | **`gaff2_v3 + L0_v2` (`resources/reference/gaff2_v3`)** | **11/11 Go/No-Go gates PASS**: `ALL_52 F_med = 14.78` (`F_max = 25.39`), `H_med = 17.64%`, `G_med = 0.100 Å`, unscaled `Freq_med = 35.0 cm⁻¹`, `0` imag modes (`52/52`); size-transfer `C54` (excluded from parameter fits; unseen sheets in Block 3): `C54_neutral_9 F_med = 17.32`, `C54_anionic_5 F_med = 12.61`; torsions `pyrene_COOH = 0.045`, `pyrene_COO = 0.012 kcal/mol`; π–π stacking `MAE = 1.231 kcal/mol` (`z_min = 3.4 Å`, `-5.806 kcal/mol`); `0/129` Amber namespace collisions; `WORKBENCH` topology parity `< 1e-4 kJ/mol` (`OpenMM 8.6.1` native vs pure-Py XML `NoCutoff`/`CutoffNonPeriodic`/`PME`, and GROMACS `.top/.itp` via `OpenMM GromacsTopFile`) / `< 0.03 kJ/mol` (`sander` Version 24.0, `amber24u3+at25`) |
+| **Validated CLI default (Block 2)** | **`gaff2_v3` + RBI (`resources/reference/gaff2_v3`)** | **11/11 Go/No-Go gates PASS**: `ALL_52 F_med = 14.78` (`F_max = 25.39`), `H_med = 17.64%`, `G_med = 0.100 Å`, unscaled `Freq_med = 35.0 cm⁻¹`, `0` imag modes (`52/52`); size-transfer `C54` (excluded from parameter fits; unseen sheets in Block 3): `C54_neutral_9 F_med = 17.32`, `C54_anionic_5 F_med = 12.61`; torsions `pyrene_COOH = 0.045`, `pyrene_COO = 0.012 kcal/mol`; π–π stacking `MAE = 1.231 kcal/mol` (`z_min = 3.4 Å`, `-5.806 kcal/mol`); `0/129` Amber namespace collisions; `WORKBENCH` topology parity `< 1e-4 kJ/mol` (`OpenMM 8.6.1` native vs pure-Py XML `NoCutoff`/`CutoffNonPeriodic`/`PME`, and GROMACS `.top/.itp` via `OpenMM GromacsTopFile`) / `< 0.03 kJ/mol` (`sander` Version 24.0, `amber24u3+at25`) |
 | Legacy CLI preset (deprecated) | `gaff2_current` (`resources/reference/current` + `GO_gaff2.frcmod`) | **Deprecated archival baseline** (kept only for regression compatibility; known defects): `ALL_52 F_med = 25.46` (`F_max = 102.27`), `H_med = 21.36%`, unscaled `Freq_med = 46.5 cm⁻¹`, `1` imag mode (`pyrene_COOH`), `C54-14` ESP RRMS `28.79%`; `GO_gaff2_v3.frcmod` fixes `COOH`/`COO-` typing (`0` imag) |
 | Conventional Amber controls | `GAFF2 / AM1-BCC`, `GAFF2 / HF-RESP`, `GAFF2 / ABCG2` | Native parameter generation; `GAFF2_ABCG2` audited across **58/58** models (`ALL_52 F_med = 18.18`, `F_max = 98.39`, `H_med = 20.10%`, unscaled `Freq = 45.7 cm⁻¹`; `C54_neutral_9` ESP `55.32%`, `C54_anionic_5` `8.69%`) |
 | Learned bonded terms | `Grappa 1.4.0 / OpenFF 2.0 / AM1-BCC` | Best harmonic curvature (`17.77%` Hessian RRMS on 49 common models; force `11.46 kcal/(mol·Å)`, unscaled freq `28.56 cm⁻¹`) |
 | Alternative learned bonded terms | `Espaloma 0.3.2 / OpenFF 2.0` (`AM1-BCC` / `EspalomaCharge`) | Best median force error (`9.28` / `9.56 kcal/(mol·Å)`) and unscaled freq MAE (`27.75` / `27.56 cm⁻¹`) on 49 common models; charge variants tested with bonded/LJ held fixed |
 | Complete OpenFF combination | `Sage 2.3.0 / AshGC 1.0` | Native coupled combination (`17.19 kcal/(mol·Å)`, `18.65%` Hessian, `40.59 cm⁻¹` unscaled on 49 common models); `Sage 2.3 / EspalomaCharge` shows only a shallow π–π minimum (`−0.531 kcal/mol` at `3.8 Å`, MAE `6.406 kcal/mol`) |
-| Blocked pre-`L0_v2` charge candidates | `L0_strict40_closed`, `Local_BCC_ESP_strict40`, `SQE_ESP_direct_strict40`, `SQE_L0_strict40` | **Blocked archival drafts**: superseded by `L0_v2` |
+| Blocked charge candidates that preceded RBI | `L0_strict40_closed`, `Local_BCC_ESP_strict40`, `SQE_ESP_direct_strict40`, `SQE_L0_strict40` | **Blocked archival drafts**: superseded by RBI |
 | Blocked pre-`v3` bonded candidate | `Local_GAFF2_v2_qm_ref` (`GO_gaff2_v2_qm_ref_20261108.frcmod`) | **Blocked archival draft** (`46`-model overlap, overloaded `c2`, `cx-cx-cx` ambiguity): superseded by clean-room `GO_gaff2_v3.frcmod` |
 | Published OPLS baseline | `HierGO_OPLS_native` (`hiergo_opls`); `HierGO_OPLS_docx` (`Generating_OPLS_top.docx`) | Unpatched `6/58`, `docx`-analog `36/58` (unscaled freq `56.69` vs `64.58 cm⁻¹`); `COO⁻` fails neutrality (`-0.36 e` instead of `-1.00 e`) and lacks `EPH`/`EPT` |
 | Molecule-specific QM Hessian control | `Q-Force 0.6.14` (Hessian-only fit, GAFF2 LJ/AM1-BCC) | In-sample Hessian fit (`3.928 kcal/(mol·Å)`, `13.75%`); no torsion scans and not transferable |

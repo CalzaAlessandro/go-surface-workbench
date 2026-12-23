@@ -80,7 +80,7 @@ it was not run here.
 | Coordinate / graph exports | PDB | PDB / GRO | LAMMPS data / PDB | PDB / MOL2 / GRO | JSON (authoritative graph), PDB (wwPDB `CONECT` + formal charges), MOL2 (contiguous residues, ParmEd-verified), XYZ, Extended XYZ (ASE-verified), SDF V3000 (Kekulé + `RAD=2`, RDKit `sanitize=True` verified), CIF (`P 1`, `>= 20 Å` non-periodic clearance) |
 | PEG / covalent functionalization | Specific amino-PEG routine | ND | ND | ND | Atom-conserving anti-opening (`prepare_fragment.py` + `02_open_epoxides.py`); deferred until pure-GO FF is finalized |
 | Connectivity | Coordinate-based identification | Coordinate/PBC neighbors | Connection graph / MD topology | Bond/topology export documented | Native explicit graph retained |
-| Parameters | Amber tutorial / libraries | OPLS typing / topology workflow | OPLS / GraFF / ReaxFF documented | AMBER/GAFF-style export per manual | GAFF2 libraries (Blocco 2 `v3` + `L0_v2` in progress); multi-FF presets planned (Blocco 6) |
+| Parameters | Amber tutorial / libraries | OPLS typing / topology workflow | OPLS / GraFF / ReaxFF documented | AMBER/GAFF-style export per manual | GAFF2 libraries (Blocco 2 `v3` + RBI charges in progress); multi-FF presets planned (Blocco 6) |
 | Charge derivation / common ESP comparison | No common benchmark audited | Tabulated charges | Published parameter models | Charge export, not a new QM fit | Gaussian/RESP research; common-grid evaluation |
 | Docking / complex assembly | ND | ND | ND | ND | Vina / bounded GNINA; topology-preserving assembly |
 | Amber / GROMACS export | Amber tutorial / ParmEd | OPLS GROMACS workflow | ND in manual | MOL2 / GRO / TOP | Finite Amber (`tleap`) + GROMACS (via ParmEd); periodic MD export in Blocco 5 |

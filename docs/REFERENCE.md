@@ -21,7 +21,7 @@ uv run python go.py --help
 uv run pytest -q
 ```
 
-Dependencies (`pyproject.toml` and `uv.lock`) include NumPy, SciPy, ParmEd, and RDKit. For
+Dependencies (`pyproject.toml` and `uv.lock`) include NumPy, SciPy, ParmEd, RDKit and netCDF4. For
 environments without `uv`, a standard `requirements.txt` can be exported and installed
 in a virtual environment. Amber/AmberTools (`tleap`, `sander`, `MMPBSA.py`, `espgen`,
 `resp`) and Gaussian (`g16`) must be provided by the host environment or cluster modules.
@@ -37,12 +37,13 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `prepare_fragment.py` | Optional: prepares a fragment from SDF/MOL/MOL2/SMILES and explicitly sets the reactive attachment site |
 | `01_build_GO.py` | Generates basal sheet, vacancies/holes, functional groups, and edge H-terminations |
 | `02_open_epoxides.py` | Optional: anti-opening of basal epoxides with the selected nucleophilic fragment |
-| `03_prepare_amber.py` | Assigns GAFF2 v3 templates/`L0_v2` charges by default (`--preset`, `--list-presets`, `--charge-model`) and prepares LEaP inputs; `--run` executes external AmberTools |
+| `03_prepare_amber.py` | Assigns GAFF2 v3 templates and RBI charges by default (`--preset`, `--list-presets`, `--charge-model`) and prepares the Amber inputs; `--run` writes the finite topology, with ParmEd for the current presets and with `tleap` for the superseded ones and for grafted sheets |
 | `04_prepare_docking_receptor.py` | Extracts native or equilibrated GO and constructs 3D bounding boxes without flattening |
 | `05_dock_boxes.py` | Bounded docking using AutoDock Vina or GNINA (with Vina scoring and CNN disabled) |
 | `06_assemble_docked_complex.py` | Assembles the complete receptor and pre-parameterized ligands in docked pose coordinates |
 | `07_export_gromacs.py` | Exports a completed Amber topology into GROMACS `.top`, `.itp`, and `.gro` |
 | `08_export_openmm.py` | Exports a completed Amber topology into a standalone OpenMM `<System>` XML (`NoCutoff`, `CutoffNonPeriodic`, `PME`); the `*_openmm.xml` files of the reference bundles hold parameters only, without residue templates |
+| `09_export_lammps.py` | Exports a completed Amber topology, or a model with `--model`, to LAMMPS data and input files |
 | `audit_charges.py` | Descriptive audit and comparison of CURRENT, OLD, and HierGO/OPLS charge assignments |
 | `prepare_QM.py` | Generates Gaussian/MK ESP single-point inputs on explicitly capped finite fragments |
 | `compare_ESP.py` | Evaluates electrostatic potential RMSD across candidate charge sets on identical grids |
@@ -57,8 +58,8 @@ Output prefixes may contain dots: `--output-prefix go_oc0.35` writes
 the end of the prefix is replaced.
 
 All commands are accessible via the `go.py` unified CLI: `fragment`, `build`,
-`functionalize`, `amber`, `gromacs`, `openmm`, `audit`, `qm`, `esp-import`, `esp`, `import`,
-`check`, `snapshot`, `dock`, `complex`, `alignment`, `decompose`, `graft-template`. Run `go.py <command> --help`
+`functionalize`, `amber`, `gromacs`, `openmm`, `lammps`, `audit`, `qm`, `esp-import`, `esp`, `import`,
+`check`, `snapshot`, `dock`, `complex`, `alignment`, `decompose`, `graft-template`, `run`. Run `go.py <command> --help`
 to list specific options.
 
 ## Generating a Graphene Oxide Sheet
@@ -98,8 +99,9 @@ Key high-level builder flags (`01_build_GO.py` / `go.py build`):
 | `--config PATH`, `--init-config PATH` | Load a TOML/JSON configuration file or write an annotated starter TOML template |
 | `--list-presets` | Print packaged sheet recipes |
 
-Without `--run`, `03_prepare_amber.py` generates input files but does not execute
-AmberTools. With `--run`, it requires `tleap` on `$PATH` and verifies topology creation.
+Without `--run`, `03_prepare_amber.py` only writes input files. With `--run` it also writes
+and checks the topology. The current presets need no AmberTools for this; the superseded
+ones and grafted sheets need `tleap` on `$PATH`.
 Existing outputs are never silently overwritten: specify a new target directory.
 
 JSON recipe fields:
@@ -259,9 +261,8 @@ uv run python 02_open_epoxides.py --model work/GO_for_PEG.json \
   --output work/GO_PEG.json
 ```
 
-This stage writes the JSON model without the pre-export contact screen. The
-structure from this example does not pass that screen as built, so adding
-`--pdb` (or another coordinate export) to the command fails.
+This stage writes the JSON model without the pre-export contact screen. Adding
+`--pdb` applies the screen; the structure from this example passes it.
 
 ### Hydrolysis to trans-diols
 
@@ -269,7 +270,7 @@ Water opening needs no fragment. Each selected basal epoxide becomes a
 trans-1,2-diol: the ring oxygen stays on its face as a hydroxyl and the water
 oxygen is added to the other carbon from the opposite face (+1 O and +2 H per
 epoxide). The two products are ordinary `OH` groups, named and recorded like the
-hydroxyls placed by the builder, so `gaff2_v3` types them and `L0_v2` charges
+hydroxyls placed by the builder, so `gaff2_v3` types them and RBI charges
 them with no new parameters. As for any constructed sheet, the geometry is
 unrelaxed and no reaction path or equilibrium is implied.
 
@@ -299,11 +300,14 @@ uv run python 01_build_GO.py --size 5 5 --oc 0.2 --seed 4 \
   --graft aa:LYS:3 --graft aa:MET=1+LYS=2:6 --out work/GO_aa.json
 
 # a peptide, a long PEG and your own molecule
-uv run python 01_build_GO.py --size 6 6 --oc 0.15 --seed 4 \
+uv run python 01_build_GO.py --size 6 6 --oc 0.15 --seed 1 \
   --graft pep:Met-Lys-Ala:2 --graft lib:PEG12-NH2 \
   --graft examples/open_epoxide_PEG2_amine.json --out work/GO_mix.json \
   --write-config work/GO_mix.toml
 ```
+
+If a build stops with "Epoxide local sheet normal is undefined", change the seed: one of the
+epoxides tried has only aligned sp² carbons around it.
 
 `--graft SPEC[:N|FRACTION]` is repeatable (default one graft); `--open-epoxides`
 takes a count (`3`) or a fraction (`0.2`, `20%`, `1.0` = all) and runs after the

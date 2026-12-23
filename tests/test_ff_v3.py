@@ -23,6 +23,8 @@ from go_builder.ff_v3 import (
     DEFAULT_V3_REFERENCE,
     V3_RESIDUE_NAMES,
     assign_gaff2_v3,
+    assign_gaff2_v31,
+    assign_gaff2_v32,
     classify_go_v3_roles,
     color_epoxides_v3,
     compute_current_lib_role_charges,
@@ -529,6 +531,13 @@ def test_custom_charges_and_combinations(tmp_path):
     )
     with pytest.raises(ValueError, match="Duplicate JSON object key"):
         load_custom_charges(raw_dup_json, anionic)
+
+
+@pytest.mark.parametrize("assign", [assign_gaff2_v3, assign_gaff2_v31, assign_gaff2_v32])
+def test_rbi_is_the_same_charge_model_as_l0_v2(assign):
+    model = build_sheet({"nx": 3, "ny": 3, "groups": {"OH": 2, "COO": 1}, "seed": 3})
+    named = [assign(model, charge_model=name) for name in ("auto", "rbi", "l0_v2")]
+    assert named[0] == named[1] == named[2]
 
 
 def test_l0_v2_rejects_sp3_only_anion_fallback():
@@ -1248,7 +1257,7 @@ def test_formal_charge_per_atom_always_checked_and_nonfinite_sums_rejected(tmp_p
     prov = json.loads(prov_path.read_text(encoding="utf-8"))
     prov["files"]["L0_v2_charges.json"]["sha256"] = hashlib.sha256(l0_raw).hexdigest()
     prov_path.write_text(json.dumps(prov, indent=2) + "\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="L0_v2 charge conservation check failed"):
+    with pytest.raises(ValueError, match="RBI charge conservation check failed"):
         compute_l0_v2_charges(anionic, reference_dir=bundle_ov)
 
 
