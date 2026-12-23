@@ -77,6 +77,21 @@ protonation, and stereochemical geometry, before this assembly step.
 [Official GNINA source](https://github.com/gnina/gnina/blob/master/gninasrc/main/main.cpp).
 The same constraint applies to PDBQT files that have lost H atoms.
 
+With AutoDock Vina the hydrogens can be kept. Meeko writes the ligand PDBQT with the information needed to rebuild
+every atom, and its export returns an all-atom SDF that `complex` accepts:
+
+```bash
+obabel snapshot/receptor.pdb -xr -O receptor.pdbqt         # rigid receptor
+mk_prepare_ligand.py -i ligand.sdf -o ligand.pdbqt         # same molecule as the Amber ligand, all H
+uv run python go.py dock --engine vina --boxes snapshot/boxes.json --receptor receptor.pdbqt \
+  --ligand ligand.pdbqt --output-dir dock --run
+mk_export.py dock/box_001_run_001.pdbqt -s poses.sdf       # all atoms; the first pose is used
+```
+
+Open Babel and Meeko are separate programs. Check the atom types they assign. Open Babel may write aromatic
+carbons of the sheet as `C` or `A`; the Vina score treats the two alike. `complex` reads only the first pose
+of an SDF: save another pose in its own file.
+
 This command does not perform alignment, assign charges,
 reconstruct the ligand from distances, or generate H atoms.
 
@@ -115,7 +130,7 @@ each copy. Those analyses require consistent partitions and trajectories.
 
 The output files are dry. Solvation, counterions, and any relaxation
 are subsequent steps in the MD workflow; this command does not
-start them. The covalent solute must be finite, and the coordinates must
+start them. Add water and ions with [`solvate`](REFERENCE.md#water-after-the-fact-solvate). The covalent solute must be finite, and the coordinates must
 contain whole molecules.
 
 The components must use a consistent protocol for GB radii, 1–4 factors, and

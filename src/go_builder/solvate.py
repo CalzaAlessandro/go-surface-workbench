@@ -46,6 +46,9 @@ _MIN_O_HYDROGEN = 2.0  # water O to solute H, A
 _MIN_O_O = 2.4  # below the closest contact of the pre-equilibrated boxes (about 2.57 A)
 _MIN_ION_SOLUTE = 4.0
 _MIN_ION_ION = 5.0
+# sander (AmberTools 26) drops Lennard-Jones pairs of atoms lying exactly at half a box edge, where a centred
+# flat sheet puts all its carbons: 1756 instead of 1360 kcal/mol on a small sheet in water, exact when shifted by 1e-5 A.
+_OFF_CENTRE = 0.01  # A, along every axis on which the solute is centred
 _MIN_PADDING = 4.0  # smallest total free space accepted along a non-periodic axis, A
 
 
@@ -104,7 +107,7 @@ def plan_box(coordinates, *, periodic_cell=None, buffer=None, box=None, pmemd_cu
                 f"Box {np.round(dims, 2).tolist()} A is too small for a solute spanning "
                 f"{np.round(extent, 2).tolist()} A"
             )
-        return dims, dims / 2.0 - middle, notes
+        return dims, dims / 2.0 - middle + _OFF_CENTRE, notes
     cell_xy = np.asarray(periodic_cell, dtype=float)
     if np.isnan(cell_xy).any():
         return _plan_ribbon_box(xyz, cell_xy, padding, box, pmemd_cut)
@@ -135,14 +138,13 @@ def plan_box(coordinates, *, periodic_cell=None, buffer=None, box=None, pmemd_cu
                 f"{100 * SHRINK_PERIODIC_WATER_Z:.0f}% during equilibration"
             )
             dims[2] = z_needed
-    return dims, np.array([0.0, 0.0, dims[2] / 2.0 - middle[2]]), notes
+    return dims, np.array([0.0, 0.0, dims[2] / 2.0 - middle[2] + _OFF_CENTRE]), notes
 
 
 def _plan_ribbon_box(xyz, cell_xy, padding, box, pmemd_cut):
     """Cell of a ribbon: the repeat is fixed, the two free axes hold the ribbon in any roll angle."""
-    if pmemd_cut is not None:
-        raise ValueError("--pmemd-periodic has been tested on sheets only; run a ribbon with GROMACS or OpenMM")
     along = int(np.flatnonzero(~np.isnan(cell_xy))[0])
+    notes = []
     free = [axis for axis in range(3) if axis != along]
     low, high = xyz.min(axis=0), xyz.max(axis=0)
     if box is None:
@@ -161,9 +163,23 @@ def _plan_ribbon_box(xyz, cell_xy, padding, box, pmemd_cut):
                 f"Box {np.round(dims, 2).tolist()} A is too small for a ribbon spanning "
                 f"{np.round((high - low)[free], 2).tolist()} A across its free axes"
             )
-    shift = dims / 2.0 - (high + low) / 2.0
+    if pmemd_cut is not None:
+        need = CUTOFF_FACTOR_PMEMD_CUDA * pmemd_cut + 0.5
+        if cell_xy[along] < need:
+            raise ValueError(
+                f"pmemd.cuda refuses this cell: the ribbon repeats every {cell_xy[along]:.1f} A, it needs at least "
+                f"{need:.1f} A with cut = {pmemd_cut:g} A. Build a longer ribbon, or use GROMACS/OpenMM"
+            )
+        # Only z shrinks, because the pressure acts on z alone.
+        across = 1 - along
+        needed = {across: need, 2: high[2] - low[2] + (need - high[2] + low[2]) / (1.0 - SHRINK_PERIODIC_WATER_Z)}
+        for axis, edge in needed.items():
+            if dims[axis] < edge:
+                notes.append(f"{'xyz'[axis]} edge raised from {dims[axis]:.1f} to {edge:.1f} A for pmemd.cuda")
+                dims[axis] = edge
+    shift = dims / 2.0 - (high + low) / 2.0 + _OFF_CENTRE
     shift[along] = 0.0
-    return dims, shift, []
+    return dims, shift, notes
 
 
 def _cutoff_limit(edge: float, factor: float) -> float:
@@ -486,7 +502,7 @@ def _box_warnings(dims, extent, fixed, limits, explicit_box):
             )
         warnings.append(
             "covalently periodic ribbon: sander, pmemd and pmemd.cuda do not apply the minimum image to bonded "
-            "terms across the cell; run these files with GROMACS or OpenMM"
+            "terms across the cell; run these files with GROMACS or OpenMM, or use --pmemd-periodic"
         )
     elif periodic:
         warnings.append(
@@ -509,13 +525,23 @@ def flake_diameter_from_extent(extent) -> float:
     return float(np.linalg.norm(np.asarray(extent, float)))
 
 
-def _load_amber_pair(topology, coordinates):
-    """Check that the prmtop and initial restart describe the same simulation cell."""
+def _load_amber_pair(topology, coordinates, *, cell_from_restart=False):
+    """Check that the prmtop and initial restart describe the same simulation cell.
+
+    After dynamics the restart holds the current cell and the prmtop the initial one:
+    ``cell_from_restart`` takes the cell of the restart, which must then have one.
+    """
     import parmed as pmd
 
     # Loading both together lets the restart silently replace BOX_DIMENSIONS.
     dry = pmd.load_file(str(topology))
     restart = pmd.load_file(str(coordinates))
+    if not hasattr(restart, "coordinates") or np.asarray(restart.coordinates).size != 3 * len(dry.atoms):
+        raise ValueError(f"Expected one frame of {len(dry.atoms)} atoms (Amber restart) in {coordinates}")
+    if cell_from_restart:
+        if dry.box is not None and restart.box is None:
+            raise ValueError("The topology has a periodic cell and the coordinates have none; use the restart")
+        dry.box = restart.box
     if ((dry.box is None) != (restart.box is None)
             or (dry.box is not None and not np.allclose(dry.box, restart.box, atol=1e-5, rtol=0))):
         raise ValueError("Amber topology and coordinates specify different cells")
@@ -523,6 +549,20 @@ def _load_amber_pair(topology, coordinates):
     if len(xyz) != len(dry.atoms) or not np.isfinite(xyz).all():
         raise ValueError("Expected one finite coordinate triplet per atom")
     return dry, xyz
+
+
+def _keep_radius_label(dry, wet) -> None:
+    """Carry the name of the GB radii over: ParmEd keeps the radii and drops the label.
+
+    ``snapshot`` and ``complex`` need it to dock on a frame of the solvated run and start again.
+    """
+    label = dry.parm_data.get("RADIUS_SET")
+    if label:
+        wet.parm_data["RADIUS_SET"] = list(label)
+    before = [(atom.solvent_radius, atom.screen) for atom in dry.atoms]
+    after = [(atom.solvent_radius, atom.screen) for atom in wet.atoms[: len(dry.atoms)]]
+    if not np.allclose(before, after, atol=1e-6, rtol=0):
+        raise ValueError("Solvation changed the GB radii of the solute")
 
 
 def solvate_amber(
@@ -539,16 +579,20 @@ def solvate_amber(
     seed=0,
     tleap="tleap",
     template_dir=None,
+    cell_from_restart=False,
 ):
     """Write a solvated Amber topology (and the GROMACS equivalent) next to the dry system."""
     import parmed as pmd
+
+    from .topology import _verify_standard_lorentz_berthelot_lj
 
     validate_solvation_request(water, buffer, box, ion_molar)
     output_dir = Path(output_dir).resolve()
     if output_dir.exists():
         raise FileExistsError(f"Choose a fresh solvation output directory: {output_dir}")
 
-    dry, solute_xyz = _load_amber_pair(topology, coordinates)
+    dry, solute_xyz = _load_amber_pair(topology, coordinates, cell_from_restart=cell_from_restart)
+    _verify_standard_lorentz_berthelot_lj(dry, target="solvated")
     solute = dry.copy(pmd.Structure)
     # A finite flake is recentered in a new solvent box. A periodic sheet
     # already has covalent bonds to its images, so its xy repeat is fixed.
@@ -572,7 +616,7 @@ def solvate_amber(
         images = np.rint(vectors / lengths)
         if periodic_cell is None and np.any(images):
             raise ValueError("Dry bonds cross the cell. Pass periodic_cell for xy sheets or unwrap a finite solute")
-        if ribbon and np.any(images[:, ~fixed]):
+        if np.any(images[:, ~fixed]):
             raise ValueError("Dry bonds cross the cell along an axis that periodic_cell marks as free")
         vectors -= images * lengths
     dims, shift, notes = plan_box(
@@ -622,6 +666,7 @@ def solvate_amber(
     amber = pmd.amber.AmberParm.from_structure(_detach_extra_point_children(combined))
     if [a.name for a in amber.atoms] != names:
         raise ValueError("ParmEd reordered atoms while assembling the solvated topology")
+    _keep_radius_label(dry, amber)
 
     output_dir.mkdir(parents=True)
     try:
@@ -647,13 +692,22 @@ def solvate_amber(
         wet_vectors -= np.rint(wet_vectors / dims) * dims
         if not np.allclose(wet_vectors, vectors, atol=1e-5, rtol=0):
             raise ValueError("Solvation changed a minimum-image solute bond vector")
+        for kind in ("angles", "dihedrals", "cmaps"):
+            if len(getattr(reloaded, kind)) != len(getattr(solute, kind)):
+                raise ValueError(f"Solvation changed the number of solute {kind}")
         total = float(sum(a.charge for a in reloaded.atoms))
         if len(reloaded.atoms) != len(xyz) or abs(total) > 0.01:
             raise ValueError(f"Solvated topology is inconsistent: {len(reloaded.atoms)} atoms, {total:.4f} e")
-        _write_gromacs(
-            solute, paths, water, (water_template, sodium_template, chloride_template),
-            (len(molecules), n_sodium, n_chloride), xyz, dims,
-        )
+        if solute.cmaps:
+            # GROMACS looks CMAP tables up by atom type; ff19SB gives one type a table per residue.
+            del paths["top"], paths["gro"]
+            notes.append("no GROMACS files: the solute has CMAP terms (ff19SB), which a GROMACS topology cannot "
+                         "hold residue by residue; use the Amber files")
+        else:
+            _write_gromacs(
+                solute, paths, water, (water_template, sodium_template, chloride_template),
+                (len(molecules), n_sodium, n_chloride), xyz, dims,
+            )
     except Exception:
         shutil.rmtree(output_dir, ignore_errors=True)
         raise
@@ -694,6 +748,194 @@ def solvate_amber(
         "state": "unequilibrated: minimize, then equilibrate density before production",
         "warnings": _box_warnings(dims, extent, np.flatnonzero(fixed), limits, box is not None),
         "files": {key: str(path) for key, path in paths.items()},
+    }
+    (output_dir / "solvation.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def covalent_repeats(coordinates, bonds, box):
+    """Axes along which a molecule is bonded to its own image, and its atoms (empty for finite solutes).
+
+    A bond that crosses the cell is not enough: a finite molecule can be stored in two halves. The graph is
+    walked bond by bond, and an axis repeats when a closed path returns to the same atom in another image.
+    """
+    xyz, box = np.asarray(coordinates, dtype=float), np.asarray(box, dtype=float)
+    neighbours: list[list[int]] = [[] for _ in xyz]
+    for i, j in bonds:
+        neighbours[i].append(j)
+        neighbours[j].append(i)
+    image = np.full(xyz.shape, np.nan)
+    axes: set[int] = set()
+    repeating: set[int] = set()
+    broken = False
+    for root in range(len(xyz)):
+        if not np.isnan(image[root, 0]):
+            continue
+        image[root] = 0.0
+        stack, members, winding = [root], [root], set()
+        while stack:
+            atom = stack.pop()
+            for other in neighbours[atom]:
+                expected = image[atom] - np.rint((xyz[other] - xyz[atom]) / box)
+                if np.isnan(image[other, 0]):
+                    image[other] = expected
+                    stack.append(other)
+                    members.append(other)
+                else:
+                    winding.update(np.flatnonzero(expected != image[other]).tolist())
+        if winding:
+            axes |= winding
+            repeating.update(members)
+        elif np.any(image[members]):
+            broken = True
+    if broken:
+        raise ValueError("A finite molecule is split across the cell; make molecules whole first (cpptraj autoimage)")
+    return sorted(axes), sorted(repeating)
+
+
+def solvate_existing(topology, coordinates, output_dir, *, water="opc", buffer=None, box=None,
+                     ion_molar=DEFAULT_ION_MOLAR, pmemd_periodic=None, seed=0, tleap="tleap", template_dir=None):
+    """Put an existing dry Amber system in water: a sheet, a ribbon, a flake or an assembled complex.
+
+    The cell comes from the coordinates, so a sheet relaxed with a moving cell keeps its current one. Whether the
+    solute is finite, a ribbon or a sheet is read from its bonds.
+    """
+    dry, xyz = _load_amber_pair(topology, coordinates, cell_from_restart=True)
+    if any(atom.atomic_number <= 0 for atom in dry.atoms) or any(
+        residue.name.upper() in ("WAT", "HOH", "SOL", "TIP3", "TIP4", "TIP5") for residue in dry.residues
+    ):
+        raise ValueError("The system already contains water; extract the dry solute first (go.py snapshot)")
+    axes, members = [], []
+    if dry.box is not None:
+        if not np.allclose(dry.box[3:], 90.0, atol=1e-5, rtol=0):
+            raise ValueError("Solvation requires orthogonal dry cells")
+        axes, members = covalent_repeats(xyz, [(b.atom1.idx, b.atom2.idx) for b in dry.bonds], dry.box[:3])
+    if 2 in axes:
+        raise ValueError("The solute repeats along z; only sheets and ribbons lying in xy can be solvated")
+    if pmemd_periodic and not axes:
+        raise ValueError("--pmemd-periodic applies to periodic sheets and ribbons; a finite solute runs in pmemd as written")
+    if pmemd_periodic and members != list(range(len(members))):
+        raise ValueError("--pmemd-periodic needs the periodic sheet as the first molecule of the topology")
+    cell = None
+    if axes:
+        cell = np.array([dry.box[axis] if axis in axes else np.nan for axis in (0, 1)])
+    result = solvate_amber(
+        topology, coordinates, output_dir, water=water, buffer=buffer, box=box, ion_molar=ion_molar,
+        periodic_cell=cell, pmemd_cut=PMEMD_CUT_ANGSTROM if pmemd_periodic else None, seed=seed, tleap=tleap,
+        template_dir=template_dir, cell_from_restart=True,
+    )
+    result["n_solute_atoms"] = len(dry.atoms)
+    result["n_periodic_atoms"] = len(members)
+    return result
+
+
+def add_gromacs_water(top, water) -> dict:
+    """Define a water model and its ions in a dry GROMACS topology of the builder; no molecule is added.
+
+    ``gmx solvate -p`` and ``gmx genion -p`` then append SOL, NA and CL to ``[ molecules ]``.
+    """
+    from .water_definitions import WATER_DEFINITIONS
+
+    if water not in WATER_DEFINITIONS:
+        raise ValueError(f"Unsupported water model {water!r}; expected one of {tuple(WATER_DEFINITIONS)}")
+    types, molecules = WATER_DEFINITIONS[water]
+    top = Path(top)
+    text = top.read_text()
+    include, system = f'#include "{top.with_suffix(".itp").name}"\n', "[ system ]"
+    if text.count(include) != 1 or text.count(system) != 1 or "[ moleculetype ]" in text:
+        raise ValueError(f"Unexpected layout of the GROMACS topology {top}")
+    text = text.replace(include, f"; {water} water and its ions, from AmberTools\n{types}\n{include}")
+    top.write_text(text.replace(system, f"{molecules}\n{system}"))
+    return {
+        "water_model": water,
+        "ion_parameters": WATER_MODELS[water][2],
+        "gromacs_steps": [
+            f"gmx solvate -cp {top.stem}.gro -cs {'spc216.gro' if water == 'tip3p' else 'tip4p.gro'} "
+            f"-p {top.name} -o solv.gro",
+            f"gmx grompp -f ions.mdp -c solv.gro -p {top.name} -o ions.tpr",
+            f"gmx genion -s ions.tpr -p {top.name} -o ionized.gro -pname NA -nname CL -neutral -conc 0.15",
+        ],
+    }
+
+
+def restore_solute(topology, solvated_topology, solvated_coordinates, output_dir) -> dict:
+    """Put the parameters of ``topology`` back into a system that LEaP built around the same solute.
+
+    LEaP rebuilds the sheet from atom types and loses the averaged impropers and the bond-by-bond lengths.
+    Water, ions, box and every coordinate come from the LEaP system. The solute atoms must be the first
+    ones there; their order inside each residue may differ.
+    """
+    import parmed as pmd
+
+    from .topology import _verify_standard_lorentz_berthelot_lj
+
+    output_dir = Path(output_dir).resolve()
+    if output_dir.exists():
+        raise FileExistsError(f"Choose a fresh solvation output directory: {output_dir}")
+    dry = pmd.load_file(str(topology))
+    wet, xyz = _load_amber_pair(solvated_topology, solvated_coordinates)
+    if wet.box is None:
+        raise ValueError("The LEaP system has no periodic box: solvate it with solvateBox or solvateOct")
+    for part in (dry, wet):
+        _verify_standard_lorentz_berthelot_lj(part, target="solvated")
+    n = len(dry.atoms)
+    key = [(atom.residue.idx, atom.residue.name, atom.name, atom.atomic_number) for atom in dry.atoms]
+    where = {(a.residue.idx, a.residue.name, a.name, a.atomic_number): a.idx for a in wet.atoms[:n]}
+    if len(set(key)) != n or set(key) != set(where):
+        raise ValueError("The first atoms of the LEaP system are not the atoms of this topology "
+                         "(residue number, residue name, atom name)")
+    order = [where[item] for item in key]
+    if any((bond.atom1.idx < n) != (bond.atom2.idx < n) for bond in wet.bonds):
+        raise ValueError("The LEaP system has bonds between the solute and other molecules")
+    position = {old: new for new, old in enumerate(order)}
+    bonds = sorted(tuple(sorted((b.atom1.idx, b.atom2.idx))) for b in dry.bonds)
+    leap_bonds = sorted(
+        tuple(sorted((position[b.atom1.idx], position[b.atom2.idx]))) for b in wet.bonds if b.atom1.idx < n
+    )
+    if bonds != leap_bonds:
+        raise ValueError("The LEaP system bonds the solute atoms differently")
+    solute = dry.copy(pmd.Structure)
+    rest = _detach_extra_point_children(wet)[list(range(n, len(wet.atoms)))]
+    combined = _detach_extra_point_children(solute + _detach_extra_point_children(rest))
+    positions = np.vstack([xyz[order], xyz[n:]])
+    combined.coordinates, combined.box = positions, list(wet.box)
+    amber = pmd.amber.AmberParm.from_structure(_detach_extra_point_children(combined))
+    names = [atom.name for atom in dry.atoms] + [atom.name for atom in wet.atoms[n:]]
+    if [atom.name for atom in amber.atoms] != names:
+        raise ValueError("ParmEd reordered atoms while restoring the solute")
+    _keep_radius_label(dry, amber)
+    output_dir.mkdir(parents=True)
+    try:
+        paths = {kind: output_dir / f"go_solv.{kind}" for kind in ("prmtop", "inpcrd")}
+        amber.save(str(paths["prmtop"]))
+        amber.coordinates, amber.box = positions, combined.box
+        amber.save(str(paths["inpcrd"]), format="rst7")
+        check = pmd.load_file(str(paths["prmtop"]), xyz=str(paths["inpcrd"]))
+        for start, stop, source in ((0, n, dry.atoms), (n, len(names), wet.atoms[n:])):
+            found = [(a.charge, a.rmin, a.epsilon) for a in check.atoms[start:stop]]
+            if not np.allclose(found, [(a.charge, a.rmin, a.epsilon) for a in source], atol=1e-6, rtol=0):
+                raise ValueError("Restoring the solute changed charges or Lennard-Jones parameters")
+        for kind in ("bonds", "angles", "dihedrals", "cmaps"):
+            kept = sum(1 for term in getattr(wet, kind) if term.atom1.idx >= n)
+            if len(getattr(check, kind)) != len(getattr(dry, kind)) + kept:
+                raise ValueError(f"Restoring the solute changed the number of {kind}")
+        if not np.allclose(check.box, wet.box, atol=1e-4, rtol=0) or check.ptr("IFBOX") != wet.ptr("IFBOX"):
+            raise ValueError("Restoring the solute changed the box")
+    except Exception:
+        shutil.rmtree(output_dir, ignore_errors=True)
+        raise
+    charge = float(sum(atom.charge for atom in check.atoms))
+    result = {
+        "source": "LEaP system with the solute parameters restored",
+        "solute_topology": str(Path(topology).resolve()),
+        "leap_topology": str(Path(solvated_topology).resolve()),
+        "n_solute_atoms": n,
+        "n_atoms": len(names),
+        "box_angstrom_degrees": [round(float(v), 4) for v in check.box],
+        "net_charge": round(charge, 4),
+        "warnings": [f"the system is not neutral ({charge:+.2f} e)"] if abs(charge) > 0.05 else [],
+        "state": "unequilibrated: minimize, then equilibrate density before production",
+        "files": {kind: str(path) for kind, path in paths.items()},
     }
     (output_dir / "solvation.json").write_text(json.dumps(result, indent=2) + "\n")
     return result

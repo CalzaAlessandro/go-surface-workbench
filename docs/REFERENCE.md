@@ -48,6 +48,7 @@ Create a new `.venv` on each machine. To import modules from source, use
 | `prepare_QM.py` | Generates Gaussian/MK ESP single-point inputs on explicitly capped finite fragments |
 | `compare_ESP.py` | Evaluates electrostatic potential RMSD across candidate charge sets on identical grids |
 | `10_decomposition_view.py` | Analysis-only copies of a prmtop with finer residues for per-residue decomposition |
+| `12_solvate.py` | Water and ions around an existing dry Amber system: relaxed sheet, ribbon, flake or docked complex |
 | `11_graft_template.py` | Fill-in parameter template (`--parameter-templates`) for a grafted sheet |
 | `import_Amber.py` | Alternative entry point to 01: imports existing topologies without guessing bonds |
 | `check_model.py` | Inspects molecular graphs, GBSA prerequisites, and selection masks |
@@ -59,7 +60,8 @@ the end of the prefix is replaced.
 
 All commands are accessible via the `go.py` unified CLI: `fragment`, `build`,
 `functionalize`, `amber`, `gromacs`, `openmm`, `lammps`, `audit`, `qm`, `esp-import`, `esp`, `import`,
-`check`, `snapshot`, `dock`, `complex`, `alignment`, `decompose`, `graft-template`, `run`. Run `go.py <command> --help`
+`check`, `snapshot`, `dock`, `complex`, `alignment`, `decompose`, `graft-template`, `solvate`,
+`run`. Run `go.py <command> --help`
 to list specific options.
 
 ## Generating a Graphene Oxide Sheet
@@ -694,7 +696,7 @@ uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/p
 | `--buffer A` | `10` | water around the solute, measured from atom centres (see the box rule below) |
 | `--box X Y Z` | — | explicit orthorhombic box (periodic: X and Y must equal the cell; ribbon: only the edge along the repeat); used as given, except that `--pmemd-periodic` may raise z |
 | `--ion-conc M` | `0.15` | NaCl added after neutralization, scaled by the number of waters |
-| `--pmemd-periodic` | — | periodic sheets only: `strip` or `rigid` inputs for `pmemd.cuda` |
+| `--pmemd-periodic` | — | periodic sheets and ribbons only: `strip` or `rigid` inputs for `pmemd.cuda` |
 
 Box rule:
 
@@ -704,8 +706,8 @@ Box rule:
   buffer. With `--pmemd-periodic`, z is raised if `pmemd.cuda` needs it, and the output says so;
 * **ribbon** (periodic along x or y only): the edge along the repeat is the cell. Both free edges
   are the diameter of the cross-section plus twice the buffer, because a ribbon can roll about its
-  long axis. Run it with GROMACS or OpenMM and let the pressure act on z only;
-  `--pmemd-periodic` refuses ribbons.
+  long axis. Let the pressure act on z only. `--pmemd-periodic strip` works as for a sheet, needs a
+  repeat of at least 30 A and stops the ribbon from rolling.
 
 When the Amber files of a periodic sheet or ribbon are loaded in OpenMM, switch on periodic boundary
 conditions in the bonded forces **and** call
@@ -716,6 +718,49 @@ written by the builder already has both settings.
 `solvated/` holds `go_solv.prmtop/.inpcrd/.pdb`, the GROMACS `go_solv.top/.gro`,
 `solvation.json` and `RECOMMENDED_SETTINGS.txt`. The box is unequilibrated (about 7% below liquid
 density): minimize and equilibrate the density before production.
+
+#### Water after the fact (`solvate`)
+
+`--solvate` acts when the sheet is parameterized. For a system that already has its Amber files (a sheet relaxed in
+vacuum, the complex written by `complex` after docking, a sheet with molecules placed by hand) use
+
+```bash
+uv run python go.py solvate --topology complex/compl.parm7 --coordinates complex/compl.rst7 \
+  --output-dir complex/solvated --water opc
+```
+
+with the options of the table above (`--water`, `--buffer`, `--box`, `--ion-conc`, `--pmemd-periodic`). Types, charges
+and every bonded term come from the given topology. The solute is read as finite, ribbon or sheet from its bonds, and
+the periodic cell from the coordinates, so a cell relaxed at constant pressure is kept. The command refuses a system
+that already has water (extract the solute with `snapshot`) and a finite molecule cut in two by the cell
+(`cpptraj autoimage`). With `--pmemd-periodic` the sheet must be the first molecule. A solute with CMAP terms (ff19SB
+proteins) gets Amber files only.
+
+**With LEaP.** LEaP cannot read a prmtop. It rebuilds the sheet from atom types and loses the averaged impropers and,
+in `gaff2_v4-candidate`, the bond-by-bond lengths: on one distorted flake the energy moved by 1 kcal/mol with
+`gaff2_v3.0.1` and by 6 with the candidate. Use LEaP for the water, ions or box shape (`solvateOct`), then put the exact
+solute back. The atoms must be the same and in the same order; finite solutes only:
+
+```bash
+uv run python go.py solvate --topology go.prmtop --leap-topology leap.prmtop \
+  --leap-coordinates leap.inpcrd --output-dir restored
+```
+
+In LEaP, call `addIonsRand` after `solvateBox` or `solvateOct`.
+
+**With GROMACS.** `gromacs --water opc|tip3p|tip4pew` writes the water, Na⁺ and Cl⁻ definitions into the topology without
+adding molecules. Finite sheets, ribbons and periodic sheets are all accepted. `gmx` then fills the box:
+
+```bash
+uv run python go.py gromacs --topology go.prmtop --coordinates go.inpcrd --output-prefix gmx/go --water opc
+cd gmx
+gmx solvate -cp go.gro -cs tip4p.gro -p go.top -o wet.gro     # spc216.gro for tip3p
+gmx grompp -f ions.mdp -c wet.gro -p go.top -o ions.tpr -maxwarn 1   # warns: net charge, not yet neutral
+gmx genion -s ions.tpr -p go.top -o ready.gro -pname NA -nname CL -neutral -conc 0.15
+```
+
+A dry sheet or ribbon has a cell that is only as thick as its vacuum layer: set the water thickness first with
+`gmx editconf -box`, and change only the non-periodic edges.
 
 **Box size and engines.** Every engine needs every box edge to stay above a multiple of the cutoff
 during the whole run, and the starting box shrinks during equilibration (measured: about 3% per edge
@@ -851,6 +896,11 @@ cell parameters (`null` if absent) without inferring missing bonds or formal cha
 It identifies basal `EPX` epoxides matching expected local graph patterns. Amber topologies
 do not store bond orders: numerical import does not guess chemical hybridization.
 
+A docked pose may place a ligand hydrogen close to the sheet, because Vina ignores nonpolar hydrogens. Such contacts are
+listed in the manifest (`hydrogen_contacts`) with a warning to minimize first. Heavy atoms on top of each other are
+refused. When the ligand charges sum to an integer only within rounding (for example −0.003 e), `--integer-ligand-charge`
+spreads the remainder evenly over the ligand atoms; the default leaves the charges as given.
+
 ### Decomposition views
 
 `idecomp` reports one row per residue. A *decomposition view* is a copy of a prmtop in
@@ -875,6 +925,20 @@ several residues with the same name: add the rows listed in `*_groups.csv`. A co
 graft is part of the receptor and appears only as per-residue terms. A view is refused
 when a new group label is already a residue name of the input topology, even one that
 the same template renames, so that a residue mask can never select other atoms too.
+
+A view has more residues than the simulated system. `MMPBSA.py` therefore cannot take the solvated topology (`-sp`)
+together with views: it stops with "NATOM mismatch". Strip water and ions from the trajectory first:
+
+```bash
+cpptraj -p solvated/go_solv.prmtop <<'EOF'
+trajin md.nc
+autoimage
+strip :WAT,Na+,Cl-
+trajout dry.nc
+EOF
+MMPBSA.py -O -i solvent_templates/mmpbsa_gb2_decomp.in -cp view/compl_decomp.prmtop -rp view/rec_decomp.prmtop \
+  -lp view/lig_decomp.prmtop -y dry.nc -o gb.dat -do decomp.dat
+```
 
 ## Charge Derivation: Audits & Validation
 

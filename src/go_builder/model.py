@@ -1232,11 +1232,12 @@ def assert_export_ready(
     *,
     allow_undercoordinated: bool = False,
     check_bond_lengths: bool = True,
+    allow_clashes: bool = False,
 ) -> dict:
     """Assert geometric and valence integrity prior to exporting coordinates."""
     report = check_geometry_integrity(model, check_bond_lengths=check_bond_lengths)
     reasons = []
-    if report["clash_count"] > 0:
+    if report["clash_count"] > 0 and not allow_clashes:
         first = report["clashes"][0]
         thresh = first.get("threshold", first.get("cutoff"))
         kind = first.get("kind", "nonbonded")
@@ -1280,9 +1281,9 @@ def save_model(model: dict, path) -> None:
         handle.write("\n")
 
 
-def write_pdb(model: dict, path, *, allow_undercoordinated: bool = False) -> None:
+def write_pdb(model: dict, path, *, allow_undercoordinated: bool = False, allow_clashes: bool = False) -> None:
     """Write explicit finite CONECT records; never flatten periodic seam bonds."""
-    assert_export_ready(model, allow_undercoordinated=allow_undercoordinated)
+    assert_export_ready(model, allow_undercoordinated=allow_undercoordinated, allow_clashes=allow_clashes)
     if any(any(b.get("image", [0, 0, 0])) for b in model["bonds"]):
         raise ValueError("PDB cannot preserve periodic image bonds; use JSON")
     if any(a["id"] > 99999 or a.get("resid", 1) > 9999 for a in model["atoms"]):

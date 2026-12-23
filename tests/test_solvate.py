@@ -11,26 +11,35 @@ import pytest
 from scipy.spatial import cKDTree
 
 from go_builder.build import build_sheet
+from go_builder.cli import main
 from go_builder.periodic_topology import export_periodic_amber
 from go_builder.pmemd_periodic import FROZEN_MASS, crosses_boundary, write_pmemd_periodic_inputs
 from go_builder.solvate import (
+    _OFF_CENTRE,
     CUTOFF_FACTOR_PMEMD_CUDA,
     SHRINK_PERIODIC_WATER_Z,
     WATER_MODELS,
     _box_warnings,
     _place_virtual_sites,
+    _template_molecule,
     _water_itp,
+    add_gromacs_water,
     choose_ion_sites,
+    covalent_repeats,
     engine_limits,
     ion_counts,
+    make_water_templates,
     periodic_cell_xy,
     plan_box,
     remove_overlaps,
+    restore_solute,
     solvate_amber,
+    solvate_existing,
     tile_water,
     validate_solvation_request,
 )
 from go_builder.topology import prepare_amber
+from go_builder.water_definitions import WATER_DEFINITIONS
 
 PERIODIC = {
     "nx": 12, "ny": 14, "seed": 3, "pbc": [True, True, False], "vacuum": 30, "faces": "both",
@@ -91,7 +100,7 @@ def test_plan_box_keeps_the_periodic_cell_and_buffers_only_z():
     xyz = np.array([[1.0, 2.0, 14.0], [49.0, 28.0, 16.0]])
     dims, shift, notes = plan_box(xyz, periodic_cell=[51.12, 29.51], buffer=10.0)
     np.testing.assert_allclose(dims, [51.12, 29.51, 22.0])
-    np.testing.assert_allclose(shift, [0.0, 0.0, -4.0])
+    np.testing.assert_allclose(shift, [0.0, 0.0, -4.0 + _OFF_CENTRE])
     assert notes == []
     with pytest.raises(ValueError, match="in-plane"):
         plan_box(xyz, periodic_cell=[51.12, 29.51], box=[60.0, 29.51, 30.0])
@@ -112,7 +121,7 @@ def test_finite_box_is_a_cube_of_diameter_plus_twice_the_buffer():
     dims, shift, _ = plan_box(xyz, buffer=10.0)
     diameter = np.sqrt(30.0**2 + 40.0**2 + 2.0**2)
     np.testing.assert_allclose(dims, [diameter + 20.0] * 3)
-    np.testing.assert_allclose((xyz + shift).min(0) + (xyz + shift).max(0), dims)
+    np.testing.assert_allclose((xyz + shift).min(0) + (xyz + shift).max(0), dims + 2 * _OFF_CENTRE)
     dims, _, _ = plan_box(xyz, box=[60.0, 60.0, 30.0])
     np.testing.assert_allclose(dims, [60.0, 60.0, 30.0])
     with pytest.raises(ValueError, match="too small"):
@@ -384,15 +393,18 @@ def test_ribbon_box_fixes_the_repeat_and_leaves_room_to_roll():
     np.testing.assert_allclose(dims, [34.08, 33.0, 33.0])  # cross-section 12 x 5 A, diameter 13 A
     moved = xyz + shift
     assert shift[0] == 0.0 and notes == []
-    np.testing.assert_allclose(moved[:, 1:].min(0) + moved[:, 1:].max(0), dims[1:])
+    np.testing.assert_allclose(moved[:, 1:].min(0) + moved[:, 1:].max(0), dims[1:] + 2 * _OFF_CENTRE)
     dims, _, _ = plan_box(xyz, periodic_cell=[34.08, np.nan], box=[34.08, 50.0, 40.0])
     np.testing.assert_allclose(dims, [34.08, 50.0, 40.0])
     with pytest.raises(ValueError, match="fixes the x edge"):
         plan_box(xyz, periodic_cell=[34.08, np.nan], box=[36.0, 50.0, 40.0])
     with pytest.raises(ValueError, match="too small for a ribbon"):
         plan_box(xyz, periodic_cell=[34.08, np.nan], box=[34.08, 14.0, 40.0])
-    with pytest.raises(ValueError, match="sheets only"):
-        plan_box(xyz, periodic_cell=[34.08, np.nan], pmemd_cut=9.0)
+    thin = xyz * [1.0, 0.2, 0.2]
+    dims, _, notes = plan_box(thin, periodic_cell=[34.08, np.nan], pmemd_cut=9.0)
+    assert dims[0] == 34.08 and min(dims) > CUTOFF_FACTOR_PMEMD_CUDA * 9.0 and len(notes) == 2
+    with pytest.raises(ValueError, match="Build a longer ribbon"):
+        plan_box(xyz, periodic_cell=[29.5, np.nan], pmemd_cut=9.0)
 
 
 @pytest.mark.parametrize("along", ["x", "y"])
@@ -424,6 +436,77 @@ def test_ribbon_in_water_keeps_its_bonds_and_repeat(tmp_path, water_templates, a
     with pytest.raises(ValueError, match="periodic_cell"):
         solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "wrong", water="tip3p",
                       periodic_cell=cell + 2.0, template_dir=water_templates)
+
+
+def test_flat_sheet_is_not_placed_exactly_at_half_the_box(tmp_path, water_templates):
+    model = build_sheet({**PERIODIC, "groups": {}})
+    dry = export_periodic_amber(model, tmp_path / "dry")
+    wet = solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip3p",
+                        periodic_cell=periodic_cell_xy(model), template_dir=water_templates)
+    full = pmd.load_file(wet["files"]["prmtop"], xyz=wet["files"]["inpcrd"])
+    z = full.coordinates[: len(model["atoms"]), 2] / full.box[2]
+    assert np.all(np.abs(z - 0.5) > 1e-5) and np.all(np.abs(z - 0.5) < 1e-2)
+
+
+def test_covalent_repeats_tells_a_sheet_from_a_molecule_cut_in_two():
+    ring = [(0, 1), (1, 2), (2, 0)]
+    around = [[0.5, 5, 5], [3.5, 5, 5], [6.5, 5, 5]]
+    assert covalent_repeats(around, ring, [9.0, 9.0, 9.0]) == ([0], [0, 1, 2])
+    together = [[1.0, 1, 1], [2.0, 1, 1], [1.5, 2, 1]]
+    assert covalent_repeats(together, ring, [9.0, 9.0, 9.0]) == ([], [])
+    cut = [[0.5, 1, 1], [8.5, 1, 1], [0.0, 2, 1]]
+    with pytest.raises(ValueError, match="split across the cell"):
+        covalent_repeats(cut, ring, [9.0, 9.0, 9.0])
+
+
+@pytest.mark.parametrize("kind", ["flake", "x", "y", "sheet"])
+def test_existing_system_gets_the_same_box_as_the_builder_and_reads_its_periodicity(tmp_path, water_templates, kind):
+    model = build_sheet({"flake": FINITE, "sheet": PERIODIC, **RIBBONS}[kind])
+    if kind == "flake":
+        dry, cell = prepare_amber(model, tmp_path / "dry", preset="gaff2_v3.0.1", run=True), None
+    else:
+        dry, cell = export_periodic_amber(model, tmp_path / "dry", preset="gaff2_v3.0.1"), periodic_cell_xy(model)
+    direct = solvate_amber(dry["topology"], dry["coordinates"], tmp_path / "a", water="tip3p", periodic_cell=cell,
+                           template_dir=water_templates)
+    later = solvate_existing(dry["topology"], dry["coordinates"], tmp_path / "b", water="tip3p",
+                             template_dir=water_templates)
+    for name in ("prmtop", "inpcrd", "top", "gro"):
+        first, second = (
+            [line for line in Path(r["files"][name]).read_text().splitlines()[1:] if not line.startswith(";")]
+            for r in (direct, later)
+        )
+        assert first == second and len(first) > 100
+    assert later["periodic_axes"] == {"flake": [], "sheet": ["x", "y"]}.get(kind, [kind])
+    assert later["n_periodic_atoms"] == (0 if kind == "flake" else len(model["atoms"]))
+    with pytest.raises(ValueError, match="already contains water"):
+        solvate_existing(later["files"]["prmtop"], later["files"]["inpcrd"], tmp_path / "c", water="tip3p",
+                         template_dir=water_templates)
+
+
+def test_existing_periodic_sheet_keeps_the_cell_of_its_restart(tmp_path, water_templates):
+    model = build_sheet(PERIODIC)
+    dry = export_periodic_amber(model, tmp_path / "dry")
+    relaxed = pmd.load_file(dry["topology"], xyz=dry["coordinates"])
+    scale = np.array([1.01, 0.995, 1.0])
+    relaxed.coordinates = relaxed.coordinates * scale
+    relaxed.box = [*(np.asarray(relaxed.box[:3]) * scale), 90.0, 90.0, 90.0]
+    restart = tmp_path / "relaxed.rst7"
+    relaxed.save(str(restart))
+    wet = solvate_existing(dry["topology"], restart, tmp_path / "wet", water="tip3p", template_dir=water_templates)
+    np.testing.assert_allclose(wet["box_angstrom"][:2], relaxed.box[:2], atol=1e-4)
+
+
+def test_ribbon_strip_freezes_only_the_seam(tmp_path, water_templates):
+    model = build_sheet({**RIBBONS["x"], "nx": 10})
+    dry = export_periodic_amber(model, tmp_path / "dry")
+    wet = solvate_existing(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip3p", buffer=12.0,
+                           pmemd_periodic="strip", template_dir=water_templates)
+    result = write_pmemd_periodic_inputs(wet["files"]["prmtop"], wet["files"]["inpcrd"], wet["n_periodic_atoms"],
+                                         tmp_path / "pm")
+    x = pmd.load_file(wet["files"]["prmtop"], xyz=wet["files"]["inpcrd"]).coordinates[:, 0]
+    held = np.array(result["frozen_atom_indices_1based"]) - 1
+    edge = np.minimum(x[held] % wet["box_angstrom"][0], -x[held] % wet["box_angstrom"][0])
+    assert 0 < result["frozen_fraction"] < 0.5 and edge.max() < 6.0
 
 
 def test_small_cell_warning_names_the_repeat_and_not_the_water_layer():
@@ -470,3 +553,77 @@ def test_pmemd_periodic_labels_charged_exclusions_crossing_the_cell(tmp_path):
                                          tmp_path / "pm", cut=8.0)
     assert result["charged_exclusions_across_cell"] == 10
     assert any("exclusions" in msg for msg in result["warnings"])
+
+
+def test_solvated_topology_keeps_the_name_of_the_gb_radii(tmp_path, water_templates):
+    dry = prepare_amber(build_sheet(FINITE), tmp_path / "dry", preset="gaff2_v3.0.1", radii="mbondi2", run=True)
+    wet = solvate_existing(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip3p",
+                           template_dir=water_templates)
+    label = pmd.load_file(wet["files"]["prmtop"]).parm_data["RADIUS_SET"]
+    assert "mbondi2" in " ".join(label)
+
+
+def test_dry_gromacs_topology_accepts_water_definitions(tmp_path):
+    dry = export_periodic_amber(build_sheet(RIBBONS["x"]), tmp_path / "dry")
+    from go_builder.periodic_topology import export_periodic_gromacs
+
+    out = export_periodic_gromacs(build_sheet(RIBBONS["x"]), tmp_path / "gmx" / "go")
+    for number, water in enumerate(("opc", "tip3p", "tip4pew")):
+        top = tmp_path / "gmx" / f"w{number}.top"
+        top.write_text(Path(out["top"]).read_text().replace('"go.itp"', f'"w{number}.itp"'))
+        steps = add_gromacs_water(top, water)["gromacs_steps"]
+        text = top.read_text()
+        assert text.index(f"OW_{water}") < text.index("#include") < text.index("SOL  2") < text.index("[ system ]")
+        assert "SOL" not in text.split("[ molecules ]")[1] and "genion" in steps[2]
+        with pytest.raises(ValueError, match="Unexpected layout"):
+            add_gromacs_water(top, water)
+    assert dry["atom_count"]
+
+
+@pytest.mark.skipif(not AMBERTOOLS, reason="AmberTools unavailable")
+@pytest.mark.parametrize("water", ["opc", "tip3p", "tip4pew"])
+def test_stored_water_definitions_are_those_of_ambertools(tmp_path, water):
+    make_water_templates(tmp_path, water)
+    box, ions = (pmd.load_file(str(tmp_path / f"{name}.prmtop")) for name in ("box", "ions"))
+    ion = {round(r.atoms[0].charge): _template_molecule(r) for r in ions.residues}
+    types, molecules = _water_itp(water, _template_molecule(box.residues[0]), ion[1], ion[-1])
+    assert WATER_DEFINITIONS[water] == ("\n".join(types) + "\n", molecules)
+
+
+def test_solute_parameters_are_restored_in_a_system_built_elsewhere(tmp_path, water_templates):
+    dry = prepare_amber(build_sheet(FINITE), tmp_path / "dry", preset="gaff2_v4-candidate", run=True)
+    wet = solvate_existing(dry["topology"], dry["coordinates"], tmp_path / "wet", water="tip3p",
+                           template_dir=water_templates)
+    exact = pmd.load_file(dry["topology"])
+    n = len(exact.atoms)
+    # What LEaP loses: here every bond and torsion of the solute is altered on purpose.
+    changed = pmd.load_file(wet["files"]["prmtop"], xyz=wet["files"]["inpcrd"])
+    altered = {id(b.type): b.type for b in changed.bonds if b.atom1.idx < n}
+    altered |= {id(d.type): d.type for d in changed.dihedrals}
+    for kind in altered.values():
+        if hasattr(kind, "req"):
+            kind.req += 0.02
+        else:
+            kind.phi_k *= 1.5
+    changed.remake_parm()
+    changed.save(str(tmp_path / "leap.prmtop"))
+    result = restore_solute(dry["topology"], tmp_path / "leap.prmtop", wet["files"]["inpcrd"], tmp_path / "back")
+    back = pmd.load_file(result["files"]["prmtop"], xyz=result["files"]["inpcrd"])
+    first = pmd.load_file(wet["files"]["prmtop"], xyz=wet["files"]["inpcrd"])
+    assert list(_terms(back)) == [pytest.approx(term, abs=1e-6) for term in _terms(first)]
+    np.testing.assert_allclose([b.type.req for b in back.bonds], [b.type.req for b in first.bonds], atol=1e-6)
+    np.testing.assert_allclose(back.coordinates, first.coordinates, atol=1e-5)
+    np.testing.assert_allclose(back.box, first.box, atol=1e-4)
+    with pytest.raises(ValueError, match="not the atoms of this topology"):
+        other = prepare_amber(build_sheet({**FINITE, "seed": 5}), tmp_path / "other", preset="gaff2_v4-candidate",
+                              run=True)
+        restore_solute(other["topology"], tmp_path / "leap.prmtop", wet["files"]["inpcrd"], tmp_path / "bad")
+    assert not (tmp_path / "bad").exists()
+
+
+def test_solvate_command_refuses_mixed_requests(tmp_path, capsys):
+    common = ["--topology", "a", "--output-dir", str(tmp_path / "x")]
+    assert main("solvate", common) == 1
+    assert "--coordinates is required" in capsys.readouterr().err
+    assert main("solvate", [*common, "--leap-topology", "b", "--leap-coordinates", "c", "--water", "opc"]) == 1
+    assert "no other solvation option" in capsys.readouterr().err
