@@ -430,6 +430,29 @@ def _water_itp(water, water_template, sodium_template, chloride_template):
     return types, "\n".join(lines) + "\n"
 
 
+def _molecule_types(structure):
+    """First atom of each molecule type, in the order ParmEd writes them; None if equal names hide other terms.
+
+    ParmEd writes one ``[ moleculetype ]`` for molecules with the same names, charges and Lennard-Jones terms,
+    without comparing their bonds and angles.
+    """
+    groups = structure.split()
+    firsts: dict[int, int] = {}
+    for atom in structure.atoms:
+        firsts.setdefault(atom.marked - 1, atom.idx)
+    terms: dict[int, list] = {number: [] for number in firsts}
+    for kind in ("bonds", "angles"):
+        for term in getattr(structure, kind):
+            number = term.atom1.marked - 1
+            ids = [getattr(term, f"atom{n}").idx - firsts[number] for n in range(1, 3 if kind == "bonds" else 4)]
+            size = term.type.req if kind == "bonds" else term.type.theteq
+            terms[number].append((*min(ids, ids[::-1]), round(term.type.k, 6), round(size, 6)))
+    for _, members in groups:
+        if len({tuple(sorted(terms[number])) for number in members}) != 1:
+            return None
+    return [firsts[min(members)] for _, members in groups]
+
+
 def _write_gromacs(solute, paths, water, templates, counts, xyz, dims):
     """Solute topology through ParmEd; ions and water appended from the template parameters."""
     import parmed as pmd
@@ -439,8 +462,9 @@ def _write_gromacs(solute, paths, water, templates, counts, xyz, dims):
     water_template, sodium_template, chloride_template = templates
     n_water, n_sodium, n_chloride = counts
     converted = pmd.gromacs.GromacsTopologyFile.from_structure(solute)
-    converted.write(str(paths["top"]))
-    _upgrade_gromacs_precision(paths["top"], paths["top"], solute, converted)
+    starts = _molecule_types(converted)
+    converted.write(str(paths["top"]), combine=None if starts else "all")
+    _upgrade_gromacs_precision(paths["top"], paths["top"], solute, converted, molecule_starts=starts or (0,))
     types, molecules = _water_itp(water, water_template, sodium_template, chloride_template)
     text = paths["top"].read_text()
     head, _, tail = text.partition("[ moleculetype ]")
@@ -580,6 +604,7 @@ def solvate_amber(
     tleap="tleap",
     template_dir=None,
     cell_from_restart=False,
+    solute_xyz=None,
 ):
     """Write a solvated Amber topology (and the GROMACS equivalent) next to the dry system."""
     import parmed as pmd
@@ -591,7 +616,9 @@ def solvate_amber(
     if output_dir.exists():
         raise FileExistsError(f"Choose a fresh solvation output directory: {output_dir}")
 
-    dry, solute_xyz = _load_amber_pair(topology, coordinates, cell_from_restart=cell_from_restart)
+    dry, stored_xyz = _load_amber_pair(topology, coordinates, cell_from_restart=cell_from_restart)
+    # Coordinates with other periodic images of the same atoms, or those of the file.
+    solute_xyz = stored_xyz if solute_xyz is None else np.asarray(solute_xyz, dtype=float)
     _verify_standard_lorentz_berthelot_lj(dry, target="solvated")
     solute = dry.copy(pmd.Structure)
     # A finite flake is recentered in a new solvent box. A periodic sheet
@@ -754,7 +781,8 @@ def solvate_amber(
 
 
 def covalent_repeats(coordinates, bonds, box):
-    """Axes along which a molecule is bonded to its own image, and its atoms (empty for finite solutes).
+    """Axes along which a molecule is bonded to its own image, its atoms (empty for finite solutes), and the cells
+    to add to every atom to make the molecules whole along the other axes.
 
     A bond that crosses the cell is not enough: a finite molecule can be stored in two halves. The graph is
     walked bond by bond, and an axis repeats when a closed path returns to the same atom in another image.
@@ -767,7 +795,6 @@ def covalent_repeats(coordinates, bonds, box):
     image = np.full(xyz.shape, np.nan)
     axes: set[int] = set()
     repeating: set[int] = set()
-    broken = False
     for root in range(len(xyz)):
         if not np.isnan(image[root, 0]):
             continue
@@ -786,11 +813,8 @@ def covalent_repeats(coordinates, bonds, box):
         if winding:
             axes |= winding
             repeating.update(members)
-        elif np.any(image[members]):
-            broken = True
-    if broken:
-        raise ValueError("A finite molecule is split across the cell; make molecules whole first (cpptraj autoimage)")
-    return sorted(axes), sorted(repeating)
+            image[np.ix_(members, sorted(winding))] = 0.0
+    return sorted(axes), sorted(repeating), image
 
 
 def solvate_existing(topology, coordinates, output_dir, *, water="opc", buffer=None, box=None,
@@ -805,11 +829,16 @@ def solvate_existing(topology, coordinates, output_dir, *, water="opc", buffer=N
         residue.name.upper() in ("WAT", "HOH", "SOL", "TIP3", "TIP4", "TIP5") for residue in dry.residues
     ):
         raise ValueError("The system already contains water; extract the dry solute first (go.py snapshot)")
-    axes, members = [], []
+    axes, members, moved = [], [], []
     if dry.box is not None:
         if not np.allclose(dry.box[3:], 90.0, atol=1e-5, rtol=0):
             raise ValueError("Solvation requires orthogonal dry cells")
-        axes, members = covalent_repeats(xyz, [(b.atom1.idx, b.atom2.idx) for b in dry.bonds], dry.box[:3])
+        bonds = [(b.atom1.idx, b.atom2.idx) for b in dry.bonds]
+        lengths = np.asarray(dry.box[:3], dtype=float)
+        axes, members, images = covalent_repeats(xyz, bonds, lengths)
+        from .snapshot import gather_molecules
+
+        xyz, moved = gather_molecules(xyz + images * lengths, bonds, np.diag(lengths), periodic_axes=axes)
     if 2 in axes:
         raise ValueError("The solute repeats along z; only sheets and ribbons lying in xy can be solvated")
     if pmemd_periodic and not axes:
@@ -822,8 +851,11 @@ def solvate_existing(topology, coordinates, output_dir, *, water="opc", buffer=N
     result = solvate_amber(
         topology, coordinates, output_dir, water=water, buffer=buffer, box=box, ion_molar=ion_molar,
         periodic_cell=cell, pmemd_cut=PMEMD_CUT_ANGSTROM if pmemd_periodic else None, seed=seed, tleap=tleap,
-        template_dir=template_dir, cell_from_restart=True,
+        template_dir=template_dir, cell_from_restart=True, solute_xyz=xyz,
     )
+    if moved:
+        result["notes"].append(f"{len(moved)} molecule(s) moved by whole cells to the image next to the largest one")
+        (Path(result["files"]["prmtop"]).parent / "solvation.json").write_text(json.dumps(result, indent=2) + "\n")
     result["n_solute_atoms"] = len(dry.atoms)
     result["n_periodic_atoms"] = len(members)
     return result

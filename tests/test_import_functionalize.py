@@ -32,3 +32,14 @@ def test_explicit_import_annotation_can_be_functionalized_without_a_fake_cell():
     assert opened["cell"] is None
     assert len(opened["atoms"]) == len(model["atoms"]) + 4
     assert opened["metadata"]["requires_parameterization"] is True
+
+
+def test_hydrolysis_works_on_a_sheet_without_atom_roles():
+    """Topologies read back from Amber have no roles; the sheet is found from the bond graph."""
+    model = build_sheet({"nx": 7, "ny": 7, "seed": 3, "groups": {"epoxide": 4, "OH": 4, "COOH": 2}})
+    model["cell"] = None
+    model["metadata"] = {"representation": "amber_import", "bond_orders_unknown": True, "formal_charges_unknown": True}
+    for atom in model["atoms"]:
+        atom["metadata"] = {}
+    opened = open_epoxides(annotate_imported_epoxides(model), {"reaction": "hydrolysis", "count": 2, "seed": 17})
+    assert len(opened["atoms"]) == len(model["atoms"]) + 6

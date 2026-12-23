@@ -11,6 +11,10 @@ the cell can also affect electrostatics. Check that both partners are in the fix
 Connectivity and the exclusion list are left untouched. Atoms are held by a mass of 1e20 (``pmemd.cuda``
 has no frozen-atom option) and renamed ``ZC``/``ZH`` so that one short mask selects them. The in-plane
 cell must stay fixed, so pressure is coupled along z only.
+
+Engines: ``pmemd.cuda``, or ``sander`` with ``eedmeth=3``. Excluded charged pairs that span the cell are stored about
+one cell edge apart, beyond the erfc table of the CPU codes. CPU ``pmemd`` then returns a NaN energy and has no
+other method; ``sander`` can crash with its default table.
 """
 
 from __future__ import annotations
@@ -111,6 +115,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 EXE=${PMEMD:-pmemd.cuda}
 REF=go_solv_pmemd.inpcrd
+case "$(basename "$EXE")" in
+  sander*) for f in min nvt npt; do
+      # Without this, sander reads beyond its erfc table for excluded pairs that span the cell.
+      grep -q eedmeth $f.in || printf ' &ewald\n  eedmeth=3,\n /\n' >> $f.in
+    done ;;
+  pmemd|pmemd.MPI) echo "CPU pmemd gives NaN energies here; use pmemd.cuda or sander" >&2; exit 1 ;;
+esac
 step() { "$EXE" -O -i "$1" -p go_solv_pmemd.prmtop -c "$2" -ref "$REF" -o "$3.out" -r "$3.rst" -x "$3.nc"; }
 step min.in "$REF" min
 step nvt.in min.rst nvt
@@ -242,7 +253,7 @@ def write_pmemd_periodic_inputs(
     if charged_crossings:
         warnings.append(
             f"{charged_crossings} charged exclusions span the cell. Both partners are in the fixed set. "
-            "Check for nonfinite forces and compare mobile-atom forces in the intended engine. "
+            "Use pmemd.cuda, or sander with eedmeth=3 in &ewald; CPU pmemd gives a NaN energy. "
             "Do not interpret boundary forces or absolute sheet energies as fully periodic values."
         )
     if mode == "strip" and len(frozen) / n_solute > 0.25:

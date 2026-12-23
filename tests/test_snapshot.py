@@ -8,7 +8,7 @@ import parmed as pmd
 import pytest
 from test_complexes import methane
 
-from go_builder.snapshot import cover_boxes, make_whole, prepare_docking_receptor
+from go_builder.snapshot import cover_boxes, gather_molecules, make_whole, prepare_docking_receptor
 
 
 def test_wrapped_finite_receptor_is_made_whole_without_flattening_or_retyping(tmp_path):
@@ -336,3 +336,31 @@ def test_four_site_water_does_not_block_a_dry_receptor(tmp_path):
     assert len(pmd.load_file(result["topology"]).atoms) == n
     with pytest.raises(ValueError, match="dry receptor"):
         prepare_docking_receptor(*pair, tmp_path / "wrong", receptor_mask=":WAT")
+
+
+@pytest.mark.parametrize("cell", [np.diag([30.0, 30.0, 40.0]), np.array([[30.0, 0, 0], [10, 28, 0], [-10, 9, 27]])])
+def test_molecules_return_to_the_image_next_to_the_largest_one(cell):
+    rng = np.random.default_rng(3)
+    big = np.array([[1.4 * i, 1.4 * j, 0.0] for i in range(8) for j in range(8)])
+    near, stacked = np.array([[5.0, 5, 3.4], [6.4, 5, 3.4]]), np.array([[5.0, 5, 6.8], [6.4, 5, 6.8]])
+    xyz = np.vstack([near, big, stacked])
+    bonds = [(0, 1), *((2 + i, 3 + i) for i in range(63)), (66, 67)]
+    kept, moved = gather_molecules(xyz, bonds, cell)
+    assert not moved
+    np.testing.assert_array_equal(kept, xyz)
+    for _ in range(5):
+        shifted = xyz.copy()
+        shifted[:2] += rng.integers(-2, 3, 3) @ cell
+        shifted[66:] += rng.integers(-2, 3, 3) @ cell
+        back, _ = gather_molecules(shifted, bonds, cell)
+        np.testing.assert_allclose(back, xyz, atol=1e-9)
+
+
+def test_images_along_a_periodic_sheet_are_left_alone():
+    cell = np.diag([12.0, 12.0, 40.0])
+    sheet = np.array([[1.5 * i, 1.5 * j, 0.0] for i in range(8) for j in range(8)])
+    bonds = [(i, i + 1) for i in range(63)] + [(64, 65)]
+    xyz = np.vstack([sheet, [[14.0, 5, -3.4 + 40], [15.0, 5, -3.4 + 40]]])
+    back, moved = gather_molecules(xyz, bonds, cell, periodic_axes=[0, 1])
+    assert moved == [64]
+    np.testing.assert_allclose(back[64:], xyz[64:] - [0, 0, 40], atol=1e-9)

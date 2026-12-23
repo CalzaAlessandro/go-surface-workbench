@@ -98,6 +98,63 @@ def make_whole(coordinates, bonds, cell):
     return result
 
 
+def gather_molecules(coordinates, bonds, cell, *, periodic_axes=()):
+    """Move whole molecules by cell vectors so that each one lies next to the largest, or next to one already placed.
+
+    A frame wrapped molecule by molecule can store an adsorbed molecule on the far side of the cell. Nothing
+    moves along ``periodic_axes``. Returns the coordinates and the first atom of every molecule that moved.
+    """
+    from scipy.spatial import cKDTree
+
+    xyz = np.array(coordinates, dtype=float)
+    neighbors = [[] for _ in xyz]
+    for a, b in bonds:
+        neighbors[a].append(b)
+        neighbors[b].append(a)
+    molecules, seen = [], np.zeros(len(xyz), dtype=bool)
+    for root in range(len(xyz)):
+        if seen[root]:
+            continue
+        seen[root] = True
+        members = [root]
+        for atom in members:
+            for other in neighbors[atom]:
+                if not seen[other]:
+                    seen[other] = True
+                    members.append(other)
+        molecules.append(np.array(sorted(members)))
+    if cell is None or len(molecules) == 1:
+        return xyz, []
+    cell = np.asarray(cell, dtype=float)
+    inverse = np.linalg.inv(cell)
+    free = np.array([axis not in periodic_axes for axis in range(3)])
+    steps = np.array(list(itertools.product((-1, 0, 1), repeat=3)), dtype=float)
+    repeats = steps[~np.any(steps[:, free], axis=1)] @ cell
+    steps = steps[~np.any(steps[:, ~free], axis=1)]
+
+    placed = max(range(len(molecules)), key=lambda n: len(molecules[n]))
+    waiting = {n: (np.inf, np.zeros(3)) for n in range(len(molecules)) if n != placed}
+    moved = []
+    while waiting:
+        points = xyz[molecules[placed]]
+        tree = cKDTree((points[None] + repeats[:, None]).reshape(-1, 3))
+        for n, best in waiting.items():
+            own = xyz[molecules[n]]
+            base = np.rint((points.mean(axis=0) - own.mean(axis=0)) @ inverse) * free
+            # The stored image first: it is kept unless another one is clearly nearer.
+            for step in (np.zeros(3), *(base + steps)):
+                distance = tree.query(own + step @ cell)[0].min()
+                if distance < best[0] - 1e-3:
+                    best = (distance, step)
+            waiting[n] = best
+        placed = min(waiting, key=lambda n: waiting[n][0])
+        _, step = waiting.pop(placed)
+        if np.any(step):
+            xyz[molecules[placed]] += step @ cell
+            moved.append(int(molecules[placed][0]))
+    return xyz, sorted(moved)
+
+
 def cover_boxes(coordinates, *, box_size=(20, 20, 20), overlap=5.0, padding=5.0, max_boxes=4096):
     """Axis-aligned overlapping 3D boxes cover the whole actual receptor extent.
 
@@ -314,9 +371,8 @@ def prepare_docking_receptor(
     ) or any(a.atomic_number == 0 for a in selected.atoms):
         raise ValueError("Select a dry receptor mask; solvent is not a docking surface")
     raw = np.asarray(selected.coordinates).copy()
-    selected.coordinates = make_whole(
-        raw, [(b.atom1.idx, b.atom2.idx) for b in selected.bonds], _cell(box)
-    )
+    bonds = [(b.atom1.idx, b.atom2.idx) for b in selected.bonds]
+    selected.coordinates, moved = gather_molecules(make_whole(raw, bonds, _cell(box)), bonds, _cell(box))
     _check_pose_bonds(selected, selected.coordinates)
     chemistry = _checked_chemistry(assigned_model, selected) if assigned_model is not None else None
     selected.box = None
@@ -382,7 +438,9 @@ def prepare_docking_receptor(
         "heavy_atom_count": int(heavy.sum()),
         "net_charge": float(sum(a.charge for a in selected.atoms)),
         "flattened": False,
-        "coordinate_policy": "make whole through explicit bonds; retain root image; no alignment/projection",
+        "coordinate_policy": "make whole through explicit bonds; other molecules in the image next to the largest; "
+        "no alignment/projection",
+        "molecules_moved_first_atom": [index + 1 for index in moved],
         "max_unwrapping_displacement_angstrom": float(
             np.linalg.norm(selected.coordinates - raw, axis=1).max()
         ),

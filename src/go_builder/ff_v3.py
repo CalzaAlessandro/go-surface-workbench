@@ -258,7 +258,8 @@ FORCE_FIELD_PRESETS: dict[str, dict[str, Any]] = {
         "description": (
             "Under test, not for production. Bond lengths follow the pi bond order and the crowding of the "
             "epoxides, with no separate lattice correction. Phenol, ether, lactone and lactol keep the bond "
-            "terms of gaff2_v3.2.1, outside the fit. Charges as gaff2_v3.2.1."
+            "terms of gaff2_v3.2.1, outside the fit. Charges as gaff2_v3.2.1. Known defect: an aromatic C–C bond whose "
+            "neighbours are all sp3 comes out at 1.28-1.31 A, shorter than a double bond (about 1.34 A)."
         ),
     },
     "gaff2_current": {

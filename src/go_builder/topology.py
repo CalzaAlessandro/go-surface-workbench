@@ -1671,7 +1671,7 @@ def _upstream_notice(upstream):
 
 
 def _upgrade_gromacs_precision(
-    top_path: Path, itp_path: Path, structure, converted, *, first_molecule_only: bool = False
+    top_path: Path, itp_path: Path, structure, converted, *, molecule_starts=(0,)
 ) -> int:
     """Rewrite ParmEd GROMACS force-field numbers at full float64 precision.
 
@@ -1679,6 +1679,9 @@ def _upgrade_gromacs_precision(
     6-8 decimal LJ sigma/eps and partial charges, and 4-5 digit bond force
     constants), introducing up to ~0.08 kJ/mol energy drift and >1e-3 kJ/(mol*nm)
     force drift on unrelaxed contacts relative to Amber/OpenMM.
+
+    Atom numbers restart in every ``[ moleculetype ]``: ``molecule_starts`` gives, for each one in file order,
+    the index in ``structure`` of the first atom of that molecule.
     """
     scale_sig = (2.0 ** (5.0 / 6.0)) * 0.1
     type_lj: dict[str, tuple[float, float]] = {}
@@ -1751,10 +1754,9 @@ def _upgrade_gromacs_precision(
             n_molecule_types += section == "moleculetype"
             out_lines.append(raw_line)
             continue
-        if first_molecule_only and n_molecule_types > 1:
-            # Atom numbers restart in later molecule types (ions, water).
-            out_lines.append(raw_line)
-            continue
+        if n_molecule_types > len(molecule_starts):
+            raise ValueError("The GROMACS topology has more molecule types than expected")
+        first = molecule_starts[n_molecule_types - 1] if n_molecule_types else 0
         if section == "atoms" and stripped and not stripped.startswith((";", "#")):
             body, sep, comment = raw_line.rstrip("\r\n").partition(";")
             parts = body.split()
@@ -1764,8 +1766,8 @@ def _upgrade_gromacs_precision(
                 except ValueError:
                     out_lines.append(raw_line)
                     continue
-                if 1 <= nr <= len(structure.atoms):
-                    s_atom = structure.atoms[nr - 1]
+                if 1 <= nr <= len(structure.atoms) - first:
+                    s_atom = structure.atoms[first + nr - 1]
                     suffix = f" ; {comment.strip()}" if sep else ""
                     extra = (" " + " ".join(parts[8:])) if len(parts) > 8 else ""
                     out_lines.append(
@@ -1783,7 +1785,7 @@ def _upgrade_gromacs_precision(
                 except ValueError:
                     out_lines.append(raw_line)
                     continue
-                key = (min(ai, aj), max(ai, aj))
+                key = (first + min(ai, aj), first + max(ai, aj))
                 if key in bond_lookup:
                     c0, c1 = bond_lookup[key]
                     suffix = f" ; {comment.strip()}" if sep else ""

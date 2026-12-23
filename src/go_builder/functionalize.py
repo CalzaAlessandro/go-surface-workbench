@@ -483,6 +483,13 @@ def _local_plane(carbon, ns, atoms, cell):
     The normal of the three direct neighbours is tilted by the puckered epoxide
     partner, so fit the sp2 carbons within three bonds instead.
     """
+
+    def in_sheet(j):
+        role = atoms[j]["metadata"].get("role")
+        if role is None:  # imported topologies carry no roles
+            return atoms[j]["element"] == "C" and sum(atoms[k]["element"] == "C" for k, _, _ in ns[j]) >= 2
+        return role == "sheet_carbon"
+
     offsets = {carbon: np.zeros(3)}
     frontier = [carbon]
     planar = []
@@ -490,7 +497,7 @@ def _local_plane(carbon, ns, atoms, cell):
         following = []
         for current in frontier:
             for j, image, _order in ns[current]:
-                if j in offsets or atoms[j]["metadata"].get("role") != "sheet_carbon":
+                if j in offsets or not in_sheet(j):
                     continue
                 offsets[j] = offsets[current] + (
                     np.array(atoms[j]["position"])
@@ -498,7 +505,7 @@ def _local_plane(carbon, ns, atoms, cell):
                     - np.array(atoms[current]["position"])
                 )
                 following.append(j)
-                if atoms[j]["metadata"].get("hybridization") != "sp3":
+                if atoms[j]["metadata"].get("hybridization", "sp3" if len(ns[j]) == 4 else "sp2") != "sp3":
                     planar.append(offsets[j])
         frontier = following
     # Few sp2 carbons, or all of them on one line (lattice points off a line give at least about 0.5 A):

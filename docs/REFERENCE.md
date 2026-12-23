@@ -649,6 +649,10 @@ atom types:
 water too weakly. The lactol terms are provisional: they come from two model compounds, and its charges
 bind water too weakly in TIP3P. Grafted sheets are refused.
 
+Known defect: an aromatic C–C bond whose neighbours are all sp³, common near edges and in dense islands,
+gets an equilibrium length of 1.278 Å and relaxes to 1.28–1.31 Å. A double bond is about 1.34 Å;
+`gaff2_v3.0.1` gives 1.36–1.38 Å. The bond-order slope will be revised before the preset is released.
+
 Finite and periodic sheets use the same rule and numbers, without a lattice shift. Coordinates
 and atom order do not matter. The numbers are in `BOND_RULE.json` beside the frcmod, the code in
 `bond_rules.py`, and `bond_rule` in the manifest lists the classes found in the sheet.
@@ -732,8 +736,8 @@ uv run python go.py solvate --topology complex/compl.parm7 --coordinates complex
 with the options of the table above (`--water`, `--buffer`, `--box`, `--ion-conc`, `--pmemd-periodic`). Types, charges
 and every bonded term come from the given topology. The solute is read as finite, ribbon or sheet from its bonds, and
 the periodic cell from the coordinates, so a cell relaxed at constant pressure is kept. The command refuses a system
-that already has water (extract the solute with `snapshot`) and a finite molecule cut in two by the cell
-(`cpptraj autoimage`). With `--pmemd-periodic` the sheet must be the first molecule. A solute with CMAP terms (ff19SB
+that already has water (extract the solute with `snapshot`). Molecules cut in two by the cell are made whole, and a
+molecule stored on the far side of the cell is moved next to the sheet (`notes` in `solvation.json` says so). With `--pmemd-periodic` the sheet must be the first molecule. A solute with CMAP terms (ff19SB
 proteins) gets Amber files only.
 
 **With LEaP.** LEaP cannot read a prmtop. It rebuilds the sheet from atom types and loses the averaged impropers and,
@@ -797,8 +801,18 @@ cd work/periodic/solvated/pmemd_strip && ./run_pmemd.sh 50   # 50 blocks of 20 p
 ```
 
 * `strip` holds the atoms within two bonds of a crossing bond, including their
-  attached hydrogens, and disables the bonded terms that span the boundary.
+  attached hydrogens, and disables the bonded terms that span the boundary. On two sheets and four ribbons the
+  forces on the mobile atoms equalled those of the fully periodic system in OpenMM within 0.03 kcal/mol/Å.
 * `rigid` holds the whole sheet fixed, including hydroxyl rotation.
+
+| Engine | With these inputs |
+|---|---|
+| `pmemd.cuda` | runs; single-point energies equal `sander` within 0.01% on one sheet and one ribbon |
+| `sander` | runs with `eedmeth=3` in `&ewald` (`PMEMD=sander ./run_pmemd.sh` adds it); without it, it can crash |
+| `pmemd` on CPU | **do not use**: NaN electrostatic energy, and it has no other `eedmeth` |
+
+The reason is the excluded charged pairs that span the cell: they are stored about one cell edge apart, beyond the
+erfc table of the CPU codes. The same holds for any covalently periodic system in these programs.
 
 Both modes are approximations. The [Amber 2026 manual](https://ambermd.org/doc12/Amber26.pdf#page=458)
 describes the limitation under `ntb`. The writer requires matching cells in the

@@ -451,12 +451,20 @@ def test_flat_sheet_is_not_placed_exactly_at_half_the_box(tmp_path, water_templa
 def test_covalent_repeats_tells_a_sheet_from_a_molecule_cut_in_two():
     ring = [(0, 1), (1, 2), (2, 0)]
     around = [[0.5, 5, 5], [3.5, 5, 5], [6.5, 5, 5]]
-    assert covalent_repeats(around, ring, [9.0, 9.0, 9.0]) == ([0], [0, 1, 2])
-    together = [[1.0, 1, 1], [2.0, 1, 1], [1.5, 2, 1]]
-    assert covalent_repeats(together, ring, [9.0, 9.0, 9.0]) == ([], [])
-    cut = [[0.5, 1, 1], [8.5, 1, 1], [0.0, 2, 1]]
-    with pytest.raises(ValueError, match="split across the cell"):
-        covalent_repeats(cut, ring, [9.0, 9.0, 9.0])
+    assert covalent_repeats(around, ring, [9.0, 9.0, 9.0])[:2] == ([0], [0, 1, 2])
+    together = np.array([[1.0, 1, 1], [2.0, 1, 1], [1.5, 2, 1]])
+    axes, members, images = covalent_repeats(together, ring, [9.0, 9.0, 9.0])
+    assert (axes, members) == ([], []) and not np.any(images)
+    cut = np.array([[0.5, 1, 1], [8.5, 1, 1], [0.0, 2, 1]])
+    axes, members, images = covalent_repeats(cut, ring, [9.0, 9.0, 9.0])
+    whole = cut + images * 9.0
+    assert (axes, members) == ([], [])
+    assert max(np.linalg.norm(whole[i] - whole[j]) for i, j in ring) < 2.0
+    # A repeating molecule stored in two halves along z: only z is repaired.
+    halves = np.array([[0.5, 5, 0.1], [3.5, 5, 8.9], [6.5, 5, 0.1]])
+    axes, members, images = covalent_repeats(halves, ring, [9.0, 9.0, 9.0])
+    assert axes == [0] and not np.any(images[:, :2])
+    assert np.ptp((halves + images * 9.0)[:, 2]) < 0.3
 
 
 @pytest.mark.parametrize("kind", ["flake", "x", "y", "sheet"])
@@ -627,3 +635,86 @@ def test_solvate_command_refuses_mixed_requests(tmp_path, capsys):
     assert "--coordinates is required" in capsys.readouterr().err
     assert main("solvate", [*common, "--leap-topology", "b", "--leap-coordinates", "c", "--water", "opc"]) == 1
     assert "no other solvation option" in capsys.readouterr().err
+
+
+def _top_molecules(top):
+    """[(name, atoms, bonds)] of the solute molecule types and the [ molecules ] list."""
+    types, order, section, current = {}, [], None, None
+    for line in Path(top).read_text().splitlines():
+        line = line.split(";")[0].strip()
+        if line.startswith("["):
+            section = line.strip("[] ")
+            continue
+        parts = line.split()
+        if not parts or line.startswith("#"):
+            continue
+        if section == "moleculetype":
+            current = types.setdefault(parts[0], ([], {}))
+        elif section == "atoms":
+            current[0].append((float(parts[6]), float(parts[7])))
+        elif section == "bonds" and len(parts) >= 5:
+            current[1][int(parts[0]) - 1, int(parts[1]) - 1] = (float(parts[3]) * 10, float(parts[4]) / 836.8)
+        elif section == "molecules":
+            order.append((parts[0], int(parts[1])))
+    return types, order
+
+
+@pytest.mark.skipif(not AMBERTOOLS, reason="AmberTools unavailable")
+def test_every_molecule_of_a_complex_keeps_its_parameters_in_gromacs(tmp_path, water_templates):
+    """Atom numbers restart in each molecule type: a ligand must not receive the numbers of the sheet."""
+    dry = prepare_amber(build_sheet(FINITE), tmp_path / "dry", preset="gaff2_v3.0.1", run=True)
+    small = prepare_amber(build_sheet({"nx": 2, "ny": 2, "seed": 1, "groups": {"OH": 1}}), tmp_path / "small",
+                          preset="gaff2_v3.0.1", run=True)
+    sheet = pmd.load_file(dry["topology"], xyz=dry["coordinates"])
+    ligand = pmd.load_file(small["topology"], xyz=small["coordinates"])
+    system = sheet.copy(pmd.Structure)
+    for n in (1, 2):
+        copy = ligand.copy(pmd.Structure)
+        copy.coordinates = np.array(ligand.coordinates) + [0, 0, 8.0 * n]
+        system = system + copy
+    system = pmd.amber.AmberParm.from_structure(system)
+    system.box = None
+    system.save(str(tmp_path / "all.prmtop"))
+    system.save(str(tmp_path / "all.rst7"))
+    wet = solvate_existing(tmp_path / "all.prmtop", tmp_path / "all.rst7", tmp_path / "wet", water="tip3p",
+                           template_dir=water_templates)
+    types, order = _top_molecules(wet["files"]["top"])
+    assert [count for _, count in order[:2]] == [1, 2]
+    reference = pmd.load_file(wet["files"]["prmtop"])
+    bonds = {(b.atom1.idx, b.atom2.idx): (b.type.req, b.type.k) for b in reference.bonds}
+    bonds |= {(j, i): value for (i, j), value in bonds.items()}
+    first = 0
+    for name, count in order[:2]:
+        atoms, own = types[name]
+        for _ in range(count):
+            expected = [(a.charge, a.mass) for a in reference.atoms[first : first + len(atoms)]]
+            np.testing.assert_allclose(atoms, expected, atol=1e-5)
+            assert own
+            for (i, j), value in own.items():
+                np.testing.assert_allclose(value, bonds[first + i, first + j], atol=1e-4)
+            first += len(atoms)
+    assert first == len(system.atoms)
+
+
+def test_molecule_stored_across_the_cell_comes_back_to_the_sheet(tmp_path, water_templates):
+    dry = export_periodic_amber(build_sheet(PERIODIC), tmp_path / "dry", preset="gaff2_v3.0.1")
+    sheet = pmd.load_file(dry["topology"], xyz=dry["coordinates"])
+    adsorbed = pmd.Structure()
+    adsorbed.add_atom(_template_atom("CH", "c3", 6, 0.0, 16.0, 1.9, 0.1), "MET", 1)
+    adsorbed.atoms[0].atom_type.number = 6
+    system = pmd.amber.AmberParm.from_structure(sheet.copy(pmd.Structure) + adsorbed)
+    low = np.array(sheet.coordinates)[:, 2].min() - 3.5
+    height = sheet.box[2]
+    results = []
+    for z in (low, low + height):
+        xyz = np.vstack([sheet.coordinates, [[8.0, 8.0, z]]])
+        system.coordinates, system.box = xyz, sheet.box
+        folder = tmp_path / f"z{len(results)}"
+        folder.mkdir()
+        system.save(str(folder / "a.prmtop"))
+        system.save(str(folder / "a.rst7"))
+        results.append(solvate_existing(folder / "a.prmtop", folder / "a.rst7", folder / "wet", water="tip3p",
+                                        template_dir=water_templates))
+    assert results[0]["box_angstrom"] == results[1]["box_angstrom"]
+    assert results[0]["n_water"] == results[1]["n_water"]
+    assert not results[0]["notes"] and "moved by whole cells" in results[1]["notes"][0]

@@ -134,6 +134,10 @@ def _ff_equivalent(first, second):
     )
 
 
+class StereoInversion(ValueError):
+    """A pose whose tetrahedral centres differ from the template."""
+
+
 def _verify_tetrahedral_stereo(structure, coords, graph):
     from rdkit import Chem
 
@@ -171,7 +175,7 @@ def _verify_tetrahedral_stereo(structure, coords, graph):
             return volume > 0
 
         if sign(np.asarray(reference)) != sign(coords):
-            raise ValueError(
+            raise StereoInversion(
                 f"SDF tetrahedral stereo inversion at template atom {structure.atoms[center].name}"
             )
 
@@ -298,10 +302,17 @@ def _read_sdf(path, structure):
                 raise ValueError(
                     "SDF heavy-atom symmetry exchanges unequal charge/type/mass; explicit atom name map required"
                 )
-    mapping = min(validated)
-    coords = pose_xyz[list(mapping)]
-    _verify_tetrahedral_stereo(structure, coords, graph)
-    return coords, "sdf_first_pose_explicit_graph"
+    # Equivalent mappings may exchange an R and an S centre (meso molecules): keep the first with the right ones.
+    refusal = None
+    for mapping in sorted(validated):
+        coords = pose_xyz[list(mapping)]
+        try:
+            _verify_tetrahedral_stereo(structure, coords, graph)
+        except StereoInversion as error:
+            refusal = refusal or error
+            continue
+        return coords, "sdf_first_pose_explicit_graph"
+    raise refusal
 
 
 def _check_pose_bonds(structure, xyz):

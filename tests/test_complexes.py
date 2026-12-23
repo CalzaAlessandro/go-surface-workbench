@@ -546,3 +546,43 @@ def test_rounding_remainder_of_a_ligand_is_spread_only_on_request(tmp_path):
     parm.save(str(lig), overwrite=True)
     with pytest.raises(ValueError, match="too far from an integer"):
         assemble_complex(rec, rc, [lig], [lc], tmp_path / "wrong", integer_ligand_charge=True)
+
+
+def butanediol(smiles, seed=7):
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    assert AllChem.EmbedMolecule(mol, randomSeed=seed) == 0
+    structure = pmd.Structure()
+    for atom in mol.GetAtoms():
+        kind = f"{atom.GetSymbol()}{atom.GetDegree()}{sum(n.GetAtomicNum() == 8 for n in atom.GetNeighbors())}"
+        structure.add_atom(
+            pmd.Atom(name=f"{atom.GetSymbol()}{atom.GetIdx()}", atomic_number=atom.GetAtomicNum(), type=kind,
+                     mass=float(atom.GetMass()), charge=0.0), "BDO", 1)
+    for bond in mol.GetBonds():
+        structure.bonds.append(
+            pmd.Bond(structure.atoms[bond.GetBeginAtomIdx()], structure.atoms[bond.GetEndAtomIdx()]))
+    structure.coordinates = mol.GetConformer().GetPositions()
+    return structure
+
+
+def test_meso_pose_is_accepted_in_any_atom_order_and_the_wrong_isomer_is_refused(tmp_path):
+    from go_builder.complexes import _read_pose
+
+    meso = butanediol("C[C@H](O)[C@@H](O)C")
+    chiral = butanediol("C[C@H](O)[C@H](O)C")
+    order = list(reversed(range(len(meso.atoms))))
+    pose = tmp_path / "pose.sdf"
+    accepted = 0
+    for template, other in ((meso, chiral), (chiral, meso)):
+        for arrangement in (None, order):
+            sdf_pose(template, pose, order=arrangement)
+            coords, _ = _read_pose(pose, template)
+            for bond in template.bonds:
+                assert np.linalg.norm(coords[bond.atom1.idx] - coords[bond.atom2.idx]) < 1.7
+            accepted += 1
+            sdf_pose(other, pose, order=arrangement)
+            with pytest.raises(ValueError, match="stereo inversion"):
+                _read_pose(pose, template)
+    assert accepted == 4
