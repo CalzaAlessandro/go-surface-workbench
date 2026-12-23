@@ -16,7 +16,12 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import maximum_bipartite_matching
 from scipy.spatial import ConvexHull
 
-from .model import _blossom_max_matching, _minimum_image_delta, adjacency
+from .model import (
+    _blossom_max_matching,
+    _hopcroft_karp_matching_dict,
+    _minimum_image_delta,
+    adjacency,
+)
 
 
 def _hex_cycles_in_graph(nodes: set[int], adj_map: dict[int, set[int]]) -> list[tuple[int, ...]]:
@@ -183,24 +188,11 @@ def analyze_aromatic_electronic_structure(
         kekule_perfect = True
         kekule_matched = 0
     elif bipartite:
-        if len(sub_a) != len(sub_b):
-            kekule_perfect = False
-            idx_a = {cid: i for i, cid in enumerate(sub_a)}
-            idx_b = {cid: i for i, cid in enumerate(sub_b)}
-            rows = [idx_a[cid] for cid in sub_a for nbr in arom_adj[cid] if nbr in idx_b]
-            cols = [idx_b[nbr] for cid in sub_a for nbr in arom_adj[cid] if nbr in idx_b]
-            mat = csr_matrix(([1] * len(rows), (rows, cols)), shape=(len(sub_a), len(sub_b)))
-            perm = maximum_bipartite_matching(mat, perm_type="column")
-            kekule_matched = int((perm >= 0).sum())
-        else:
-            idx_a = {cid: i for i, cid in enumerate(sub_a)}
-            idx_b = {cid: i for i, cid in enumerate(sub_b)}
-            rows = [idx_a[cid] for cid in sub_a for nbr in arom_adj[cid] if nbr in idx_b]
-            cols = [idx_b[nbr] for cid in sub_a for nbr in arom_adj[cid] if nbr in idx_b]
-            mat = csr_matrix(([1] * len(rows), (rows, cols)), shape=(len(sub_a), len(sub_b)))
-            perm = maximum_bipartite_matching(mat, perm_type="column")
-            kekule_matched = int((perm >= 0).sum())
-            kekule_perfect = kekule_matched == len(sub_a)
+        # Not scipy's maximum_bipartite_matching: on 13,000 carbons with radicals it was still running
+        # after eight minutes.
+        mate = _hopcroft_karp_matching_dict(sub_a, {cid: sorted(arom_adj[cid]) for cid in sub_a})
+        kekule_matched = len(mate) // 2
+        kekule_perfect = 2 * kekule_matched == n_arom
     else:
         blossom = _blossom_max_matching(
             arom_ids, {cid: sorted(arom_adj[cid]) for cid in arom_ids}

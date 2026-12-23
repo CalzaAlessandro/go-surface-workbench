@@ -2848,12 +2848,11 @@ def gbsa_readiness(model):
     receptor = []
     ligand = []
     solvent_indices = []
+    components_of = {key: set() for key in mapping}  # one pass: a large sheet has thousands of residues
+    for a in atoms:
+        components_of[a["resid"], a["resname"]].add(a.get("metadata", {}).get("component"))
     for (resid, name), index in mapping.items():
-        components = {
-            a.get("metadata", {}).get("component")
-            for a in atoms
-            if a["resid"] == resid and a["resname"] == name
-        }
+        components = components_of[resid, name]
         if name in solvent or "solvent" in components or "ion" in components:
             solvent_indices.append(index)
         elif resid in ligand_resids or "ligand" in components:
@@ -2879,9 +2878,10 @@ def gbsa_readiness(model):
     if not receptor:
         blockers.append("No receptor atoms selected")
     atom_component = {a["id"]: mapping[(a["resid"], a["resname"])] for a in atoms}
+    receptor_set, ligand_set = set(receptor), set(ligand)
     cross_bonds = any(
-        (atom_component[b["a"]] in receptor and atom_component[b["b"]] in ligand)
-        or (atom_component[b["b"]] in receptor and atom_component[b["a"]] in ligand)
+        (atom_component[b["a"]] in receptor_set and atom_component[b["b"]] in ligand_set)
+        or (atom_component[b["b"]] in receptor_set and atom_component[b["a"]] in ligand_set)
         for b in model.get("bonds", [])
     )
     if cross_bonds:

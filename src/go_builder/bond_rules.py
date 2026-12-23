@@ -34,6 +34,10 @@ AROMATIC_TYPES = ("ga", "gb")
 # Bond orders of an infinite pi network are summed over a Gamma-centred mesh that is at least this
 # long in real space; 80 A leaves less than 1e-5 A in r0 (tests/test_bond_rules.py).
 K_MESH_LENGTH_A = 80.0
+# Connected pi networks with more carbons than this use ``_LayeredBlock`` instead of diagonalization.
+# Both give the same r0 within 1e-12 A; at this size diagonalization still costs only 0.1-0.3 s.
+DENSE_LIMIT = 1000
+SOLVER_MEMORY_BYTES = 64e6
 
 CARBONYL, EDGE_EPOXIDE = "C-C:sp3-carbonyl", "epoxide:edge"
 # Patterns no molecule of the fit has. Their bonds keep the values of the atom types.
@@ -125,6 +129,148 @@ def _winding(n: int, edges: list[tuple[int, int]], images: np.ndarray) -> np.nda
     return images + shift[pairs[:, 0]] - shift[pairs[:, 1]]
 
 
+def _layers(neighbours: list[list[int]]) -> list[list[int]]:
+    """Shells of equal graph distance from an atom at the end of a connected graph.
+
+    A bond joins atoms of one shell or of two consecutive shells, so the pi Hamiltonian is block
+    tridiagonal. No bond inside a shell means that the network is alternant (bipartite).
+    """
+    best: list[list[int]] = []
+    start = 0
+    for _ in range(4):  # from the far end of the previous attempt, while the work decreases
+        seen, shells = {start}, [[start]]
+        while shells[-1]:
+            shells.append([])
+            for i in shells[-2]:
+                for j in neighbours[i]:
+                    if j not in seen:
+                        seen.add(j)
+                        shells[-1].append(j)
+        shells.pop()
+        if best and sum(len(s) ** 3 for s in shells) >= sum(len(s) ** 3 for s in best):
+            break
+        best, start = shells, min(shells[-1], key=lambda i: (len(neighbours[i]), i))
+    return best
+
+
+def _fermi_poles(reach: float) -> tuple[np.ndarray, np.ndarray]:
+    """``z, r`` with ``1/(1 + exp(x)) = 1/2 - sum(r * 2x / (x^2 + z^2))`` within 1e-10 for ``|x| <= reach``.
+
+    Partial fractions of the continued fraction of the Fermi function:
+    T. Ozaki, Phys. Rev. B 75, 035123 (2007), doi:10.1103/PhysRevB.75.035123.
+    """
+    k = np.arange(1, 2 * max(12, math.ceil(reach / 4)))
+    side = np.diag(0.5 / np.sqrt(4.0 * k**2 - 1), 1)
+    values, vectors = np.linalg.eigh(side + side.T)
+    positive = values > 0
+    return 1 / values[positive], (vectors[0, positive] / (2 * values[positive])) ** 2
+
+
+class _LayeredBlock:
+    """Bond orders of a large connected network from its resolvent, without eigenvectors.
+
+    The Fermi function is a sum over poles, and each pole needs only the elements of
+    ``(H - z)^-1`` on atoms and bonds. Block elimination along the shells of ``_layers`` gives them
+    without truncation: time grows as atoms x (shell size)^2 and memory as atoms x shell size.
+    """
+
+    def __init__(self, neighbours, i, j, phase, kT):
+        self.kT, self.reach = kT, max(map(len, neighbours))  # no level lies beyond the highest degree
+        layers = _layers(neighbours)
+        n = len(neighbours)
+        layer, place = np.zeros(n, int), np.zeros(n, int)
+        for q, atoms in enumerate(layers):
+            layer[atoms], place[atoms] = q, np.arange(len(atoms))
+        self.n, self.sizes = n, [len(atoms) for atoms in layers]
+        self.alternant = bool(np.all(layer[i] != layer[j]))
+        self.forward = layer[i] <= layer[j]  # edges are stored from the lower shell to the upper one
+        low = np.where(self.forward, i, j)
+        high = np.where(self.forward, j, i)
+        value = np.where(self.forward, -phase, -np.conj(phase))
+        self.inside, self.across, self.links = [], [], []
+        order = np.argsort(layer[low], kind="stable")
+        bounds = np.searchsorted(layer[low][order], np.arange(len(layers) + 1))
+        for q, size in enumerate(self.sizes):
+            mine = order[bounds[q] : bounds[q + 1]]
+            same = layer[high[mine]] == q
+            here, up = mine[same], mine[~same]
+            block = np.zeros((size, size), phase.dtype)
+            np.add.at(block, (place[low[here]], place[high[here]]), value[here])
+            self.inside.append((here, place[low[here]], place[high[here]], block + np.conj(block.T)))
+            a, b, v = place[low[up]], place[high[up]], value[up]
+            self.across.append((up, a, b))
+            if q + 1 < len(layers):  # bonds of each atom of the next shell with this one, padded with zeros
+                rank = np.zeros(len(b), int)
+                seen: Counter = Counter()
+                for e, atom in enumerate(b.tolist()):
+                    rank[e] = seen[atom]
+                    seen[atom] += 1
+                index = np.zeros((rank.max() + 1, self.sizes[q + 1]), int)
+                weight = np.zeros(index.shape, phase.dtype)
+                index[rank, b], weight[rank, b] = a, v
+                self.links.append((index, weight))
+
+    def solve(self, mu: float) -> tuple[float, np.ndarray]:
+        """Electrons, and the density matrix element of each edge for one spin."""
+        z, residues = _fermi_poles((self.reach + abs(mu)) / self.kT)
+        z = z * self.kT
+        complex_needed = not self.alternant or np.iscomplexobj(self.inside[0][3])
+        room = sum(s * s for s in self.sizes) * (16 if complex_needed else 8)
+        step = max(1, int(SOLVER_MEMORY_BYTES // room))
+        electrons, element = float(self.n), np.zeros(len(self.forward), self.inside[0][3].dtype)
+        for first in range(0, len(z), step):
+            part = slice(first, first + step)
+            trace, pairs = self._resolvent(mu, z[part], residues[part])
+            electrons -= 4 * self.kT * trace
+            element -= self.kT * pairs
+        return electrons, np.where(self.forward, element, np.conj(element))
+
+    def _resolvent(self, mu, z, residues):
+        def right(g, link):  # g @ H(shell, next shell)
+            return sum(g[:, :, index] * weight for index, weight in zip(*link, strict=True))
+
+        def left(g, link):  # H(next shell, shell) @ g
+            return sum(g[:, index, :] * np.conj(weight)[:, None] for index, weight in zip(*link, strict=True))
+
+        # An alternant network at mu = 0: scaling one sublattice by i turns H - iz into a matrix that
+        # is Hermitian, and real where H is, with -z and +z on the diagonal of the two sublattices.
+        # The elements between bonded atoms do not change.
+        real = self.alternant and mu == 0
+        kept, previous = [], None
+        for q, (_, _, _, block) in enumerate(self.inside):
+            diagonal = (z if q % 2 else -z) if real else -mu - 1j * z
+            matrix = block + diagonal[:, None, None] * np.eye(len(block))
+            if q:
+                matrix = matrix - left(right(previous, self.links[q - 1]), self.links[q - 1])
+            previous = np.linalg.inv(matrix)
+            kept.append(previous)
+
+        trace, pairs = 0.0, np.zeros(len(self.forward), self.inside[0][3].dtype)
+        real_h = not np.iscomplexobj(pairs)
+
+        def add(edges, one, other):  # G(z) + G(z)^dagger; both are symmetric when H is real
+            total = residues @ (one + np.conj(other))
+            pairs[edges] = total.real if real_h else total
+
+        g = None
+        for q in reversed(range(len(self.sizes))):
+            if g is None:
+                g = kept.pop()
+            else:
+                edges, a, b = self.across[q]
+                alone = kept.pop()
+                out, back = right(alone, self.links[q]), left(alone, self.links[q])
+                product = out @ g
+                add(edges, -product[:, a, b], -np.einsum("pek,pke->pe", g[:, b, :], back[:, :, a]))
+                g = alone + product @ back
+            edges, a, b, _ = self.inside[q]
+            if len(edges):
+                add(edges, g[:, a, b], g[:, b, a])
+            if not real:
+                trace += float(residues @ np.einsum("pkk->p", g).real)
+        return trace, pairs
+
+
 def huckel_bond_orders(
     n: int,
     edges: list[tuple[int, int]],
@@ -149,6 +295,7 @@ def huckel_bond_orders(
         neighbours[i].append(j)
         neighbours[j].append(i)
 
+    layered = []  # (weight, solver, edge numbers, phases) of the blocks too large for ``states``
     states = []  # (weight, energies, vectors, edge numbers, i, j, phases)
     block_of = np.zeros(n, int)
     blocks = _components(n, neighbours)
@@ -168,6 +315,10 @@ def huckel_bond_orders(
             phase = np.exp(2j * np.pi * (r @ (np.array(k) / mesh)))
             if np.allclose(phase.imag, 0, atol=1e-12):
                 phase = phase.real
+            if len(part) > DENSE_LIMIT:
+                near = [[int(local[q]) for q in neighbours[p]] for p in part]
+                layered.append((weight, _LayeredBlock(near, i, j, phase, kT), numbers, phase))
+                continue
             h = np.zeros((len(part), len(part)), phase.dtype)
             np.add.at(h, (i, j), -phase)
             np.add.at(h, (j, i), -np.conj(phase))
@@ -177,14 +328,36 @@ def huckel_bond_orders(
     def filling(mu):
         return [1 / (1 + np.exp(np.clip((s[1] - mu) / kT, -700, 700))) for s in states]
 
-    low, high = -4.0, 4.0
-    for _ in range(100):
-        mu = (low + high) / 2
-        electrons = 2 * sum(s[0] * f.sum() for s, f in zip(states, filling(mu), strict=True))
-        if abs(electrons - n) < 1e-11 * n:
-            break
-        low, high = (mu, high) if electrons < n else (low, mu)
     order = np.zeros(len(edges))
+    if layered:
+        from scipy.optimize import brentq
+
+        found: dict[float, list[np.ndarray]] = {}
+
+        def excess(mu):
+            results = [solver.solve(mu) for _, solver, _, _ in layered]
+            found[mu] = [element for _, element in results]
+            electrons = 2 * sum(s[0] * f.sum() for s, f in zip(states, filling(mu), strict=True))
+            return electrons + sum(s[0] * count for s, (count, _) in zip(layered, results, strict=True)) - n
+
+        mu, at_zero = 0.0, excess(0.0)  # an alternant molecule stops here
+        if abs(at_zero) > 1e-9 * n:
+            side = -math.copysign(0.02, at_zero)
+            while excess(side) * at_zero > 0:
+                mu, side = side, 2 * side
+            mu = brentq(excess, mu, side, xtol=1e-9)
+            if mu not in found:
+                excess(mu)
+        for (weight, _, numbers, phase), element in zip(layered, found[mu], strict=True):
+            order[numbers] += 2 * weight * np.real(element * np.conj(phase))
+    else:
+        low, high = -4.0, 4.0
+        for _ in range(100):
+            mu = (low + high) / 2
+            electrons = 2 * sum(s[0] * f.sum() for s, f in zip(states, filling(mu), strict=True))
+            if abs(electrons - n) < 1e-11 * n:
+                break
+            low, high = (mu, high) if electrons < n else (low, mu)
     for (weight, _, v, numbers, i, j, phase), f in zip(states, filling(mu), strict=True):
         order[numbers] += 2 * weight * np.real(np.einsum("ek,k,ek->e", v[i], f, np.conj(v[j])) * np.conj(phase))
     return order
