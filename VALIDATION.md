@@ -11,7 +11,7 @@
 - **Known limitations of 0.3.2:**
   - Impropers centred on atoms of a grafted molecule are written by LEaP and can still depend on the atom order of the molecule.
   - Charges around a carboxylate are under revision in two cases. In periodic cells and ribbons shorter than about 2.5 nm they change slightly with the choice of the cell (up to 0.002 e per atom in the ribbons tested). On sheets that also carry a phenol, ether, lactone or lactol, 0.02 to 0.04 e goes to the ring carbon that bears the carboxylate, which the fit had left out.
-- **Ribbons** (sheets periodic along one axis) had no vacuum on their free side in 0.3.1 and earlier: in GROMACS, OpenMM and LAMMPS files the two edges overlapped. The builder now leaves the `vacuum` of the recipe (40 Å) there, and the export refuses a ribbon closer than 3 Å to its image. Build old ribbon models again.
+- **Ribbons** (sheets periodic along one axis) had no vacuum on their free side in 0.2.0 to 0.3.1: in GROMACS, OpenMM and LAMMPS files the two edges overlapped. The builder now leaves the `vacuum` of the recipe (40 Å) there, and the export refuses a ribbon closer than 3 Å to its image. Build old ribbon models again.
 - On Linux/x86-64 (measured on 0.3.1), three tests that compare hashes of serialized coordinates recorded on macOS/arm64 fail (`test_same_seed_models_keep_baseline_serialized_hash`).
 - End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies the Amber topology, `PROVENANCE.json` and `preset == "gaff2_v3.0.1"`.
 
