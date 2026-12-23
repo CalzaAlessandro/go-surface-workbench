@@ -62,8 +62,10 @@ def dynamics_advice(periodic: bool, net_charge: float = 0.0, ribbon: bool = Fals
         lines.append(f"Net charge     : {net_charge:+.0f} e; add counter-ions (--solvate does this)")
     if ribbon:
         lines += [
-            "Engine         : GROMACS or OpenMM. sander, pmemd and pmemd.cuda cannot run a covalently periodic",
-            "                 ribbon as written, and --pmemd-periodic has been tested on sheets only",
+            "Engine         : GROMACS or OpenMM (full flexibility). sander, pmemd and pmemd.cuda cannot run a",
+            "                 covalently periodic ribbon as written",
+            "pmemd.cuda     : --pmemd-periodic strip holds the atoms at the cell boundary, interior flexible (the",
+            "                 ribbon cannot roll); the repeat must be at least 30 A (cut 9)",
             "GROMACS        : periodic-molecules=yes, pcoupl=C-rescale, pcoupltype=semiisotropic, vdw-modifier=None,",
             "                 DispCorr=EnerPres, rcoulomb=rvdw=1.2, constraints=h-bonds, dt=0.002",
             "Cell           : compressibility = 0 4.5e-5 (only z responds). The free in-plane edge is water, so z",

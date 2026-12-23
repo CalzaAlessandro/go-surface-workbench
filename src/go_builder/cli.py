@@ -37,6 +37,7 @@ STAGES = (
     "alignment",
     "decompose",
     "graft-template",
+    "solvate",
     "run",
 )
 
@@ -62,16 +63,17 @@ def _check_solvent_template_arguments(args: argparse.Namespace) -> None:
         raise ValueError("--include-decomp and --salt-molar require --write-solvent-templates")
 
 
-def _add_solvation_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--solvate",
-        action="store_true",
-        help="Also write a solvated, neutralized system under solvated/ (needs AmberTools; the dry system is kept)",
-    )
+def _add_solvation_arguments(parser: argparse.ArgumentParser, *, optional: bool = True) -> None:
+    if optional:
+        parser.add_argument(
+            "--solvate",
+            action="store_true",
+            help="Also write a solvated, neutralized system under solvated/ (needs AmberTools; the dry system is kept)",
+        )
     parser.add_argument(
         "--water",
         choices=("opc", "tip3p", "tip4pew"),
-        help="Water model for --solvate, with its matched Na+/Cl- (default: opc; tip4pew is TIP4P-Ew)",
+        help="Water model, with its matched Na+/Cl- (default: opc; tip4pew is TIP4P-Ew)",
     )
     size = parser.add_mutually_exclusive_group()
     size.add_argument(
@@ -94,7 +96,7 @@ def _add_solvation_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--pmemd-periodic",
         choices=("strip", "rigid"),
-        help="Periodic sheet only: also write pmemd.cuda inputs. strip holds the atoms at the cell boundary and "
+        help="Periodic sheet or ribbon: also write pmemd.cuda inputs. strip holds the atoms at the cell boundary and "
         "leaves the interior flexible; rigid (fallback) holds the whole sheet. Raises z if pmemd.cuda needs it",
     )
 
@@ -146,40 +148,46 @@ def _solvation_request(args: argparse.Namespace, model: dict) -> dict | None:
     return request
 
 
-def _add_solvated_system(result: dict, output_dir: Path, request: dict, pmemd_periodic: str | None = None) -> dict:
+def _write_solvated_advice(solvated: dict, directory: Path) -> None:
     from .recommend import dynamics_advice
-    from .solvate import solvate_amber
 
-    output_dir = Path(output_dir).resolve()
-    result["solvated"] = solvate_amber(
-        result["topology"], result["coordinates"], output_dir / "solvated", **request
-    )
-    axes = result["solvated"]["periodic_axes"]
-    advice = dynamics_advice(bool(axes), ribbon=len(axes) == 1)
-    result["solvated"]["recommended"] = advice
-    (output_dir / "solvated" / "RECOMMENDED_SETTINGS.txt").write_text(
+    axes = solvated["periodic_axes"]
+    solvated["recommended"] = dynamics_advice(bool(axes), ribbon=len(axes) == 1)
+    (Path(directory) / "RECOMMENDED_SETTINGS.txt").write_text(
         "\n".join(
             [
                 "Recommended settings (advice only)",
-                *advice,
-                f"Box limits: {result['solvated']['engine_limits']}",
-                *result["solvated"]["notes"],
-                *result["solvated"]["warnings"],
+                *solvated["recommended"],
+                f"Box limits: {solvated['engine_limits']}",
+                *solvated["notes"],
+                *solvated["warnings"],
             ]
         )
         + "\n"
     )
-    if pmemd_periodic:
-        from .pmemd_periodic import write_pmemd_periodic_inputs
 
-        files = result["solvated"]["files"]
-        result["pmemd_periodic"] = write_pmemd_periodic_inputs(
-            files["prmtop"],
-            files["inpcrd"],
-            result["atom_count"],
-            output_dir / "solvated" / f"pmemd_{pmemd_periodic}",
-            mode=pmemd_periodic,
-            cut=request["pmemd_cut"],
+
+def _write_pmemd_periodic(solvated: dict, sheet_atoms: int, directory: Path, mode: str) -> dict:
+    from .pmemd_periodic import write_pmemd_periodic_inputs
+    from .solvate import PMEMD_CUT_ANGSTROM
+
+    files = solvated["files"]
+    return write_pmemd_periodic_inputs(
+        files["prmtop"], files["inpcrd"], sheet_atoms, Path(directory) / f"pmemd_{mode}", mode=mode,
+        cut=PMEMD_CUT_ANGSTROM,
+    )
+
+
+def _add_solvated_system(result: dict, output_dir: Path, request: dict, pmemd_periodic: str | None = None) -> dict:
+    from .solvate import solvate_amber
+
+    output_dir = Path(output_dir).resolve()
+    solvated = solvate_amber(result["topology"], result["coordinates"], output_dir / "solvated", **request)
+    result["solvated"] = solvated
+    _write_solvated_advice(solvated, output_dir / "solvated")
+    if pmemd_periodic:
+        result["pmemd_periodic"] = _write_pmemd_periodic(
+            solvated, result["atom_count"], output_dir / "solvated", pmemd_periodic
         )
     (output_dir / "manifest.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     return result
@@ -741,6 +749,16 @@ def parser_for(stage: str) -> argparse.ArgumentParser:
         )
         parser.add_argument("--no-defaults", action="store_true", help="Use only the template's own groups")
         parser.add_argument("--masks", type=Path, help="masks.json of `complex`: rewrite it in the new numbering")
+    elif stage == "solvate":
+        parser.add_argument("--topology", required=True, type=Path, help="Dry Amber prmtop (sheet or complex)")
+        parser.add_argument(
+            "--coordinates", required=True, type=Path,
+            help="Matching restart, built or relaxed; a periodic cell is taken from here",
+        )
+        parser.add_argument("--output-dir", required=True, type=Path)
+        _add_solvation_arguments(parser, optional=False)
+        parser.add_argument("--ion-seed", type=int, default=0, help="Seed for the ion positions (default: 0)")
+        parser.add_argument("--tleap", default="tleap")
     elif stage == "check":
         parser.add_argument("--model", required=True, type=Path)
         parser.add_argument(
@@ -1990,7 +2008,30 @@ def _update_preset_provenance(provenance: dict, recipe: dict, model: dict) -> di
     return provenance
 
 
+def _solvate(args: argparse.Namespace) -> dict:
+    """Water and ions around a system that already has its Amber files."""
+    from .solvate import DEFAULT_ION_MOLAR, solvate_existing
+
+    result = solvate_existing(
+        args.topology, args.coordinates, args.output_dir, water=args.water or "opc", buffer=args.buffer, box=args.box,
+        ion_molar=DEFAULT_ION_MOLAR if args.ion_conc is None else args.ion_conc,
+        pmemd_periodic=args.pmemd_periodic, seed=args.ion_seed, tleap=args.tleap,
+    )
+    _write_solvated_advice(result, args.output_dir)
+    if args.pmemd_periodic:
+        result["pmemd_periodic"] = _write_pmemd_periodic(
+            result, result["n_periodic_atoms"], args.output_dir, args.pmemd_periodic
+        )
+    (args.output_dir / "solvation.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+    return {
+        "status": "SOLVATED", **result, "solvated_topology": result["files"]["prmtop"],
+        "solvated_coordinates": result["files"]["inpcrd"], "output_dir": str(args.output_dir),
+    }
+
+
 def _dispatch(stage: str, args: argparse.Namespace) -> dict:
+    if stage == "solvate":
+        return _solvate(args)
     if stage == "alignment":
         from .alignment import patch_inputs
 
