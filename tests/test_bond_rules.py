@@ -117,6 +117,144 @@ def test_winding_ignores_faces_crossed_by_finite_networks():
     assert huckel_bond_orders(6, ring, images, (9.0, 9.0)) == pytest.approx(huckel_bond_orders(6, ring), abs=1e-12)
 
 
+def _both_solvers(monkeypatch, n, edges, images=None, lengths=(), kT=0.05):
+    """Bond orders by diagonalization and by layers, whatever the size of the network."""
+    monkeypatch.setattr(bond_rules, "DENSE_LIMIT", 10**9)
+    dense = huckel_bond_orders(n, edges, images, lengths, kT=kT)
+    monkeypatch.setattr(bond_rules, "DENSE_LIMIT", 0)
+    return dense, huckel_bond_orders(n, edges, images, lengths, kT=kT)
+
+
+R0_PER_ORDER = 0.2194266  # A, the slope of the rule
+SPARSE_CASES = {
+    "zigzag_and_armchair_flake": {"nx": 9, "ny": 14},
+    "hexagonal_zigzag_flake": {"diameter_nm": 4.5, "shape": "hexagonal", "edge_type": "zigzag"},
+    "graphene": {"nx": 12, "ny": 12, "pbc": [True, True, False]},
+    "narrow_cell": {"nx": 2, "ny": 4, "pbc": [True, True, False]},
+    "ribbon_x": {"nx": 6, "ny": 8, "pbc": [True, False, False]},
+    "ribbon_y": {"nx": 8, "ny": 6, "pbc": [False, True, False]},
+    "holes": {"nx": 14, "ny": 14, "seed": 2, "holes": {"distribution": "mixed", "percent_vacancies": 8.0}},
+    "periodic_holes": {"nx": 10, "ny": 12, "pbc": [True, True, False], "seed": 1, "holes": [{"size": 13, "seed_atom": 200}],
+                       "groups": {"OH": 9, "epoxide": 5}},
+    "islands": {"nx": 14, "ny": 14, "pbc": [True, True, False], "seed": 4, "groups": {"OH": 40, "epoxide": 30},
+                "placement": {"mode": "island", "n_islands": 2}},
+    "random": {"nx": 12, "ny": 12, "seed": 5, "groups": {"OH": 40, "epoxide": 20, "carbonyl": 5},
+               "placement": {"mode": "random"}},
+    "highly_oxidised": {"nx": 12, "ny": 12, "pbc": [True, True, False], "seed": 6,
+                        "composition": {"o_over_c": 0.45, "priority": ["OH", "epoxide"]}},
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", SPARSE_CASES)
+def test_layered_solver_equals_diagonalization_on_sheets(case, monkeypatch):
+    calls = []
+    solve = bond_rules.huckel_bond_orders
+    monkeypatch.setattr(bond_rules, "huckel_bond_orders", lambda *a, kT: calls.append((*a, kT)) or solve(*a, kT=kT))
+    recipe = {"pbc": [False] * 3, "seed": 0, "clar": False, **SPARSE_CASES[case]}
+    build_v3_parmed_structure(build_sheet(recipe), preset=PRESET, allow_finite=True)
+    assert calls and sum(len(c[1]) for c in calls)
+    for call in calls:
+        dense, layered = _both_solvers(monkeypatch, *call)
+        assert np.abs(dense - layered).max() * R0_PER_ORDER < 1e-9
+
+
+def _honeycomb(nx, ny, missing=(), extra=()):
+    """Open honeycomb of 4 nx ny atoms, less some atoms, plus some bonds."""
+    def site(p, q, s):
+        return 4 * (p * ny + q) + s
+
+    edges = [(site(p, q, s), site(p, q, s + 1)) for p in range(nx) for q in range(ny) for s in range(3)]
+    edges += [(site(p, q, 1), site(p, q - 1, 2)) for p in range(nx) for q in range(1, ny)]
+    edges += [(site(p, q, 3), site(p + 1, q + d, 0)) for p in range(nx - 1) for q in range(ny) for d in (0, 1) if q + d < ny]
+    kept = [i for i in range(4 * nx * ny) if i not in missing]
+    new = {i: k for k, i in enumerate(kept)}
+    return len(kept), [(new[i], new[j]) for i, j in [*edges, *extra] if i in new and j in new]
+
+
+@pytest.mark.parametrize("name,n,edges", [
+    ("odd number of carbons", *_honeycomb(6, 9, missing=(100,))),
+    ("many radicals on one sublattice", *_honeycomb(6, 9, missing=range(41, 200, 12))),
+    ("one five-membered ring", *_honeycomb(6, 9, extra=[(100, 102)])),
+    ("odd rings and odd number", *_honeycomb(6, 9, missing=(13,), extra=[(100, 102), (60, 62), (140, 143)])),
+    ("one atom beside a dimer", 3, [(1, 2)]),
+    ("allyl, dimer and a lone atom", 6, [(0, 1), (1, 2), (4, 5)]),
+    ("five-membered ring", 5, [(i, (i + 1) % 5) for i in range(5)]),
+    ("triangle and a chain", 10, [(0, 1), (1, 2), (2, 0), *((i, i + 1) for i in range(3, 9))]),
+])  # fmt: skip
+@pytest.mark.parametrize("kT", [0.05, 0.01])
+def test_layered_solver_on_difficult_networks(name, n, edges, kT, monkeypatch):
+    dense, layered = _both_solvers(monkeypatch, n, edges, kT=kT)
+    assert np.abs(dense - layered).max() * R0_PER_ORDER < 1e-8, name
+
+
+def test_large_and_small_networks_of_one_molecule_share_the_chemical_potential(monkeypatch):
+    """A five-membered ring beside a sheet: only the sheet is above the limit, and the sheet alone would have mu = 0."""
+    n, edges = _honeycomb(6, 9)
+    edges += [(n + i, n + (i + 1) % 5) for i in range(5)]
+    dense, _ = _both_solvers(monkeypatch, n + 5, edges)
+    monkeypatch.setattr(bond_rules, "DENSE_LIMIT", 100)
+    assert np.abs(huckel_bond_orders(n + 5, edges) - dense).max() * R0_PER_ORDER < 1e-8
+    alone = huckel_bond_orders(n, edges[:-5])
+    assert np.abs(alone - dense[:-5]).max() * R0_PER_ORDER > 1e-7
+
+
+def test_two_sheets_in_one_box_do_not_see_each_other_above_the_limit(monkeypatch):
+    monkeypatch.setattr(bond_rules, "DENSE_LIMIT", 50)
+    one, two = _sheet(5, 5, False, OH=2), _sheet(4, 6, False, epoxide=2)
+    both = deepcopy(one)
+    n = max(a["id"] for a in one["atoms"])
+    both["cell"] = [[60, 0, 0], [0, 60, 0], [0, 0, 40.0]]
+    for a in two["atoms"]:
+        x, y, z = a["position"]
+        both["atoms"].append({**deepcopy(a), "id": a["id"] + n, "resid": a["resid"] + 999, "position": [x, y, z + 15]})
+    both["bonds"] += [{**b, "a": b["a"] + n, "b": b["b"] + n} for b in two["bonds"]]
+    both["metadata"] = {}
+    together, _ = _bonds(both)
+    expected = _bonds(one)[0] | {frozenset(i + n for i in k): v for k, v in _bonds(two)[0].items()}
+    _close(expected, together)
+
+
+def test_layered_solver_does_not_depend_on_atom_order(monkeypatch):
+    monkeypatch.setattr(bond_rules, "DENSE_LIMIT", 0)
+    n, edges = _honeycomb(7, 9, missing=(13, 90), extra=[(100, 102)])
+    new = np.random.default_rng(8).permutation(n)
+    shuffled = np.random.default_rng(9).permutation(len(edges))
+    moved = huckel_bond_orders(n, [(int(new[edges[e][1]]), int(new[edges[e][0]])) for e in shuffled])
+    reference = huckel_bond_orders(n, edges)
+    assert np.abs(moved - reference[shuffled]).max() * R0_PER_ORDER < 1e-8
+    assert np.array_equal(reference, huckel_bond_orders(n, edges))
+
+
+def test_small_networks_are_diagonalized(monkeypatch):
+    monkeypatch.setattr(bond_rules, "_LayeredBlock", None)
+    n, edges = _honeycomb(10, 25)
+    assert n == bond_rules.DENSE_LIMIT == 1000
+    huckel_bond_orders(n, edges)
+    with pytest.raises(TypeError):
+        huckel_bond_orders(n + 1, [*edges, (n - 1, n)])
+
+
+def test_large_sheet_needs_no_dense_matrix(monkeypatch):
+    """Exact values on 5,000 carbons, with every matrix far smaller than the network."""
+    sizes = []
+    invert = np.linalg.inv
+    monkeypatch.setattr(np.linalg, "inv", lambda m: sizes.append(m.shape[-1]) or invert(m))
+    monkeypatch.setattr(np.linalg, "eigh", lambda m, _f=np.linalg.eigh: sizes.append(m.shape[-1]) or _f(m))
+    n, edges = _honeycomb(25, 50)
+    order = huckel_bond_orders(n, edges)
+    assert n == 5000 and max(sizes) < 150
+    middle = edges.index((4 * (12 * 50 + 25), 4 * (12 * 50 + 25) + 1))
+    assert order[middle] == pytest.approx(0.52487, abs=2e-3)
+
+
+@pytest.mark.parametrize("reach", [0.5, 30, 48, 60, 80, 300, 1000])
+def test_poles_give_the_fermi_function(reach):
+    z, r = bond_rules._fermi_poles(reach)
+    x = np.linspace(-reach, reach, 4001)
+    found = 0.5 - (r * 2 * x[:, None] / (x[:, None] ** 2 + z**2)).sum(1)
+    assert np.abs(found - 1 / (1 + np.exp(np.clip(x, -700, 700)))).max() < 1e-10
+
+
 def test_no_aromatic_bond_left():
     elements, types = ["C", "C", "O", "H"], ["g6", "g6", "gm", "gw"]
     terms = bond_rules.bond_adjustments(elements, types, [(0, 1, (0, 0, 0)), (1, 2, (0, 0, 0)), (2, 3, (0, 0, 0))],
