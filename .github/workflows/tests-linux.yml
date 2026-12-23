@@ -1,0 +1,32 @@
+name: Tests (Linux)
+
+'on':
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # The regression baselines come from macOS/arm64. This run shows what else depends on the platform.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: '3.12'
+
+      - name: Install dependencies from lockfile
+        run: uv sync --frozen --group engines
+
+      - name: Check that OpenMM is available
+        run: uv run --frozen --group engines python -c "import openmm; print(openmm.__version__)"
+
+      - name: Run unit test suite
+        run: uv run --frozen --group engines pytest -q
