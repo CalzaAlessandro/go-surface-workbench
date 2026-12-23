@@ -687,6 +687,14 @@ export with periodic bonded forces for a mobile infinite sheet. The
 `--pmemd-periodic` workaround below freezes boundary atoms and changes
 the physical system. PDB coordinates alone do not preserve image shifts.
 
+The OpenMM and LAMMPS exports that start from Amber files are for finite
+molecules. They refuse a sheet bonded to its own images (use `--model`) and
+molecules cut by the cell. The LAMMPS one also refuses systems in water. The
+OpenMM XML has no constraints, so its water is flexible (`water_notice`): for
+rigid water load the prmtop with `openmm.app.AmberPrmtopFile`. The GROMACS
+export accepts a periodic sheet and says in its manifest when
+`periodic-molecules = yes` is needed.
+
 ### Explicit Solvent (`--solvate`)
 
 ```bash
@@ -858,7 +866,8 @@ uv run python 04_prepare_docking_receptor.py \
 For REGOX models, use `--receptor-mask ':1-628'`. Freshly generated topologies may
 differ in numbering: inspect masks produced by script 03. NetCDF trajectories can be
 sampled with `--frame N` (1-based). The receptor mask must encompass the entire covalent
-sheet and any attached grafts.
+sheet and any attached grafts. Distance masks (`<:`, `>@`) are refused when the
+coordinates have a cell, because the result would depend on the stored images.
 
 Script 04 stitches finite flake images across boundaries following explicit bonds while
 preserving out-of-plane corrugations. It outputs `receptor.parm7`, `receptor.rst7`,

@@ -84,10 +84,10 @@ uv run python 14_import_pose.py --pose docked.sdf --model 1 \
 
 - **Formats:** PDBQT (Vina, QuickVina), `.dlg` (AutoDock 4, AutoDock-GPU), SDF and `.sd` (smina, GNINA, rDock,
   WATVina), MOL2 (DOCK 6), PDB (PatchDock, FireDock and others). `--model` is the position in the file; AutoDock 4 does not sort its runs by energy.
-- **Matching:** by atom names if the bonds agree with them, otherwise by the molecular graph. An equivalence that
+- **Matching:** by atom names if the bonds drawn in the file agree with them, otherwise by the molecular graph. An equivalence that
   would exchange atoms with different charges or types is refused.
-- **Hydrogens** of the pose are kept. Missing ones are placed from the reference geometry around each atom.
-  Methyl and hydroxyl groups then have the torsion of the reference (`hydrogens_placed_with_free_torsion`):
+- **Hydrogens** of the pose are kept. Missing ones are placed from the reference geometry around each atom and
+  around the hydrogens the pose has. Methyl and hydroxyl groups with none in the pose have the torsion of the reference (`hydrogens_placed_with_free_torsion`):
   minimize before MD.
 - **Receptor in the pose file:** give `--boxes`. The receptor is recognized, and if the program moved it, the whole
   pose is brought back by superposition. A different receptor is refused.
@@ -179,7 +179,8 @@ cd gbsa && MMPBSA.py -O -i solvent_templates/mmpbsa_gb2.in -o gb.dat \
 ```
 
 Each frame has the molecule at the centre and at least 40 Å of sheet beyond the edge of the molecule on every
-side (`--reach`), in every frame. Water, ions and other molecules are removed, whatever their names. A warning
+side (`--reach`), in every frame. The times of the trajectory are kept. Every frame needs an orthogonal cell, and
+the GB radii must be those named in the topology. Water, ions and other molecules are removed, whatever their names. A warning
 counts the frames in which the molecule has left the sheet. Only differences have meaning: the bonded terms of the sheet are zero in these
 files. MM/GBSA of ribbons is not supported.
 

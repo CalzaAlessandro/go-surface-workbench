@@ -1819,6 +1819,42 @@ def _widen_finite_gro_box(gro_path, coordinates):
     return [float(v) for v in lines[-1].split()]
 
 
+def _covalent_periodicity(structure):
+    """Axes along which a loaded system is bonded to its own images, and whether any bond crosses the cell."""
+    if structure.box is None or not structure.bonds:
+        return [], False
+    import parmed as pmd
+
+    from .solvate import covalent_repeats
+
+    vectors = pmd.geometry.box_lengths_and_angles_to_vectors(*structure.box).value_in_unit(pmd.unit.angstroms)
+    fractional = np.asarray(structure.coordinates, dtype=float) @ np.linalg.inv(np.asarray(vectors, dtype=float))
+    pairs = np.array([(b.atom1.idx, b.atom2.idx) for b in structure.bonds])
+    crossing = np.rint(fractional[pairs[:, 1]] - fractional[pairs[:, 0]]).any()
+    if not crossing:
+        return [], False
+    return covalent_repeats(fractional, pairs.tolist(), np.ones(3))[0], True
+
+
+def _require_whole_molecules(structure, target):
+    """Refuse bonds across the cell for a format written with distances in open space."""
+    axes, crossing = _covalent_periodicity(structure)
+    if axes:
+        raise ValueError(
+            f"The system is bonded to its own images along {', '.join('xyz'[k] for k in axes)}; the {target} export "
+            "from Amber files is for finite molecules. Export a periodic sheet from its model with --model model.json"
+        )
+    if crossing:
+        raise ValueError(
+            f"Some bonds cross the cell, and the {target} export from Amber files takes distances as stored; "
+            "make the molecules whole first (for example with cpptraj autoimage)"
+        )
+
+
+def _count_waters(structure):
+    return sum(sorted(a.atomic_number for a in r.atoms if a.atomic_number) == [1, 1, 8] for r in structure.residues)
+
+
 def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, model=None):
     """Convert the same complete Amber parameterization with ParmEd.
 
@@ -1852,6 +1888,7 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
     _verify_supported_amber_terms(
         structure, target="GROMACS", allow_explicit_exclusions=False
     )
+    periodic_axes, _ = _covalent_periodicity(structure)
     import parmed as pmd
 
     converted = pmd.gromacs.GromacsTopologyFile.from_structure(structure)
@@ -1913,7 +1950,12 @@ def export_gromacs(topology, coordinates, output_prefix, *, overwrite=False, mod
                 charge_model=upstream["charge_model"],
                 atom_count=len(structure.atoms),
                 bond_count=len(structure.bonds),
-                periodic_molecules="no (finite covalent topology only)",
+                periodic_molecules=(
+                    f"yes: the sheet is bonded to its images along {' and '.join('xyz'[k] for k in periodic_axes)}; "
+                    "set periodic-molecules = yes in every .mdp file"
+                    if periodic_axes
+                    else "no (finite covalent topology only)"
+                ),
                 gbsa_note="GB radii/screens remain in source Amber topology; standard GROMACS export does not transfer these fields",
                 engine_sources=ENGINE_SOURCES,
             )
@@ -2716,6 +2758,8 @@ def export_openmm(
     structure, top_sha, crd_sha = _load_amber_with_digests(topology, coordinates)
     if not structure.atoms:
         raise ValueError("Amber topology contains no atoms")
+    _require_whole_molecules(structure, "OpenMM")
+    waters = _count_waters(structure)
     upstream = _link_upstream_provenance(
         topology, coordinates, top_sha=top_sha, crd_sha=crd_sha
     )
@@ -2786,6 +2830,15 @@ def export_openmm(
                 "torsion_count": counts["torsions"],
                 "exception_count": counts["exceptions"],
                 "periodic_policy": "finite solute unless solvated/boxed PME prmtop supplied",
+                **(
+                    {
+                        "water_notice": f"The XML has no constraints: its {waters} waters are flexible, unlike the rigid "
+                        "water of the published models. For dynamics load the prmtop with openmm.app.AmberPrmtopFile "
+                        "and rigidWater=True."
+                    }
+                    if waters
+                    else {}
+                ),
                 "gbsa_note": "Standard explicit NonbondedForce XML does not include implicit GBSA force; source prmtop holds GB radii",
                 "engine_sources": ENGINE_SOURCES,
             }

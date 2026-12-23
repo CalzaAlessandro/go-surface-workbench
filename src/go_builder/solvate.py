@@ -430,23 +430,36 @@ def _water_itp(water, water_template, sodium_template, chloride_template):
     return types, "\n".join(lines) + "\n"
 
 
+# Atoms and parameters of each bonded term, for the comparison of molecules with the same names.
+_TERMS = {
+    "bonds": (2, ("k", "req")),
+    "angles": (3, ("k", "theteq")),
+    "dihedrals": (4, ("phi_k", "per", "phase", "scee", "scnb")),
+    "impropers": (4, ("psi_k", "psi_eq")),
+}
+
+
 def _molecule_types(structure):
     """First atom of each molecule type, in the order ParmEd writes them; None if equal names hide other terms.
 
     ParmEd writes one ``[ moleculetype ]`` for molecules with the same names, charges and Lennard-Jones terms,
-    without comparing their bonds and angles.
+    without comparing their bonded terms.
     """
     groups = structure.split()
     firsts: dict[int, int] = {}
     for atom in structure.atoms:
         firsts.setdefault(atom.marked - 1, atom.idx)
     terms: dict[int, list] = {number: [] for number in firsts}
-    for kind in ("bonds", "angles"):
+    for kind, (size, names) in _TERMS.items():
         for term in getattr(structure, kind):
             number = term.atom1.marked - 1
-            ids = [getattr(term, f"atom{n}").idx - firsts[number] for n in range(1, 3 if kind == "bonds" else 4)]
-            size = term.type.req if kind == "bonds" else term.type.theteq
-            terms[number].append((*min(ids, ids[::-1]), round(term.type.k, 6), round(size, 6)))
+            ids = [getattr(term, f"atom{n}").idx - firsts[number] for n in range(1, size + 1)]
+            improper = kind == "impropers" or getattr(term, "improper", False)
+            if not improper:  # the order of an improper carries meaning
+                ids = min(ids, ids[::-1])
+            flags = (improper, getattr(term, "ignore_end", False))
+            for value in term.type if isinstance(term.type, list) else [term.type]:
+                terms[number].append((kind, *ids, *flags, *(round(float(getattr(value, n)), 6) for n in names)))
     for _, members in groups:
         if len({tuple(sorted(terms[number])) for number in members}) != 1:
             return None
@@ -609,6 +622,7 @@ def solvate_amber(
     """Write a solvated Amber topology (and the GROMACS equivalent) next to the dry system."""
     import parmed as pmd
 
+    from .complexes import require_standard_exclusions
     from .topology import _verify_standard_lorentz_berthelot_lj
 
     validate_solvation_request(water, buffer, box, ion_molar)
@@ -620,6 +634,7 @@ def solvate_amber(
     # Coordinates with other periodic images of the same atoms, or those of the file.
     solute_xyz = stored_xyz if solute_xyz is None else np.asarray(solute_xyz, dtype=float)
     _verify_standard_lorentz_berthelot_lj(dry, target="solvated")
+    require_standard_exclusions(dry)
     solute = dry.copy(pmd.Structure)
     # A finite flake is recentered in a new solvent box. A periodic sheet
     # already has covalent bonds to its images, so its xy repeat is fixed.
@@ -899,6 +914,7 @@ def restore_solute(topology, solvated_topology, solvated_coordinates, output_dir
     """
     import parmed as pmd
 
+    from .complexes import require_standard_exclusions
     from .topology import _verify_standard_lorentz_berthelot_lj
 
     output_dir = Path(output_dir).resolve()
@@ -910,6 +926,7 @@ def restore_solute(topology, solvated_topology, solvated_coordinates, output_dir
         raise ValueError("The LEaP system has no periodic box: solvate it with solvateBox or solvateOct")
     for part in (dry, wet):
         _verify_standard_lorentz_berthelot_lj(part, target="solvated")
+    require_standard_exclusions(dry)
     n = len(dry.atoms)
     key = [(atom.residue.idx, atom.residue.name, atom.name, atom.atomic_number) for atom in dry.atoms]
     where = {(a.residue.idx, a.residue.name, a.name, a.atomic_number): a.idx for a in wet.atoms[:n]}

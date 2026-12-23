@@ -263,8 +263,10 @@ def _match_heavy(structure, atoms, bonds, reference):
         # Some programs renumber the atoms with the same names: bonds, hydrogens and shape must hold too.
         match = {i: by_name[name] for i, name in names.items()}
         radius = {i: _COVALENT.get(atoms[j][1], 1.2) for i, j in match.items()}
+        drawn = None if bonds is None else {frozenset(b) for b in bonds if set(b) <= set(found)}
         if (
-            all(structure.atoms[i].element_name == atoms[j][1] and hydrogens_fit(i, j) for i, j in match.items())
+            (drawn is None or drawn == {frozenset((match[a], match[b])) for a in heavy for b in neighbours[a]})
+            and all(structure.atoms[i].element_name == atoms[j][1] and hydrogens_fit(i, j) for i, j in match.items())
             and all(np.linalg.norm(points[match[a]] - points[match[b]]) < 1.25 * (radius[a] + radius[b])
                     for a in heavy for b in neighbours[a])
             and worst(match) < 0.15
@@ -382,7 +384,7 @@ def _check_hands(structure, reference, coords, heavy):
 
 
 def _place_hydrogens(structure, reference, coords, positions, heavy, owned):
-    """Hydrogens of the pose where complete around an atom; otherwise from the reference, by local superposition."""
+    """Hydrogens of the pose; the missing ones from the reference, by local superposition on what the pose has."""
     neighbours = [[p.idx for p in a.bond_partners] for a in structure.atoms]
     kept, rebuilt, free = 0, 0, 0
     for parent in heavy:
@@ -403,9 +405,27 @@ def _place_hydrogens(structure, reference, coords, positions, heavy, owned):
             rotation, shift, _ = fit(reference[fragment], coords[fragment])
             shift = coords[parent] - reference[parent] @ rotation
         guess = reference[wanted] @ rotation + shift
-        if len(owned[parent]) == len(wanted):
-            if not all(_ff_equivalent(structure.atoms[wanted[0]], structure.atoms[i]) for i in wanted[1:]):
-                raise ValueError(f"Unequal hydrogens on {structure.atoms[parent].name}: remove them from the pose file")
+        if owned[parent] and not all(
+            _ff_equivalent(structure.atoms[wanted[0]], structure.atoms[i]) for i in wanted[1:]
+        ):
+            raise ValueError(f"Unequal hydrogens on {structure.atoms[parent].name}: remove them from the pose file")
+        if 0 < len(owned[parent]) < len(wanted):
+            # The hydrogens of the pose fix the torsion; the best placement of the reference around them gives the rest.
+            given = positions[owned[parent]]
+            best = None
+            for choice in itertools.permutations(wanted, len(given)):
+                rotation, _, misfit = fit(
+                    reference[[parent, *around, *choice]], np.vstack([coords[[parent, *around]], given])
+                )
+                if best is None or misfit < best[0]:
+                    best = misfit, choice, rotation
+            _, choice, rotation = best
+            coords[wanted] = (reference[wanted] - reference[parent]) @ rotation + coords[parent]
+            coords[list(choice)] = given
+            kept += len(given)
+            rebuilt += len(wanted) - len(given)
+            free += len(wanted) - len(given) if len(around) + len(given) < 2 else 0
+        elif len(owned[parent]) == len(wanted):
             # Nearest pairing keeps pro-R and pro-S hydrogens on their sides.
             from scipy.optimize import linear_sum_assignment
 

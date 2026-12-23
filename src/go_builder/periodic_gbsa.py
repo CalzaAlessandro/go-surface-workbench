@@ -21,7 +21,7 @@ import parmed as pmd
 from scipy.spatial import cKDTree
 
 from .advisory import validate_template_request, write_implicit_solvent_templates
-from .complexes import _mask, _write_component
+from .complexes import _mask, _write_component, checked_radii, require_standard_exclusions
 
 DEFAULT_REACH = 40.0  # A, from the molecule to the nearest edge of the sheet
 _EDGE_SLACK = 2.5  # A; the sheet is cut between residues, not on a line
@@ -134,14 +134,15 @@ def prepare_periodic_gbsa(topology, coordinates, output_dir, *, ligand_mask, rea
         raise ValueError("The ligand mask selects atoms of the sheet")
 
     label = " ".join(source.parm_data.get("RADIUS_SET", [])).strip()
-    radii = next((name for name in ("mbondi3", "mbondi2", "mbondi", "bondi") if name in label.lower()), None)
-    if radii is None:
+    if not label:
         raise ValueError("The topology does not name its GB radii (RADIUS_SET); make it with `complex` and `solvate`")
-    validate_template_request(radii, salt_molar)
-
+    for part in (sheet, ligand):
+        require_standard_exclusions(source, np.flatnonzero(part))
     sheet_part, ligand_part = (source[mask.tolist()].copy(pmd.Structure) for mask in (sheet, ligand))
     for part in (sheet_part, ligand_part):
         part.box = None
+        radii = checked_radii(part, label)
+    validate_template_request(radii, salt_molar)
     n_sheet, n_ligand = len(sheet_part.atoms), len(ligand_part.atoms)
     sheet_walk = _Walk(sheet_part, [[a.idx for a in residue.atoms] for residue in sheet_part.residues])
     molecules, seen = [], set()
@@ -166,8 +167,12 @@ def prepare_periodic_gbsa(topology, coordinates, output_dir, *, ligand_mask, rea
 
     # Largest molecule and smallest cell over the frames decide how many cells are needed.
     room = np.full((len(numbers), 2, 2), np.nan)
+    times: list[float | None] = []
     for k, number in enumerate(numbers):
-        xyz, cell, _, _ = _frame(source, coordinates, number, dry)
+        xyz, cell, time, _ = _frame(source, coordinates, number, dry)
+        if cell is None or not np.allclose(np.asarray(cell)[3:], 90.0, atol=1e-5, rtol=0):
+            raise ValueError(f"Frame {number} has no orthogonal cell; the copies of the sheet need one in every frame")
+        times.append(time)
         lengths = np.diag(_cell(cell))
         guest, centre = centred_guest(xyz, lengths)
         room[k] = lengths[:2], np.abs(guest - centre).max(axis=0)[:2] + _EDGE_SLACK
@@ -221,12 +226,13 @@ def prepare_periodic_gbsa(topology, coordinates, output_dir, *, ligand_mask, rea
         away = 0
         writer = pmd.amber.NetCDFTraj.open_new(str(trajectory), natom=len(positions), box=False)
         try:
-            for number in numbers:
+            for number, time in zip(numbers, times, strict=True):
                 xyz, cell, _, _ = _frame(source, coordinates, number, dry)
                 positions = finite(xyz, cell)
                 away += cKDTree(positions[:-n_ligand]).query(positions[-n_ligand:])[0].min() > _CONTACT
                 writer.add_coordinates(positions)
-                writer.add_time(float(number))
+                if time is not None:
+                    writer.add_time(time)
         finally:
             writer.close()
         if away:
@@ -241,6 +247,7 @@ def prepare_periodic_gbsa(topology, coordinates, output_dir, *, ligand_mask, rea
         result = {
             "schema_version": 1,
             "frames": numbers,
+            "times_ps": times,
             "cells": side,
             "sheet_atoms": n_sheet * len(copies),
             "ligand_atoms": n_ligand,

@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import parmed as pmd
 
-from .complexes import _check_pose_bonds, _read_pose, _write_component
+from .complexes import _check_pose_bonds, _read_pose, _write_component, require_standard_exclusions
 from .model import load_model, save_model, write_pdb
 from .topology import _check_parameterized, import_amber
 
@@ -340,6 +340,9 @@ def write_receptor_mol2(structure, placed, bonds, path):
         return {"S": "S.3" if degree <= 2 else "S.o2", "P": "P.3"}.get(symbol, symbol)
 
     types = [tripos(atom) for atom in structure.atoms]
+    # A carbonyl carbon has its double bond already: its bonds to other sp2 carbons are single.
+    carbonyl = {a.idx for a in structure.atoms if a.atomic_number == 6
+                and any(types[p.idx] == "O.2" for p in a.bond_partners)}
     atoms, links, residues = [], [], {}
     for serial, (index, resid, (x, y, z)) in enumerate(placed, 1):
         atom = structure.atoms[index]
@@ -347,9 +350,10 @@ def write_receptor_mol2(structure, placed, bonds, path):
         atoms.append(f"{serial:7d} {atom.name:<6s} {x:10.4f} {y:10.4f} {z:10.4f} {types[index]:<6s} "
                      f"{resid:5d} {residues[resid]:<9s} {atom.charge:9.5f}\n")
     for number, (first, second) in enumerate(bonds, 1):
-        pair = {types[placed[first - 1][0]], types[placed[second - 1][0]]}
+        ends = [placed[first - 1][0], placed[second - 1][0]]
+        pair = {types[end] for end in ends}
         kind = ("ar" if pair in ({"C.ar"}, {"C.ar", "N.ar"}) or "O.co2" in pair else "am" if pair == {"C.2", "N.am"}
-                else "2" if pair in ({"C.2", "O.2"}, {"C.2"}) else "1")
+                else "2" if pair == {"C.2", "O.2"} or (pair == {"C.2"} and not carbonyl.intersection(ends)) else "1")
         links.append(f"{number:6d} {first:6d} {second:6d} {kind}\n")
     Path(path).write_text(
         f"@<TRIPOS>MOLECULE\nreceptor\n{len(atoms)} {len(links)} {len(residues)} 0 0\nSMALL\nUSER_CHARGES\n\n"
@@ -462,7 +466,8 @@ def _frame(topology, coordinate_path, frame, selection):
         cell = [float(v) for v in lines[-1].split()]
         if len(cell) not in (3, 9) or not np.isfinite(cell).all():
             raise ValueError("Invalid GRO cell")
-        if len(cell) == 9 and any(cell[3:6]):
+        # GROMACS stores ax by cz ay az bx bz cx cy; ay, az and bz are zero.
+        if len(cell) == 9 and (cell[3] or cell[4] or cell[6]):
             raise ValueError("GRO cell must use the standard GROMACS vector orientation")
         gro = pmd.gromacs.GromacsGroFile.parse(str(path), skip_bonds=True)
         return gro.coordinates, gro.box if any(cell) else None, None, "gro_checked"
@@ -567,6 +572,11 @@ def _prepare(
     source.coordinates = xyz
     _check_parameterized(source, extra_points=True)
     if dynamic:
+        if box is not None:
+            raise ValueError(
+                "A distance mask depends on the periodic image each molecule is stored in; "
+                "select the receptor by residue, for example ':1-494'"
+            )
         selection = receptor_selection()
     if not selection.any():
         raise ValueError("Receptor mask selects no atoms")
@@ -574,6 +584,7 @@ def _prepare(
         raise ValueError(
             "Receptor mask cuts a covalent bond; include the complete GO and its grafts"
         )
+    require_standard_exclusions(source, np.flatnonzero(selection))
     selected = source[selection.tolist()]
     if any(
         res.name.upper() in ("WAT", "HOH", "SOL", "TIP3", "TIP4", "TIP5")

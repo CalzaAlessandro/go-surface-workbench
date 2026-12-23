@@ -391,6 +391,35 @@ def _read_pose(path, structure, *, snapshot_selection=None):
     return coords, "amber_restart_topology_order"
 
 
+def checked_radii(structure, label):
+    """GB radii protocol named by ``label``, after comparing the radii and screens of every atom with it."""
+    radius_label = label.strip()
+    # The explanatory text in "modified Bondi radii (mbondi)" also contains
+    # "Bondi". Read the explicit protocol tag, not the first matching word.
+    match = re.search(r"\((mbondi3|mbondi2|mbondi|bondi)\)\s*$", radius_label.lower())
+    if match is None:
+        match = re.fullmatch(r"(mbondi3|mbondi2|mbondi|bondi)", radius_label.lower())
+    if not match:
+        raise ValueError(
+            f"Unknown GB radii protocol {radius_label!r}; assign explicit compatible radii first"
+        )
+    radii = match.group(1)
+    # Structure copies contain atoms and connectivity but no Amber flag table.
+    # ChRad supports these directly; an AmberParm copy lacks RADIUS_SET and
+    # incorrectly appears to have a complete flag table.
+    check = structure.copy(pmd.Structure)
+    ChRad(check, radii)
+    original_values = np.asarray([(a.solvent_radius, a.screen) for a in structure.atoms])
+    expected_values = np.asarray([(a.solvent_radius, a.screen) for a in check.atoms])
+    if (
+        not np.isfinite(original_values).all()
+        or np.any(original_values <= 0)
+        or not np.allclose(original_values, expected_values, atol=1e-7, rtol=0)
+    ):
+        raise ValueError("Atom GB radii/screens do not match declared radii protocol")
+    return radii
+
+
 def _load_component(topology, coordinates, reference_coordinates=None, *, receptor=False):
     topology, coordinates = Path(topology), Path(coordinates)
     try:
@@ -438,29 +467,8 @@ def _load_component(topology, coordinates, reference_coordinates=None, *, recept
             "Nonstandard Amber bonded/nonbonded terms require a separately validated merge"
         )
     radius_label = " ".join(structure.parm_data.get("RADIUS_SET", [])).strip()
-    # The explanatory text in "modified Bondi radii (mbondi)" also contains
-    # "Bondi". Read the explicit protocol tag, not the first matching word.
-    match = re.search(r"\((mbondi3|mbondi2|mbondi|bondi)\)\s*$", radius_label.lower())
-    if match is None:
-        match = re.fullmatch(r"(mbondi3|mbondi2|mbondi|bondi)", radius_label.lower())
-    if not match:
-        raise ValueError(
-            f"Unknown GB radii protocol {radius_label!r}; assign explicit compatible radii first"
-        )
-    radii = match.group(1)
-    # Structure copies contain atoms and connectivity but no Amber flag table.
-    # ChRad supports these directly; an AmberParm copy lacks RADIUS_SET and
-    # incorrectly appears to have a complete flag table.
-    check = structure.copy(pmd.Structure)
-    ChRad(check, radii)
-    original_values = np.asarray([(a.solvent_radius, a.screen) for a in structure.atoms])
-    expected_values = np.asarray([(a.solvent_radius, a.screen) for a in check.atoms])
-    if (
-        not np.isfinite(original_values).all()
-        or np.any(original_values <= 0)
-        or not np.allclose(original_values, expected_values, atol=1e-7, rtol=0)
-    ):
-        raise ValueError("Atom GB radii/screens do not match declared radii protocol")
+    radii = checked_radii(structure, radius_label)
+    require_standard_exclusions(structure)
     active_scaling = set()
     for term in structure.dihedrals:
         if term.improper or term.ignore_end:
@@ -568,6 +576,34 @@ def _exclusions(structure):
         for atom in structure.atoms
         for partner in atom.nonbonded_exclusions(only_greater=True)
     }
+
+
+def _raw_exclusions(structure, atoms):
+    """Pairs excluded by the file itself, numbered within ``atoms``."""
+    counts, listed = (structure.parm_data[key] for key in ("NUMBER_EXCLUDED_ATOMS", "EXCLUDED_ATOMS_LIST"))
+    place = {atom: number for number, atom in enumerate(atoms)}
+    pairs, start = set(), 0
+    for atom, count in enumerate(counts):
+        if atom in place:
+            pairs |= {
+                tuple(sorted((place[atom], place[other - 1])))
+                for other in listed[start:start + count] if other - 1 in place
+            }
+        start += count
+    return pairs
+
+
+def require_standard_exclusions(source, atoms=None):
+    """Refuse a file whose exclusions do not follow from its bonds: ParmEd drops the others on every copy."""
+    atoms = range(len(source.atoms)) if atoms is None else [int(atom) for atom in atoms]
+    selected = source[list(atoms)] if len(atoms) < len(source.atoms) else source.copy(pmd.Structure)
+    different = _raw_exclusions(source, atoms) ^ _exclusions(selected)
+    if different:
+        first, second = min(different)
+        raise ValueError(
+            f"The topology excludes nonbonded pairs that do not follow from its bonds, or keeps some that do "
+            f"({len(different)} pairs, first: atoms {atoms[first] + 1} and {atoms[second] + 1}); they would be lost"
+        )
 
 
 def _active_pairs(structure):

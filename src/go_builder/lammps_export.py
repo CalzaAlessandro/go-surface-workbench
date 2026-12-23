@@ -33,12 +33,14 @@ from .ff_v3 import DEFAULT_AMBER_PRESET, preset_notice, resolve_force_field_pres
 from .periodic_topology import _resolve_periodic_cutoff_nm, build_v3_parmed_structure
 from .topology import (
     ENGINE_SOURCES,
+    _count_waters,
     _json,
     _link_upstream_provenance,
     _load_amber_with_digests,
     _output_path,
     _periodic_edges,
     _reduce_openmm_box_vectors,
+    _require_whole_molecules,
     _upstream_notice,
     _verify_supported_amber_terms,
 )
@@ -636,6 +638,12 @@ def export_lammps(
     structure, top_sha, crd_sha = _load_amber_with_digests(topology, coordinates)
     if not structure.atoms:
         raise ValueError("Amber topology contains no atoms")
+    _require_whole_molecules(structure, "LAMMPS")
+    if structure.box is not None and _count_waters(structure):
+        raise ValueError(
+            "The LAMMPS export from Amber files has open boundaries and no rigid water, so it cannot hold a system in "
+            "water; export the dry solute"
+        )
     upstream = _link_upstream_provenance(
         topology, coordinates, top_sha=top_sha, crd_sha=crd_sha
     )
