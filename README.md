@@ -47,7 +47,7 @@
   <img alt="Four graphene oxide oxidation placement modes on a 4 x 4 nm sheet" src="docs/images/placement_modes.svg" width="100%">
 </picture>
 
-*Four spatial oxidation morphologies generated on identical `4.0 × 4.0 nm` graphene scaffolds (`O/C = 0.35`, pH `7.4`, `seed = 42`, `2` island nuclei): `dispersed`, `random`, compact `island` and branched Lerf–Klinowski `irregular_island` (`branching = 0.70`), showing preserved aromatic $sp^2$ six-membered domains.*
+*Four spatial oxidation morphologies generated on identical `4.0 × 4.0 nm` graphene scaffolds (`--oc 0.35 --priority OH epoxide carboxyl --ph 7.4 --seed 42`, `2` island nuclei; 100 hydroxyls, 49 epoxides and 25 carboxylates each): `dispersed`, `random`, compact `island` and branched Lerf–Klinowski `irregular_island` (`branching = 0.70`), showing preserved aromatic $sp^2$ six-membered domains. The builder warns that these carboxylates are crowded for a sheet of this size. Drawn by [`scripts/render_placement_modes.py`](scripts/render_placement_modes.py).*
 
 ## Installation & quickstart
 
