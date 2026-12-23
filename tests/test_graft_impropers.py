@@ -15,6 +15,7 @@ from go_builder.model import adjacency
 from go_builder.periodic_topology import (
     _improper_centre,
     _improper_rules,
+    _junction_impropers,
     average_sheet_impropers,
     build_v3_parmed_structure,
 )
@@ -79,6 +80,8 @@ def test_leap_then_averaging_gives_the_terms_of_the_direct_writer(tmp_path, pres
         atom.update({k: source[atom["id"]][k] for k in ("name", "resname", "resid")})
     done = prepare_amber(model, tmp_path / "leap", preset=preset, parameter_templates=templates, run=True)
     assert done["sheet_impropers"]["averaged_centres"] > 10
+    assert "improper_limitation" not in done
+    assert "improper_limitation" not in json.loads((tmp_path / "leap" / "manifest.json").read_text())
     assert done["sheet_impropers"]["centres_set_by_junction_frcmod"] == 0
     leap = pmd.load_file(done["topology"], xyz=done["coordinates"])
     _assert_same_terms(_terms(direct, [a["id"] for a in assigned["atoms"]]),
@@ -181,6 +184,28 @@ def test_improper_rows_of_a_frcmod_file():
     for bad in ("X -X -ga  1.1 180.0 2.0", "X -X -ga-c3  1.1 180.0"):
         with pytest.raises(ValueError, match="Malformed IMPROPER"):
             _improper_rules(f"title\nIMPROPER\n{bad}\n")
+
+
+def test_comments_and_foreign_bytes_in_a_junction_file_are_skipped():
+    text = b"title\nIMPROPER\n# caf\xe9\n; note\n! note\nX -X -ga-c3  1.1 180.0 2.0\n".decode("utf-8", errors="replace")
+    assert _improper_rules(text) == [("X", "X", "ga", "c3", 1.1, 180.0, 2)]
+
+
+def test_the_most_specific_junction_rule_wins_with_all_its_periodicities():
+    rules = _improper_rules("title\nIMPROPER\nX -X -ga-c3  1.0 180.0 2.0\nga-ga-ga-c3  6.0 180.0 -2.0\n"
+                            "ga-ga-ga-c3  4.0 0.0 3.0\n")
+    found = _junction_impropers(0, [1, 2, 3], ["ga", "ga", "c3", "ga"], rules)
+    assert sorted(found) == sorted((a, b, 0, 2, *term) for a, b in ((1, 3), (3, 1))
+                                   for term in ((3.0, 180.0, 2), (2.0, 0.0, 3)))
+    assert _junction_impropers(0, [1, 2, 3], ["gb", "ga", "c3", "ga"], rules) is None
+
+
+@needs_leap
+def test_a_malformed_junction_row_leaves_no_topology_behind(tmp_path, grafted):
+    data = _filled(grafted, tmp_path / "t", "gaff2_v3.0.1", "X -X -ga-c3  1.1 180.0")
+    with pytest.raises(ValueError, match="Malformed IMPROPER"):
+        prepare_amber(grafted, tmp_path / "a", parameter_templates=data, run=True)
+    assert not (tmp_path / "a" / "go.prmtop").exists()
 
 
 def test_averaging_twice_changes_nothing():

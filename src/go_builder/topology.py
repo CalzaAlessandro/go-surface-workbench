@@ -441,8 +441,13 @@ def prepare_amber(
 
     extra = []
     junction_frcmod_sha = None
+    junction_rules = []
     if parameter_templates:
         junction_bytes = Path(parameter_templates["frcmod"]).read_bytes()
+        if resolved_preset in PATCH_PARENTS:
+            from .periodic_topology import _improper_rules
+
+            junction_rules = _improper_rules(junction_bytes.decode("utf-8", errors="replace"))
         junction_frcmod_sha = hashlib.sha256(junction_bytes).hexdigest()
         (output_dir / "junction.frcmod").write_bytes(junction_bytes)
         extra = ["loadAmberParams junction.frcmod"]
@@ -590,18 +595,14 @@ def prepare_amber(
         if grafted and resolved_preset in PATCH_PARENTS:
             import parmed as pmd
 
-            from .periodic_topology import (
-                _improper_rules,
-                _verify_epoxide_angles,
-                average_sheet_impropers,
-            )
+            from .periodic_topology import _verify_epoxide_angles, average_sheet_impropers
 
             parm = pmd.load_file(str(top), xyz=str(crd))
-            result["sheet_impropers"] = average_sheet_impropers(
-                parm, sheet_rules, _improper_rules((output_dir / "junction.frcmod").read_text())
-            )
+            top.unlink()  # a failure below must not leave a topology without the averaging
+            result["sheet_impropers"] = average_sheet_impropers(parm, sheet_rules, junction_rules)
             _verify_epoxide_angles(parm, grafted=True)
             parm.save(str(top), overwrite=True)
+            del result["improper_limitation"]
         imported = import_amber(top, crd)
         actual = {frozenset((b["a"], b["b"])) for b in imported["bonds"]}
         serials = {a["id"]: i for i, a in enumerate(assigned["atoms"], 1)}

@@ -1951,6 +1951,7 @@ def _report(stage: str, result: dict, machine: bool, error: bool = False) -> Non
             "charge_model",
             "custom_combination",
             "improper_limitation",
+            "sheet_impropers",
             "writer",
             "improper_convention",
             "atoms",

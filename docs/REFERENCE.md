@@ -613,7 +613,9 @@ replaces those of the sheet with the averaged ones (`sheet_impropers` in the man
 Do not run the `tleap.in` of a grafted sheet by hand: the averaging would be missing.
 
 - An `IMPROPER` row of the junction frcmod that covers a sheet carbon comes before the
-  preset, and is averaged over every order of the neighbours it allows.
+  preset, and is averaged over every order of the neighbours it allows. If several rows
+  cover it, the one with the fewest `X` wins, then the first in the file. Rows that repeat
+  the same types add periodicities.
 - Impropers centred on atoms of the grafted molecule stay as LEaP writes them. LEaP
   chooses their order, as in any Amber system, so their energy can still change if you
   reorder the atoms of the molecule.
@@ -794,6 +796,10 @@ estimates the equilibrated box, writes the largest usable cutoff per engine in `
 |---|---|---|
 | GROMACS, OpenMM | > 2 × cutoff | 1.0 nm → 20 A; 1.2 nm → 24 A |
 | `pmemd.cuda` | > about 3.3 × cut (refuses the box otherwise, "small box") | 8 A → 26.5 A; 9 A → 30 A; 10 A → 33 A |
+
+A periodic sheet exported without `--cutoff-nm` gets 1.0 nm, or 0.45 × the smallest cell height if
+that is shorter; the manifest records it (`cutoff_nm`). To compare the energy of cells of different
+size, give all of them the same value.
 
 The `pmemd.cuda` limit was measured on boxes built by the builder, with `--box` and by `tleap`
 (`solvateBox ... 10.0` on a flat 4 nm flake gave z = 30 A, refused with cut 9 and 10). It comes from

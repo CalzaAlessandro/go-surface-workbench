@@ -500,7 +500,7 @@ def _improper_rules(text: str) -> list[tuple[str, str, str, str, float, float, i
             section = line.strip()[:4]
         elif not line.strip():
             section = None
-        elif section == "IMPR":
+        elif section == "IMPR" and line.lstrip()[0] not in "#;!":
             m = _DIHE_RE.match(line.rstrip())
             try:
                 pk, phase, per = (float(v) for v in m.group(5).split()[:3])
@@ -526,14 +526,18 @@ def _junction_impropers(
     c_idx: int, neighbors: list[int], atom_types: list[str],
     rules: list[tuple[str, str, str, str, float, float, int]],
 ) -> list[tuple[int, int, int, int, float, float, int]] | None:
-    """First rule of the junction frcmod that covers this centre, averaged over every order it allows."""
-    for t1, t2, t3, t4, pk, phase, per in rules:
-        if t3 != atom_types[c_idx]:
-            continue
+    """Rule of the junction frcmod for this centre, averaged over every order of neighbours it allows.
+
+    The rule with the fewest wildcards wins, then the first in the file. Rows that repeat its types add
+    periodicities; a repeated periodicity replaces the earlier row.
+    """
+    for want in sorted((rule[:4] for rule in rules if rule[2] == atom_types[c_idx]), key=lambda w: w.count("X")):
         orders = [(a, b, d) for a, b, d in permutations(sorted(neighbors))
-                  if all(want in ("X", atom_types[i]) for want, i in ((t1, a), (t2, b), (t4, d)))]
+                  if all(t in ("X", atom_types[i]) for t, i in ((want[0], a), (want[1], b), (want[3], d)))]
         if orders:
-            return [(a, b, c_idx, d, pk / len(orders), phase, per) for a, b, d in orders]
+            terms = {per: (pk, phase) for *types, pk, phase, per in rules if tuple(types) == want}
+            return [(a, b, c_idx, d, pk / len(orders), phase, per)
+                    for per, (pk, phase) in terms.items() for a, b, d in orders]
     return None
 
 

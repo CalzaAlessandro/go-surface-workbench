@@ -728,6 +728,31 @@ def classify_go_v3_roles(model: dict[str, Any]) -> list[str]:
     return roles
 
 
+def _color_epoxide_graph(eadj: dict[int, set[int]], carbons: list[list[int]]) -> dict[int, int]:
+    """Four colours by DSATUR, ties broken by atom index; adjacent epoxides differ.
+
+    DSATUR is greedy and can run out of colours on a sheet that has a four-colouring. Each epoxide it
+    could not colour then goes first in a new attempt.
+    """
+    stuck = dict.fromkeys(eadj, 0)
+    for _attempt in range(1 + 10 * len(eadj)):
+        colors: dict[int, int] = {}
+        uncolored = set(eadj)
+        while uncolored:
+            u = min(uncolored, key=lambda i: (
+                -stuck[i], -len({colors[v] for v in eadj[i] if v in colors}), -len(eadj[i]), *carbons[i]))
+            used = {colors[v] for v in eadj[u] if v in colors}
+            color = next((c for c in range(4) if c not in used), None)
+            if color is None:
+                stuck[u] += 1
+                break
+            colors[u] = color
+            uncolored.remove(u)
+        else:
+            return colors
+    raise ValueError("Epoxide adjacency graph requires more than 4 colors (exceeds palette)")
+
+
 def color_epoxides_v3(
     model: dict[str, Any], roles: list[str]
 ) -> tuple[dict[int, int], list[dict[str, Any]]]:
@@ -766,27 +791,7 @@ def color_epoxides_v3(
                 if v is not None and v != u:
                     eadj[u].add(v)
 
-    colors: dict[int, int] = {}
-    uncolored = set(range(len(epx_units)))
-    while uncolored:
-        def key_fn(u: int) -> tuple[int, int, int, int]:
-            sat = len({colors[v] for v in eadj[u] if v in colors})
-            deg = len(eadj[u])
-            return (-sat, -deg, epx_units[u]["c_idxs"][0], epx_units[u]["c_idxs"][1])
-
-        u = min(uncolored, key=key_fn)
-        used_c = {colors[v] for v in eadj[u] if v in colors}
-        col = next((c for c in range(4) if c not in used_c), None)
-        if col is None:
-            raise ValueError("Epoxide adjacency graph requires more than 4 colors (exceeds v3 palette)")
-        colors[u] = col
-        uncolored.remove(u)
-
-    for u, nbs in eadj.items():
-        for v in nbs:
-            if colors[u] == colors[v]:
-                raise RuntimeError("Adjacent epoxides received identical DSATUR color")
-
+    colors = _color_epoxide_graph(eadj, [info["c_idxs"] for info in epx_units])
     atom_color = {c_idx: colors[u] for c_idx, u in atom_to_epx.items()}
     return atom_color, epx_units
 
@@ -1722,24 +1727,7 @@ def _perceive_v31_graph(
                     v = atom_to_epx.get(nb)
                     if v is not None and v != u:
                         eadj[u].add(v)
-        colors: dict[int, int] = {}
-        uncolored = set(range(len(epx_units)))
-        while uncolored:
-            u = min(
-                uncolored,
-                key=lambda uu: (
-                    -len({colors[v] for v in eadj[uu] if v in colors}),
-                    -len(eadj[uu]),
-                    epx_units[uu]["c_idxs"][0],
-                    epx_units[uu]["c_idxs"][1],
-                ),
-            )
-            used_c = {colors[v] for v in eadj[u] if v in colors}
-            col = next((c for c in range(4) if c not in used_c), None)
-            if col is None:
-                raise ValueError("Epoxide adjacency graph requires more than 4 colors (exceeds palette)")
-            colors[u] = col
-            uncolored.remove(u)
+        colors = _color_epoxide_graph(eadj, [info["c_idxs"] for info in epx_units])
         atom_color = {c_idx: colors[u] for c_idx, u in atom_to_epx.items()}
 
     for _o_idx, c1, _c2, sub in epx_units_tmp:

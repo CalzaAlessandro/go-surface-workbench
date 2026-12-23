@@ -2910,3 +2910,19 @@ def test_neon_v2_preprocessor_branch_isolation_and_complex_nonstandard_14_scalin
         with pytest.raises(ValueError, match="Non-standard Amber 1-4 scaling factors"):
             export_gromacs(rec_p, rec_c, gmx_bad_dir / "rec")
         assert not gmx_bad_dir.exists()
+
+
+def test_epoxide_colouring_retries_when_the_greedy_pass_runs_out_of_colours():
+    # Fully epoxidized 32-carbon periodic cell, in an atom order that defeats plain DSATUR.
+    from go_builder.ff_v3 import _color_epoxide_graph
+
+    carbons = [[0, 6], [1, 17], [2, 29], [3, 26], [4, 21], [5, 8], [7, 11], [9, 16], [10, 25], [12, 14], [13, 20],
+               [15, 27], [18, 30], [19, 31], [22, 24], [23, 28]]
+    near = [[4, 7, 10, 11], [2, 3, 8, 15], [1, 5, 8, 14], [1, 7, 12, 15], [0, 6, 7, 13], [2, 7, 9, 14], [4, 8, 12, 13],
+            [0, 3, 4, 5], [1, 2, 6, 10], [5, 10, 13, 15], [0, 8, 9, 11], [0, 10, 12, 14], [3, 6, 11, 14], [4, 6, 9, 15],
+            [2, 5, 11, 12], [1, 3, 9, 13]]
+    colors = _color_epoxide_graph({u: set(v) for u, v in enumerate(near)}, carbons)
+    assert set(colors) == set(range(16)) and set(colors.values()) <= {0, 1, 2, 3}
+    assert all(colors[u] != colors[v] for u, found in enumerate(near) for v in found)
+    with pytest.raises(ValueError, match="more than 4 colors"):
+        _color_epoxide_graph({u: set(range(5)) - {u} for u in range(5)}, [[2 * u, 2 * u + 1] for u in range(5)])
