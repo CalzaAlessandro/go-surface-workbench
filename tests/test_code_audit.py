@@ -8,6 +8,7 @@ import pytest
 from parmed.tools.changeradii import ChRad
 from rdkit import Chem
 from rdkit.Chem import AllChem
+from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 from test_complexes import methane
 from test_periodic_docking import _pose, sheet  # noqa: F401
@@ -16,13 +17,14 @@ from test_solvate import water_templates  # noqa: F401
 
 from go_builder.build import build_sheet
 from go_builder.complexes import assemble_complex
+from go_builder.decomposition import atom_groups
 from go_builder.lammps_export import export_lammps
 from go_builder.periodic_gbsa import prepare_periodic_gbsa
 from go_builder.periodic_topology import build_v3_parmed_structure
-from go_builder.poses import import_pose
+from go_builder.poses import import_pose, read_poses
 from go_builder.snapshot import prepare_docking_receptor
 from go_builder.solvate import restore_solute, solvate_existing
-from go_builder.topology import export_gromacs, export_openmm
+from go_builder.topology import export_gromacs, export_openmm, prepare_amber
 
 
 def _save(structure, stem, radii="mbondi2"):
@@ -271,3 +273,155 @@ def test_periodic_gbsa_keeps_times_and_refuses_a_skewed_frame_and_edited_radii(t
     with pytest.raises(ValueError, match="do not match declared radii"):
         prepare_periodic_gbsa(tmp_path / "edited.parm7", good, tmp_path / "no", **options)
     assert not (tmp_path / "no").exists()
+
+
+@pytest.mark.parametrize("height", [44.3, 36.0, 60.0])
+def test_molecule_on_a_tall_graft_stays_beside_it(tmp_path, sheet, height):  # noqa: F811
+    source = pmd.load_file(sheet[0], xyz=sheet[1])
+    chain, last = source.copy(pmd.Structure), source.atoms[0].idx
+    base, points = source.coordinates[0], []
+    for number in range(1, 14):
+        atom = pmd.Atom(name="CT", type=source.atoms[0].type, atomic_number=6, mass=12.01, charge=0.0)
+        atom.atom_type = source.atoms[0].atom_type
+        chain.add_atom(atom, f"G{number:02d}", len(chain.residues) + 1)
+        chain.bonds.append(pmd.Bond(chain.atoms[last], atom, type=chain.bond_types[0]))
+        last = atom.idx
+        points.append(base + [0, 0, 1.5 * number])
+    chain.coordinates = np.vstack([source.coordinates, points])
+    chain.box = [*source.box[:2], 32.0, 90.0, 90.0, 90.0]
+    files = _save(chain, tmp_path / "chain")
+    parm = pmd.amber.AmberFormat(files[0])
+    parm.parm_data["RADIUS_SET"] = ["H(N)-modified Bondi radii (mbondi2)"]
+    parm.write_parm(files[0])
+    ligand = methane(tmp_path, "lig", points[-1] + [0, 0, 3.8], radii="mbondi2")
+    built = assemble_complex(*files, [ligand[0]], [ligand[1]], tmp_path / "tall")
+    xyz = pmd.load_file(built["complex_topology"], xyz=built["complex_coordinates"]).coordinates
+    frames = _frames(tmp_path / "md.nc", [xyz, (xyz + [3, 4, 11]) % [*source.box[:2], height]],
+                     [[*source.box[:2], height, 90, 90, 90]] * 2, [0, 1])
+    prepare_periodic_gbsa(built["complex_topology"], frames, tmp_path / "gb", ligand_mask=":MET", reach=15.0)
+    top = pmd.load_file(str(tmp_path / "gb/compl.parm7"))
+    tips = [a.idx for a in top.atoms if a.residue.name == "G13"]
+    steps = {f"G{number:02d}" for number in range(1, 14)}
+    links = np.array([(b.atom1.idx, b.atom2.idx) for b in top.bonds
+                      if steps.issuperset((b.atom1.residue.name, b.atom2.residue.name))])
+    for frame in pmd.amber.NetCDFTraj.open_old(str(tmp_path / "gb/dry.nc")).coordinates:
+        assert np.linalg.norm(frame[tips] - frame[-5], axis=1).min() == pytest.approx(3.8, abs=2e-3)
+        assert np.abs(frame[links[:, 0], 2] - frame[links[:, 1], 2]) == pytest.approx(1.5, abs=2e-3)
+
+
+def test_copies_of_the_sheet_have_no_bonded_pair_in_their_repulsion(tmp_path, sheet):  # noqa: F811
+    _pose(sheet, tmp_path)
+    result = prepare_periodic_gbsa(tmp_path / "complex/compl.parm7", tmp_path / "complex/compl.rst7", tmp_path / "gb",
+                                   ligand_mask=":MET", reach=30.0)
+    assert max(result["cells"]) > 1
+    frame = pmd.amber.NetCDFTraj.open_old(str(tmp_path / "gb/dry.nc")).coordinates[0]
+    for name in ("compl", "rec"):
+        data = pmd.load_file(str(tmp_path / f"gb/{name}.parm7")).parm_data
+        counts, listed = data["NUMBER_EXCLUDED_ATOMS"], np.array(data["EXCLUDED_ATOMS_LIST"]) - 1
+        assert data["POINTERS"][10] == sum(counts) == len(listed)
+        excluded = set(zip(np.repeat(np.arange(len(counts)), counts).tolist(), listed.tolist(), strict=True))
+        assert all(i < j for i, j in excluded if j >= 0)
+        close = cKDTree(frame[: len(counts)]).query_pairs(1.7)
+        assert close and close <= excluded
+        assert name == "rec" or not any(i < len(frame) - 5 <= j for i, j in excluded)
+
+
+# Elements, names and distances
+
+
+def test_elements_of_atom_types(tmp_path):
+    kinds = {"Zn": "Zn", "ZN": "Zn", "Na": "Na", "NA": "N", "Fe": "Fe", "Se": "Se", "A": "C", "OA": "O", "Cl": "Cl",
+             "CL": "Cl", "HD": "H", "CG0": "C"}
+    row = "ATOM      1  X   LIG A   1       1.000   2.000   3.000  1.00  0.00     0.000 {}\n"
+    (tmp_path / "p.pdbqt").write_text("".join(row.format(kind) for kind in kinds))
+    [(atoms, _)] = read_poses(tmp_path / "p.pdbqt")
+    assert [atom[1] for atom in atoms] == list(kinds.values())
+    kinds = {"C.ar": "C", "ca": "C", "os": "O", "nb": "N", "cl": "Cl", "Ca": "Ca", "Se": "Se", "N.4": "N"}
+    rows = "".join(f"{i} X{i} 0.0 0.0 {i}.0 {kind} 1 LIG 0.0\n" for i, kind in enumerate(kinds, 1))
+    (tmp_path / "p.mol2").write_text(f"@<TRIPOS>MOLECULE\nx\n@<TRIPOS>ATOM\n{rows}")
+    [(atoms, _)] = read_poses(tmp_path / "p.mol2")
+    assert [atom[1] for atom in atoms] == list(kinds.values())
+
+
+def test_peptide_pose_is_matched_by_residue_and_name(tmp_path):
+    peptide = Chem.AddHs(Chem.MolFromSequence("FFF"), addResidueInfo=True)
+    AllChem.EmbedMolecule(peptide, randomSeed=3)
+    _, top, crd = _ligand(tmp_path, Chem.MolToSmiles(peptide))  # atom types
+    structure, xyz, seen = pmd.Structure(), peptide.GetConformer().GetPositions(), {}
+    kinds = {a.atomic_number: a for a in pmd.load_file(str(top)).atoms}
+    order = sorted(range(peptide.GetNumAtoms()),
+                   key=lambda i: peptide.GetAtomWithIdx(i).GetPDBResidueInfo().GetResidueNumber())
+    for index in order:
+        info, like = peptide.GetAtomWithIdx(index).GetPDBResidueInfo(), kinds[peptide.GetAtomWithIdx(index).GetAtomicNum()]
+        atom = pmd.Atom(name=info.GetName().strip(), type=like.type, atomic_number=like.atomic_number, mass=like.mass,
+                        charge=0.001 * len(seen))
+        atom.atom_type = like.atom_type
+        seen[index] = atom
+        structure.add_atom(atom, info.GetResidueName(), info.GetResidueNumber())
+    kind = pmd.BondType(300.0, 1.4)
+    structure.bond_types.append(kind)
+    for bond in peptide.GetBonds():
+        structure.bonds.append(pmd.Bond(seen[bond.GetBeginAtomIdx()], seen[bond.GetEndAtomIdx()], type=kind))
+    structure.coordinates = xyz[order]
+    files = _save(structure, tmp_path / "pep")
+    names = [a.name for a in structure.atoms if a.atomic_number > 1]
+    assert len(set(names)) < len(names)
+    moved = structure.coordinates + [5.0, 0.0, 0.0]
+    rows = [f"ATOM  {i:5d} {a.name:<4s} {a.residue.name:3s} B{a.residue.idx + 41:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00\n"
+            for i, (a, (x, y, z)) in enumerate(zip(structure.atoms, moved, strict=True), 1) if a.atomic_number > 1]
+    (tmp_path / "pose.pdb").write_text("".join(rows))
+    report = import_pose(tmp_path / "pose.pdb", files[0], tmp_path / "out.rst7", reference_coordinates=files[1])
+    assert report["atoms_matched_by"] == "names"
+    result = pmd.load_file(files[0], xyz=str(tmp_path / "out.rst7")).coordinates
+    np.testing.assert_allclose(result, moved, atol=0.01)
+
+
+def test_receptor_hydrogen_turned_by_the_program_is_not_given_to_the_ligand():
+    from go_builder.poses import _split_receptor
+
+    receptor = [("C1", "C", [0, 0, 0]), ("C2", "C", [1.5, 0, 0]), ("C3", "C", [0, 1.5, 0]), ("O1", "O", [0, 0, 1.4]),
+                ("H1", "H", [0.9, 0, 1.7])]
+    ligand = [("C1", "C", [1.9, 0, 2.75]), ("H1", "H", [2.8, 0, 3.35])]
+    turned = [*receptor[:4], ("H1", "H", [0.75, 0.2, 1.95])]
+    assert np.linalg.norm(np.subtract(turned[4][2], ligand[0][2])) < 1.6
+    atoms, _ = _split_receptor(turned + ligand, receptor, 1)
+    assert [atom[2] for atom in atoms] == [pytest.approx(atom[2], abs=1e-6) for atom in ligand]
+
+
+def test_overlap_across_the_cell_is_found(tmp_path, sheet):  # noqa: F811
+    source = pmd.load_file(sheet[0], xyz=sheet[1])
+    xyz, lengths = source.coordinates, np.array(source.box[:3])
+    hydrogen = next(a for a in source.atoms if a.name == "HL" and xyz[a.idx, 2] > np.median(xyz[:, 2]))
+    # The nearest atom of the molecule is stored on the other side of the cell.
+    moved = xyz - xyz[hydrogen.idx] + [lengths[0] - 0.05, lengths[1] / 2, 0]
+    moved[:, :2] %= lengths[:2]
+    source.coordinates = moved
+    files = _save(source, tmp_path / "moved")
+    parm = pmd.amber.AmberFormat(files[0])
+    parm.parm_data["RADIUS_SET"] = ["H(N)-modified Bondi radii (mbondi2)"]
+    parm.write_parm(files[0])
+    ligand = methane(tmp_path, "lig", (0.0, 0.0, 0.0), radii="mbondi2")
+    offsets = pmd.load_file(str(ligand[0]), xyz=str(ligand[1])).coordinates
+    first = 1 + int(np.argmin(offsets[1:, 0]))
+    place = moved[hydrogen.idx] + [0.55 - lengths[0], 0, 0] - offsets[first]
+    near = methane(tmp_path, "near", place, radii="mbondi2")
+    raw = cKDTree(moved).query(pmd.load_file(str(near[0]), xyz=str(near[1])).coordinates)[0].min()
+    assert raw > 0.6
+    with pytest.raises(ValueError, match=r"Severe cross-component overlap/contact \(0\.5"):
+        assemble_complex(*files, [near[0]], [near[1]], tmp_path / "no")
+
+
+# Names with another meaning elsewhere
+
+
+def test_free_molecule_called_like_a_graft_stays_whole(tmp_path):
+    _, top, _ = _ligand(tmp_path, "Oc1ccccc1")
+    structure = pmd.load_file(str(top))
+    structure.residues[0].name = "MOL"
+    assert set(atom_groups(structure)[0]) == {"MOL"}
+
+
+def test_leap_input_quotes_names_that_leap_can_know(tmp_path):
+    prepare_amber(build_sheet({"nx": 3, "ny": 3, "seed": 1, "groups": {"OH": 1}}), tmp_path / "dry", run=False)
+    text = (tmp_path / "dry/tleap.in").read_text()
+    assert 'createAtom "CL" "' in text and "createAtom CL" not in text

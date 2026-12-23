@@ -152,7 +152,9 @@ def atom_groups(structure, *, template=None, defaults=None, amino_acids=None, of
                 continue  # same name, different residue (e.g. an imported molecule): keep it whole
             for a in atoms:
                 labels[a.idx] = table[a.name]
-        elif defaults and name in GRAFT_RESIDUES:
+        elif defaults and name in GRAFT_RESIDUES and any(
+            b.residue is not residue for a in atoms for b in a.bond_partners
+        ):  # a free molecule with the name of a graft (antechamber calls every ligand MOL) stays whole
             for a, label in zip(atoms, _functional_labels(name, atoms), strict=True):
                 labels[a.idx] = label
         elif amino_acids == "backbone_sidechain" and name in AMINO_ACIDS:

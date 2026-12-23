@@ -84,7 +84,7 @@ uv run python 14_import_pose.py --pose docked.sdf --model 1 \
 
 - **Formats:** PDBQT (Vina, QuickVina), `.dlg` (AutoDock 4, AutoDock-GPU), SDF and `.sd` (smina, GNINA, rDock,
   WATVina), MOL2 (DOCK 6), PDB (PatchDock, FireDock and others). `--model` is the position in the file; AutoDock 4 does not sort its runs by energy.
-- **Matching:** by atom names if the bonds drawn in the file agree with them, otherwise by the molecular graph. An equivalence that
+- **Matching:** by atom names (and residue, for peptides and proteins) if the bonds drawn in the file agree with them, otherwise by the molecular graph. An equivalence that
   would exchange atoms with different charges or types is refused.
 - **Hydrogens** of the pose are kept. Missing ones are placed from the reference geometry around each atom and
   around the hydrogens the pose has. Methyl and hydroxyl groups with none in the pose have the torsion of the reference (`hydrogens_placed_with_free_torsion`):
@@ -92,7 +92,7 @@ uv run python 14_import_pose.py --pose docked.sdf --model 1 \
 - **Receptor in the pose file:** give `--boxes`. The receptor is recognized, and if the program moved it, the whole
   pose is brought back by superposition. A different receptor is refused.
 - **Periodic sheets:** with `--boxes`, a pose at the outer edge of the copies is refused, because that edge does not exist.
-- An inverted stereocentre is refused.
+- An inverted stereocentre is refused. Cis and trans double bonds are not compared: check them if the ligand has one.
 
 Which programs work on GO, and which do not: [DOCKING_ENGINES.md](DOCKING_ENGINES.md).
 

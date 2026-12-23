@@ -3,13 +3,29 @@
   "primary_derivation": "HF/6-31G* MK RESP on strict40 C16/C24 fragments; L0_v2 dual-regime charges paired with GO_gaff2_v3 bonded terms (fitted on strict37 + 2 C16 torsion scans) evaluated on size-transfer C54 (excluded from fits; used in step2a variant selection; unseen sheets in Block 3), torsions, BSSE, stacking & condensed QM/MM",
   "fixed_charge_MD": true,
   "preserve_published_coefficients": true,
-  "default_amber_preset": "gaff2_v3",
+  "default_amber_preset": "gaff2_v3.0.1",
   "presets": [
+    {
+      "id": "gaff2_v3.0.1",
+      "charge_preset_id": "resp-l0-v2",
+      "label": "GO_gaff2_v3.0.1 + RBI charges: those of gaff2_v3, with bonded terms that do not depend on atom order",
+      "tier": "default",
+      "status": "current_default",
+      "source": "resources/reference/gaff2_v3.0.1",
+      "provenance": "resources/reference/gaff2_v3.0.1/PROVENANCE.json",
+      "related_presets": {
+        "gaff2_v3.1.1": "adds phenol, ether and lactone edge groups",
+        "gaff2_v3.2.1": "adds edge lactols",
+        "gaff2_v4-candidate": "candidate bonded terms, never the default",
+        "gaff2_v3.1": "superseded by gaff2_v3.1.1",
+        "gaff2_v3.2": "superseded by gaff2_v3.2.1"
+      }
+    },
     {
       "id": "gaff2_v3",
       "charge_preset_id": "resp-l0-v2",
-      "label": "GO_gaff2_v3 + L0_v2 dual-regime HF/6-31G* RESP (Block 2 recommended)",
-      "tier": "recommended",
+      "label": "GO_gaff2_v3 + L0_v2 dual-regime HF/6-31G* RESP (superseded by gaff2_v3.0.1)",
+      "tier": "superseded",
       "charge_method": "L0_v2 (L0_v2c_a030: fixed roles when N_COO=0; exp(-0.30*d_graph) sp2 delocalization when N_COO>0)",
       "mode": "dual_regime_fixed_roles_plus_sp2_delocalization",
       "status": "production_validated_block2",

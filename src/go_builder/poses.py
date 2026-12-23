@@ -24,10 +24,30 @@ _SAME_SHAPE = 0.03  # A; matches this close to the reference shape cannot be tol
 _RIGID_FIT = 0.01  # A; below it the program moved the ligand as a rigid body
 _INTERACTION_RANGE = 8.0  # A
 _MAX_MATCHES = 4096
+# NA is an acceptor nitrogen, Na sodium.
 _PDBQT_ELEMENTS = {"A": "C", "NA": "N", "NS": "N", "OA": "O", "OS": "O", "SA": "S", "HD": "H", "HS": "H", "W": None}
 _COVALENT = {"H": 0.31, "C": 0.76, "N": 0.71, "O": 0.66, "F": 0.57, "P": 1.07, "S": 1.05, "Cl": 1.02, "Br": 1.20,
              "I": 1.39, "Si": 1.11, "B": 0.84}
 _SYMBOLS = set(pmd.periodic_table.Element) - {"EP"}
+
+
+class _Name(str):
+    """Atom name that remembers its residue in the pose file."""
+
+    residue: tuple | None = None
+
+
+def _named(name, *residue):
+    name = _Name(name)
+    name.residue = residue
+    return name
+
+
+def _typed_symbol(kind):
+    """Element of an atom type: Zn or ZN is zinc, but the GAFF type ca is a carbon."""
+    if not kind.islower() and kind.capitalize() in _SYMBOLS:
+        return kind.capitalize()
+    return _symbol(kind)
 
 
 def _symbol(text):
@@ -44,7 +64,7 @@ def _pdb_atom(line, pdbqt, elements):
         kind = re.sub(r"^CG\d*$", "C", line.split()[-1])
         if re.fullmatch(r"G\d*", kind):  # closure of a macrocycle that Meeko opened, not an atom
             return None
-        symbol = _PDBQT_ELEMENTS[kind.upper()] if kind.upper() in _PDBQT_ELEMENTS else _symbol(kind)
+        symbol = _PDBQT_ELEMENTS[kind] if kind in _PDBQT_ELEMENTS else _typed_symbol(kind)
         if symbol is None:
             return None
     else:
@@ -57,7 +77,7 @@ def _pdb_atom(line, pdbqt, elements):
         xyz = [float(line[k:k + 8]) for k in (30, 38, 46)]
     except ValueError as exc:
         raise ValueError(f"Invalid coordinates in the pose: {line.rstrip()}") from exc
-    return name, symbol, xyz
+    return _named(name, line[21], line[22:27], line[17:20].strip()), symbol, xyz
 
 
 def _read_pdb(path, elements):
@@ -91,7 +111,7 @@ def _read_mol2(path):
             if kind in ("LP", "Du"):
                 continue
             serial[fields[0]] = len(atoms)
-            atoms.append((fields[1], _symbol(kind), [float(v) for v in fields[2:5]]))
+            atoms.append((_named(fields[1], *fields[6:8]), _typed_symbol(kind), [float(v) for v in fields[2:5]]))
         for line in sections.get("BOND", "").splitlines():
             fields = line.split()
             if len(fields) >= 4 and fields[1] in serial and fields[2] in serial:
@@ -192,6 +212,8 @@ def _split_receptor(atoms, receptor, n_ligand):
     def in_ligand(k):
         if atoms[k][1] != "H":
             return first <= k < last
+        if to_receptor[k] < 1.25 < to_ligand[k]:  # a hydrogen of the receptor that the program turned
+            return False
         return to_ligand[k] < 1.6 and to_known[k] > (_RECEPTOR_FIT if hydrogens else 0.0)
 
     members = [k for k in range(len(atoms)) if in_ligand(k)]
@@ -257,9 +279,15 @@ def _match_heavy(structure, atoms, bonds, reference):
         place = {j: i for i, j in first.items()}
         return all(_ff_equivalent(structure.atoms[i], structure.atoms[place[j]]) for i, j in second.items())
 
-    by_name = {atoms[j][0]: j for j in found}
+    by_name = {str(atoms[j][0]): j for j in found}
     names = {i: structure.atoms[i].name for i in heavy}
-    if len(set(names.values())) == len(names) and set(names.values()) == set(by_name):
+    if len(structure.residues) > 1:  # atom names repeat: use the position of the residue too
+        places = {tag: n for n, tag in enumerate(dict.fromkeys(getattr(atoms[j][0], "residue", None) for j in found))}
+        by_name = {(places[getattr(atoms[j][0], "residue", None)], str(atoms[j][0])): j for j in found}
+        with_heavy = dict.fromkeys(structure.atoms[i].residue.idx for i in heavy)
+        order = {residue: n for n, residue in enumerate(with_heavy)}
+        names = {i: (order[structure.atoms[i].residue.idx], name) for i, name in names.items()}
+    if len(by_name) == len(set(names.values())) == len(names) and set(names.values()) == set(by_name):
         # Some programs renumber the atoms with the same names: bonds, hydrogens and shape must hold too.
         match = {i: by_name[name] for i, name in names.items()}
         radius = {i: _COVALENT.get(atoms[j][1], 1.2) for i, j in match.items()}

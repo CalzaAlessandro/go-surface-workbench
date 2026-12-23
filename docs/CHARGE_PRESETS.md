@@ -16,7 +16,7 @@ cross-validation logs).
 The source catalog is `resources/charge_presets.json` (`schema_version: 3`). It
 records charge family, coupled parameter expectations, provenance, and readiness.
 **`resp-l0-v2` (`gaff2_v3`, `L0_v2c_a030` under `resources/reference/gaff2_v3`) is
-now the validated and only recommended AMBER CLI default** (`03_prepare_amber.py`
+then the validated and only recommended AMBER CLI default** (`03_prepare_amber.py`
 / `--preset gaff2_v3`), while **`resp-current` (`gaff2_current` under
 `resources/reference/current`)** is **deprecated** (known bonded/charge defects)
 and kept untouched only for archival backwards compatibility (`--preset gaff2_current`
@@ -26,7 +26,7 @@ hashes in `PROVENANCE.json`.
 
 | ID | Charge model | Status (2026-11-21) |
 |---|---|---|
-| `resp-l0-v2` | RBI (`L0_v2c_a030`: fixed roles when `N_COO == 0`, `exp(-0.30 * d_graph)` sp² delocalization `d_max = 10`, `delta_sheet = -0.345574 e` when `N_COO > 0`) | **Validated & recommended AMBER CLI default** (`18.85%` `strict40`, `15.35%` `C54_all_14`, `17.05%` `C54_neutral_9`, `8.85%` `C54_anionic_5` HF/6-31G\* MK ESP RRMS; physical `CBD`: `COO_C = +0.835809`, `COO_O = -0.799783`, `COO_anchor = +0.109331 e`) |
+| `resp-l0-v2` | RBI (`L0_v2c_a030`: fixed roles when `N_COO == 0`, `exp(-0.30 * d_graph)` sp² delocalization `d_max = 10`, `delta_sheet = -0.345574 e` when `N_COO > 0`) | **Validated at that date, with the bonded terms of `gaff2_v3`** (`18.85%` `strict40`, `15.35%` `C54_all_14`, `17.05%` `C54_neutral_9`, `8.85%` `C54_anionic_5` HF/6-31G\* MK ESP RRMS; physical `CBD`: `COO_C = +0.835809`, `COO_O = -0.799783`, `COO_anchor = +0.109331 e`) |
 | `resp-current` | Legacy user RESP-derived fragment libraries (`resources/reference/current`) | **Deprecated archival baseline** (kept only for `--preset gaff2_current` regression compatibility; `32.15%` `strict40`, `28.79%` `C54_all_14`, `32.48%` `C54_neutral_9`, `18.43%` `C54_anionic_5` ESP RRMS) |
 | `resp-go-new` | Block 1/2 drafts that preceded RBI (`L0_strict40`, `Local_BCC_ESP`, `SQE_*`) | **Blocked archival baselines** superseded by RBI; known pathologies preserved below |
 | `gaff2-aim` | Published environment-averaged DDEC6 plus AIM LJ | Audited on native periodic `GO_18`/`GO_30` sheets; generic finite-GO mapping unsupported |

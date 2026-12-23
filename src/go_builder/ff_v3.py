@@ -2281,7 +2281,7 @@ def assign_gaff2_v32(
         "tier": "custom_combination" if custom_combo else bundle["provenance"]["tier"],
         "custom_combination": custom_combo,
         "name": f"GAFF2 + GO_{preset}.frcmod",
-        "bonded_model": f"GO_{preset} (37 lowercase GO-only types, additive PHN/ETH/LAC and edge lactol and edge lactol)",
+        "bonded_model": f"GO_{preset} (37 lowercase GO-only types, additive PHN/ETH/LAC and edge lactol)",
         "charge_model": charge_meta["charge_model"],
         "charge_regime": charge_meta["regime"],
         "charge_info": charge_meta,

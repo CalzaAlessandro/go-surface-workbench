@@ -475,7 +475,7 @@ def prepare_amber(
         "mol = createUnit GO",
     ]
     for (_resid, name), index in residues.items():
-        lines.extend([f"r{index} = createResidue {name}", f"add mol r{index}"])
+        lines.extend([f'r{index} = createResidue "{name}"', f"add mol r{index}"])
     atom_map = {}
     used_names = {}
     for serial, atom in enumerate(assigned["atoms"], 1):
@@ -488,7 +488,8 @@ def prepare_amber(
         atom_map[atom["id"]] = f"mol.{index}.{atom['name']}"
         lines.extend(
             [
-                f"a{serial} = createAtom {atom['name']} {atom['atom_type']} {atom['charge']:.12g}",
+                # Quoted: with a water leaprc loaded, CL alone is the chloride unit.
+                f'a{serial} = createAtom "{atom["name"]}" "{atom["atom_type"]}" {atom["charge"]:.12g}',
                 f"set a{serial} element {atom['element']}",
                 f"set a{serial} position {{ {pos} }}",
                 f"add r{index} a{serial}",

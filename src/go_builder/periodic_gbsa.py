@@ -21,7 +21,7 @@ import parmed as pmd
 from scipy.spatial import cKDTree
 
 from .advisory import validate_template_request, write_implicit_solvent_templates
-from .complexes import _mask, _write_component, checked_radii, require_standard_exclusions
+from .complexes import _exclusions, _mask, _write_component, checked_radii, require_standard_exclusions
 
 DEFAULT_REACH = 40.0  # A, from the molecule to the nearest edge of the sheet
 _EDGE_SLACK = 2.5  # A; the sheet is cut between residues, not on a line
@@ -61,6 +61,54 @@ class _Walk:
             step = xyz[children] - xyz[parents]
             out[children] = out[parents] + step - np.rint(step / lengths) * lengths
         return out
+
+
+def _components(structure, atoms):
+    """Atoms of each molecule among ``atoms``."""
+    molecules, seen = [], set()
+    for atom in atoms:
+        if atom in seen:
+            continue
+        members = [atom]
+        seen.add(atom)
+        for member in members:
+            for partner in structure.atoms[member].bond_partners:
+                if partner.idx not in seen:
+                    seen.add(partner.idx)
+                    members.append(partner.idx)
+        molecules.append(members)
+    return molecules
+
+
+def _exclude_across_cells(path, sheet, side):
+    """Exclude in the topology ``path`` the pairs that are excluded in the sheet, also between adjacent copies.
+
+    Atoms bonded across the edge of a cell are 1.4 A apart in two copies. Their repulsion cancels between complex
+    and receptor, but it is so large that the output of sander can overflow. Which copies hold a bonded pair
+    changes with the frame, so all neighbouring ones are excluded.
+    """
+    pairs = np.array([pair for pair in sorted(_exclusions(sheet))
+                      if sheet.atoms[pair[0]].residue is not sheet.atoms[pair[1]].residue], dtype=np.int64).reshape(-1, 2)
+    grid = np.arange(side[0] * side[1]).reshape(side)
+    found = []
+    for i, j in itertools.product((-1, 0, 1), repeat=2):
+        here = grid[max(0, -i):side[0] - max(0, i), max(0, -j):side[1] - max(0, j)]
+        there = grid[max(0, i):side[0] + min(0, i), max(0, j):side[1] + min(0, j)]
+        for a, b in zip(here.ravel(), there.ravel(), strict=True):
+            found.append(np.sort(pairs + np.array([a, b]) * len(sheet.atoms), axis=1))
+    parm = pmd.amber.AmberFormat(str(path))
+    counts, listed = (np.array(parm.parm_data[key], dtype=np.int64)
+                      for key in ("NUMBER_EXCLUDED_ATOMS", "EXCLUDED_ATOMS_LIST"))
+    own = np.column_stack([np.repeat(np.arange(len(counts)), counts), listed - 1])
+    every = np.unique(np.vstack([own[own[:, 1] >= 0], *found]), axis=0)
+    counts = np.bincount(every[:, 0], minlength=len(counts))
+    empty = np.flatnonzero(counts == 0)  # Amber writes one 0 for an atom that excludes nothing
+    every = np.vstack([every, np.column_stack([empty, np.full(len(empty), -1)])])
+    every = every[np.lexsort((every[:, 1], every[:, 0]))]
+    parm.parm_data["NUMBER_EXCLUDED_ATOMS"] = np.maximum(counts, 1).tolist()
+    parm.parm_data["EXCLUDED_ATOMS_LIST"] = (every[:, 1] + 1).tolist()
+    parm.parm_data["POINTERS"][10] = len(every)
+    parm.write_parm(str(path))
 
 
 def _zero_bonded_terms(structure):
@@ -118,6 +166,8 @@ def prepare_periodic_gbsa(topology, coordinates, output_dir, *, ligand_mask, rea
     first, box, _, _ = _frame(source, coordinates, numbers[0], dry)
     if box is None:
         raise ValueError("The coordinates have no cell")
+    if not np.allclose(np.asarray(box)[3:], 90.0, atol=1e-5, rtol=0):
+        raise ValueError("Only orthogonal cells are supported; build the sheet with a rectangular cell")
 
     kept = np.flatnonzero(dry)
     local = {atom: number for number, atom in enumerate(kept.tolist())}
@@ -145,18 +195,10 @@ def prepare_periodic_gbsa(topology, coordinates, output_dir, *, ligand_mask, rea
     validate_template_request(radii, salt_molar)
     n_sheet, n_ligand = len(sheet_part.atoms), len(ligand_part.atoms)
     sheet_walk = _Walk(sheet_part, [[a.idx for a in residue.atoms] for residue in sheet_part.residues])
-    molecules, seen = [], set()
-    for atom in ligand_part.atoms:
-        if atom.idx in seen:
-            continue
-        members = [atom.idx]
-        seen.add(atom.idx)
-        for member in members:
-            for partner in ligand_part.atoms[member].bond_partners:
-                if partner.idx not in seen:
-                    seen.add(partner.idx)
-                    members.append(partner.idx)
-        molecules.append(members)
+    # Along z the sheet does not repeat: its bonds give the height of every atom, also of long grafts.
+    layers = _components(sheet_part, range(n_sheet))
+    height_walk = _Walk(sheet_part, layers)
+    molecules = _components(ligand_part, range(n_ligand))
     ligand_walk = _Walk(ligand_part, molecules)
 
     def centred_guest(xyz, lengths):
@@ -197,12 +239,19 @@ def prepare_periodic_gbsa(topology, coordinates, output_dir, *, ligand_mask, rea
         lengths = np.asarray(cell[:3], dtype=float)
         guest, centre = centred_guest(xyz, lengths)
         host = sheet_walk.whole(xyz[sheet], lengths)
-        # Along z the sheet stays in one piece, on the nearer side of the molecule.
-        turn = np.exp(2j * np.pi * host[sheet_walk.root_of, 2] / lengths[2]).mean()
-        level = np.angle(turn) / (2 * np.pi) * lengths[2]
-        target = np.array([*centre[:2], level])
-        host -= np.rint((host[sheet_walk.root_of] - target) / lengths) * lengths
-        host[:, 2] -= np.rint((level - centre[2]) / lengths[2]) * lengths[2]
+        host[:, :2] -= (np.rint((host[sheet_walk.root_of] - centre) / lengths) * lengths)[:, :2]
+        host[:, 2] = height_walk.whole(xyz[sheet], lengths)[:, 2]
+        middle = host[layers[0], 2].mean()
+        for layer in layers[1:]:
+            host[layer, 2] -= np.rint((host[layer, 2].mean() - middle) / lengths[2]) * lengths[2]
+        # Of the images of the sheet above and below, keep the one with the atom nearest to the molecule.
+        flat = [lengths[0], lengths[1], 0.0]
+        tree = cKDTree(np.column_stack([host[:, :2] % lengths[:2] % lengths[:2], host[:, 2]]), boxsize=flat)
+        near = np.rint((centre[2] - host[:, 2].mean()) / lengths[2])
+        guest_xy = guest[:, :2] % lengths[:2] % lengths[:2]
+        shifts = (near + np.arange(-2, 3)) * lengths[2]
+        gaps = [tree.query(np.column_stack([guest_xy, guest[:, 2] - shift]))[0].min() for shift in shifts]
+        host[:, 2] += shifts[int(np.argmin(gaps))]
         host = (host[None] + (copies * lengths)[:, None]).reshape(-1, 3)
         return np.vstack([host, guest]) - centre
 
@@ -222,6 +271,8 @@ def prepare_periodic_gbsa(topology, coordinates, output_dir, *, ligand_mask, rea
         for name, part in (("compl", receptor + ligand_part), ("rec", receptor), ("lig", ligand_part)):
             part.box = None
             files[name] = _write_component(part, output_dir / name, label, pdb=False)[0]["topology"]
+            if name != "lig" and len(copies) > 1:
+                _exclude_across_cells(files[name], sheet_part, side)
         trajectory = output_dir / "dry.nc"
         away = 0
         writer = pmd.amber.NetCDFTraj.open_new(str(trajectory), natom=len(positions), box=False)

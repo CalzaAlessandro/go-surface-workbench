@@ -562,10 +562,10 @@ def _prepare(
         except (ValueError, TypeError, pmd.exceptions.MaskError) as exc:
             raise ValueError(f"Invalid receptor mask: {receptor_mask}") from exc
 
-    # Static masks allow solvent or ligand aliases outside the receptor.
-    # A distance mask needs coordinates, so check the entire input first.
+    # Solvent or ligand can have other names outside the receptor, so only the names of the receptor are checked.
+    # A distance mask needs the coordinates to select it.
     dynamic = any(c in receptor_mask for c in "<>")
-    selection = np.ones(len(source.atoms), dtype=bool) if dynamic else receptor_selection()
+    selection = np.zeros(len(source.atoms), dtype=bool) if dynamic else receptor_selection()
     xyz, box, time, kind = _frame(source, coordinates, frame, selection)
     if xyz.shape != (len(source.atoms), 3) or not np.isfinite(xyz).all():
         raise ValueError("Snapshot must contain finite coordinates for every topology atom")
@@ -578,6 +578,7 @@ def _prepare(
                 "select the receptor by residue, for example ':1-494'"
             )
         selection = receptor_selection()
+        _frame(source, coordinates, frame, selection)  # now with the names of the receptor
     if not selection.any():
         raise ValueError("Receptor mask selects no atoms")
     if any(selection[b.atom1.idx] != selection[b.atom2.idx] for b in source.bonds):

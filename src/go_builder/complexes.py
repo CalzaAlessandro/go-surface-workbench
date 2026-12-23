@@ -516,7 +516,7 @@ def _load_component(topology, coordinates, reference_coordinates=None, *, recept
     }
 
 
-def _compatible(parts, information):
+def _compatible(parts, information, periodic_axes=()):
     if len({entry["radii"] for entry in information}) != 1:
         raise ValueError("Receptor and ligand GB radii protocols differ")
     protocols = {tuple(entry["scee_scnb"]) for entry in information if entry["scee_scnb"]}
@@ -550,6 +550,8 @@ def _compatible(parts, information):
                 delta = (
                     first.coordinates[start : start + 256, None, :] - second.coordinates[None, :, :]
                 )
+                for axis in periodic_axes:
+                    delta[..., axis] -= np.rint(delta[..., axis] / parts[0].box[axis]) * parts[0].box[axis]
                 squared = np.sum(delta * delta, axis=2)
                 local = np.unravel_index(np.argmin(squared), squared.shape)
                 value = float(np.sqrt(squared[local]))
@@ -837,7 +839,7 @@ def assemble_complex(
     if integer_ligand_charge:
         for part, entry in zip(parts[1:], information[1:], strict=True):
             _spread_charge_remainder(part, entry)
-    contacts = _compatible(parts, information)
+    contacts = _compatible(parts, information, axes)
     complex_structure = _combine(parts)
     ligands_structure = _combine(parts[1:])
     count = len(parts[0].atoms)
