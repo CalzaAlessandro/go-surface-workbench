@@ -673,7 +673,7 @@ uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/p
 |---|---|---|
 | `--water` | `opc` | `opc` (Li/Merz ions), `tip3p` or `tip4pew` (TIP4P-Ew; both with the Joung-Cheatham ions of that water), from the installed AmberTools |
 | `--buffer A` | `10` | water around the solute, measured from atom centres (see the box rule below) |
-| `--box X Y Z` | — | explicit orthorhombic box (periodic: X and Y must equal the cell); used as given, except that `--pmemd-periodic` may raise z |
+| `--box X Y Z` | — | explicit orthorhombic box (periodic: X and Y must equal the cell; ribbon: only the edge along the repeat); used as given, except that `--pmemd-periodic` may raise z |
 | `--ion-conc M` | `0.15` | NaCl added after neutralization, scaled by the number of waters |
 | `--pmemd-periodic` | — | periodic sheets only: `strip` or `rigid` inputs for `pmemd.cuda` |
 
@@ -682,7 +682,17 @@ Box rule:
 * **finite sheet**: a cube whose edge is the sheet diameter (largest interatomic distance) plus
   twice the buffer, so the buffer holds whatever the orientation of a freely rotating flake;
 * **periodic sheet**: the in-plane edges are the cell; z is the sheet thickness plus twice the
-  buffer. With `--pmemd-periodic`, z is raised if `pmemd.cuda` needs it, and the output says so.
+  buffer. With `--pmemd-periodic`, z is raised if `pmemd.cuda` needs it, and the output says so;
+* **ribbon** (periodic along x or y only): the edge along the repeat is the cell. Both free edges
+  are the diameter of the cross-section plus twice the buffer, because a ribbon can roll about its
+  long axis. Run it with GROMACS or OpenMM and let the pressure act on z only;
+  `--pmemd-periodic` refuses ribbons.
+
+When the Amber files of a periodic sheet or ribbon are loaded in OpenMM, switch on periodic boundary
+conditions in the bonded forces **and** call
+`NonbondedForce.setExceptionsUsePeriodicBoundaryConditions(True)`. Without the second call the 1-4
+pairs that cross the cell are computed at the wrong distance. The OpenMM XML
+written by the builder already has both settings.
 
 `solvated/` holds `go_solv.prmtop/.inpcrd/.pdb`, the GROMACS `go_solv.top/.gro`,
 `solvation.json` and `RECOMMENDED_SETTINGS.txt`. The box is unequilibrated (about 7% below liquid

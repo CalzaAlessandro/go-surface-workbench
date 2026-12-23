@@ -154,7 +154,8 @@ def _add_solvated_system(result: dict, output_dir: Path, request: dict, pmemd_pe
     result["solvated"] = solvate_amber(
         result["topology"], result["coordinates"], output_dir / "solvated", **request
     )
-    advice = dynamics_advice(request["periodic_cell"] is not None)
+    axes = result["solvated"]["periodic_axes"]
+    advice = dynamics_advice(bool(axes), ribbon=len(axes) == 1)
     result["solvated"]["recommended"] = advice
     (output_dir / "solvated" / "RECOMMENDED_SETTINGS.txt").write_text(
         "\n".join(

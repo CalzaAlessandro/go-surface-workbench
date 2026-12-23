@@ -54,13 +54,26 @@ def force_field_advice(model: dict[str, Any], chemistry: dict[str, Any]) -> list
     return lines
 
 
-def dynamics_advice(periodic: bool, net_charge: float = 0.0) -> list[str]:
+def dynamics_advice(periodic: bool, net_charge: float = 0.0, ribbon: bool = False) -> list[str]:
     """Engine and barostat advice for explicit-solvent dynamics."""
     lines = ["Geometry       : constructed, unrelaxed; minimize before dynamics"]
     lines.append("Water / ions   : OPC + Li/Merz (default), or TIP3P or TIP4P-Ew + Joung-Cheatham; do not mix the pairs")
     if abs(net_charge) > 0.5:
         lines.append(f"Net charge     : {net_charge:+.0f} e; add counter-ions (--solvate does this)")
-    if periodic:
+    if ribbon:
+        lines += [
+            "Engine         : GROMACS or OpenMM. sander, pmemd and pmemd.cuda cannot run a covalently periodic",
+            "                 ribbon as written, and --pmemd-periodic has been tested on sheets only",
+            "GROMACS        : periodic-molecules=yes, pcoupl=C-rescale, pcoupltype=semiisotropic, vdw-modifier=None,",
+            "                 DispCorr=EnerPres, rcoulomb=rvdw=1.2, constraints=h-bonds, dt=0.002",
+            "Cell           : compressibility = 0 4.5e-5 (only z responds). The free in-plane edge is water, so z",
+            "                 alone sets the density; coupling x and y together would strain the ribbon",
+            "OpenMM         : periodic bonded forces on; MonteCarloAnisotropicBarostat scaling z only",
+            "                 Loading the Amber files yourself: also call",
+            "                 NonbondedForce.setExceptionsUsePeriodicBoundaryConditions(True), or the 1-4 pairs",
+            "                 across the cell are lost",
+        ]
+    elif periodic:
         lines += [
             "Engine         : GROMACS or OpenMM (full flexibility). sander, pmemd and pmemd.cuda cannot run a",
             "                 covalently periodic sheet as written",
@@ -74,6 +87,9 @@ def dynamics_advice(periodic: bool, net_charge: float = 0.0) -> list[str]:
             "                 correction, test sheets at O/C 0.045 changed by -0.05% and at O/C 0.25-0.33 expanded",
             "                 by 1.1-1.7% (1 ns, one replica each), so a fixed cell holds oxidized sheets compressed",
             "OpenMM         : periodic bonded forces on; MonteCarloAnisotropicBarostat scaling z only (fixed plane)",
+            "                 Loading the Amber files yourself: also call",
+            "                 NonbondedForce.setExceptionsUsePeriodicBoundaryConditions(True), or the 1-4 pairs",
+            "                 across the cell are lost",
         ]
     else:
         lines += [
@@ -86,8 +102,11 @@ def dynamics_advice(periodic: bool, net_charge: float = 0.0) -> list[str]:
 
 
 def recommended_settings(model: dict[str, Any], chemistry: dict[str, Any]) -> list[str]:
-    periodic = any(model.get("pbc", [False, False, False])[:2]) and any(
+    pbc = model.get("pbc", [False, False, False])[:2]
+    periodic = any(pbc) and any(
         any(bond.get("image", [0, 0, 0])) for bond in model["bonds"]
     )
     charge = float(chemistry.get("formal_charge") or 0.0)
-    return force_field_advice(model, chemistry) + dynamics_advice(periodic, charge)
+    return force_field_advice(model, chemistry) + dynamics_advice(
+        periodic, charge, ribbon=periodic and not all(pbc)
+    )
