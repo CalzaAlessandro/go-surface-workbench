@@ -20,11 +20,13 @@ Development branch `rebuild/go-core`.
 - Irregular islands are the default placement on the command line and in the templates.
 - The charge model is called RBI in every text and command. The old name `L0_v2` is still accepted.
 - Large sheets are built and checked faster.
+- The advice printed after a build lists the three water models with their ions as equals.
 
 ### Fixed
 - Charges around a carboxylate, in the two cases listed under the known limitations of 0.3.2: small periodic cells and ribbons, and sheets that also carry a phenol, ether, lactone or lactol.
 - MM/GBSA frames in which a tall graft lay across the cell from its molecule.
 - Poses of peptides are matched by residue, and prochiral groups are no longer exchanged.
+- Version numbers, `docs/COMPARISON.md` and the README agree with what the program does. The LAMMPS files were checked in LAMMPS itself.
 
 ## 0.3.2 (2026-12-24)
 

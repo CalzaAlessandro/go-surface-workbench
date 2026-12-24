@@ -37,6 +37,13 @@ copy-time SHA-256 values are recorded in `resources/reference/SOURCES.json`.
 Their individual license and redistribution status have not been established
 here; do not assume they are covered by a project license.
 
+## Older GO and rGO example files
+
+The files under `resources/reference/old/` (`gox.*`, `rgo.*`) are user-supplied
+Amber topologies and parameter files, kept as test inputs and for the charge
+audit. Their copy-time SHA-256 values are in `resources/reference/SOURCES.json`.
+Their origin and redistribution status have not been established here.
+
 ## GOPY citation
 
 GOPY informed the conceptual comparison of graphene-oxide construction and

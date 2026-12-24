@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -312,3 +313,61 @@ def test_lammps_cli_periodic_and_conflicts(tmp_path: Path) -> None:
         check=False,
     )
     assert bad_mix.returncode != 0
+
+
+LAMMPS = next((p for p in map(shutil.which, ("lmp", "lmp_serial", "lmp_mpi")) if p), None)
+
+
+@pytest.mark.skipif(LAMMPS is None, reason="LAMMPS not installed")
+@pytest.mark.parametrize("periodic", (False, True))
+def test_lammps_itself_gives_the_energies_of_the_openmm_export(tmp_path, periodic):
+    mm = pytest.importorskip("openmm")
+    recipe = {"nx": 12, "ny": 12, "seed": 5, "groups": {"OH": 8, "epoxide": 6}}
+    model = build_sheet(recipe | ({"pbc": [True, True, False], "vacuum": 40} if periodic else {}))
+    (tmp_path / "go.json").write_text(json.dumps(model))
+    go = [sys.executable, str(WORKBENCH_ROOT / "go.py")]
+    source = ["--model", "go.json"]
+    steps = [["lammps", *source, "--output-prefix", "go"]]
+    if not periodic:
+        steps.append(["amber", *source, "--output-dir", "amber", "--run"])
+        source = ["--topology", "amber/go.prmtop", "--coordinates", "amber/go.inpcrd"]
+    steps.append(["openmm", *source, "--output", "openmm.xml"])
+    for args in steps:
+        subprocess.run([*go, *args], cwd=tmp_path, check=True, capture_output=True)
+
+    text = (tmp_path / "go.in").read_text().splitlines()
+    for i, line in enumerate(text):  # accuracy of the comparison, not of the exported input
+        if line.startswith("kspace_style"):
+            text[i] = "kspace_style pppm 1.0e-7"
+        elif line.startswith("pair_style") and not periodic:
+            text[i] = "pair_style lj/cut/coul/cut 500.0"
+        elif line.startswith("thermo_style"):
+            text[i] = "thermo_style custom step ebond eangle edihed eimp evdwl ecoul elong\nthermo_modify format float %.8f"
+    (tmp_path / "check.in").write_text("\n".join(text) + "\n")
+    run = subprocess.run([LAMMPS, "-in", "check.in", "-log", "check.log"], cwd=tmp_path, capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout[-2000:]
+    log = [line.split() for line in (tmp_path / "check.log").read_text().splitlines()]
+    row = next(i for i, words in enumerate(log) if words[:2] == ["Step", "E_bond"])
+    bond, angle, dihedral, improper, vdw, short, long = map(float, log[row + 1][1:])
+
+    data = _parse_lammps_data(tmp_path / "go.data")
+    xyz = np.array([data["atoms"][i][3:6] for i in sorted(data["atoms"])]) / 10
+    system = mm.XmlSerializer.deserialize((tmp_path / "openmm.xml").read_text())
+    for group, force in enumerate(system.getForces()):
+        force.setForceGroup(group)
+        if isinstance(force, mm.NonbondedForce) and periodic:
+            assert force.getExceptionsUsePeriodicBoundaryConditions()  # 1-4 pairs across the cell
+            force.setNonbondedMethod(mm.NonbondedForce.PME)
+            force.setCutoffDistance(1.0)
+            force.setEwaldErrorTolerance(1e-7)
+            force.setUseDispersionCorrection(True)
+    context = mm.Context(system, mm.VerletIntegrator(0.001), mm.Platform.getPlatformByName("Reference"))
+    context.setPositions(xyz)
+    openmm = dict.fromkeys(("HarmonicBondForce", "HarmonicAngleForce", "PeriodicTorsionForce", "NonbondedForce"), 0.0)
+    for group, force in enumerate(system.getForces()):
+        state = context.getState(getEnergy=True, groups=1 << group)
+        openmm[type(force).__name__] = openmm.get(type(force).__name__, 0.0) + state.getPotentialEnergy()._value / 4.184
+    ours = dict(zip(openmm, (bond, angle, dihedral + improper, vdw + short + long)))
+    tolerance = {"NonbondedForce": 0.05 if periodic else 1e-3}
+    for name, value in openmm.items():
+        assert ours[name] == pytest.approx(value, abs=tolerance.get(name, 1e-3)), (name, ours[name], value)

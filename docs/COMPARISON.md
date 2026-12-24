@@ -26,7 +26,7 @@ records per-file source URLs, commit IDs, hashes and detected entry points.
 | Pristine graphene | Yes | Yes | Yes | Yes | Yes |
 | Shapes & physical sizing | x/y dimensions | Rectangular tiles | Rectangular / hexagonal flakes | Plate controls | Rectangular, hexagonal (`zigzag`/`armchair`), circular; `lx_nm`/`ly_nm`/`diameter_nm` or `nx`/`ny` |
 | Periodic construction | ND | Yes | Yes | Box/export support; infinite-network behavior not audited | Explicit bond images (`[T,T,F]` / ribbons) |
-| Infinite periodic MD topology | ND | OPLS tile workflow | Periodic LAMMPS workflow | ND | Planned in Blocco 5 (not yet enabled in Amber/GROMACS exporter) |
+| Infinite periodic MD topology | ND | OPLS tile workflow | Periodic LAMMPS workflow | ND | GROMACS, OpenMM and LAMMPS; Amber `pmemd` with the atoms at the cell boundary held fixed |
 | Graphite / multiple layers | ND | In-plane tile stitching | Periodic graphite / structure combination | Multiple slabs / duplication | No dedicated stack constructor |
 | Carbon nanotubes | ND | ND | ND in manual | Zigzag / armchair rolling | Not implemented |
 | Vacancies / holes | Generation and cleanup | Percentage / size distributions | ND | Manual editing | HierGO-style distributions (`small`/`medium`/`large`/`mixed`/`random`), `percent_vacancies`/`count`, explicit circular/connected holes, 2D bare-C probe area |
@@ -78,13 +78,13 @@ it was not run here.
 | Capability | GOPY | HierGO | MakeGraphitics | GrapheneGUI | Workbench (Blocco 1) |
 |---|---|---|---|---|---|
 | Coordinate / graph exports | PDB | PDB / GRO | LAMMPS data / PDB | PDB / MOL2 / GRO | JSON (authoritative graph), PDB (wwPDB `CONECT` + formal charges), MOL2 (contiguous residues, ParmEd-verified), XYZ, Extended XYZ (ASE-verified), SDF V3000 (Kekulé + `RAD=2`, RDKit `sanitize=True` verified), CIF (`P 1`, `>= 20 Å` non-periodic clearance) |
-| PEG / covalent functionalization | Specific amino-PEG routine | ND | ND | ND | Atom-conserving anti-opening (`prepare_fragment.py` + `02_open_epoxides.py`); deferred until pure-GO FF is finalized |
+| PEG / covalent functionalization | Specific amino-PEG routine | ND | ND | ND | Atom-conserving anti-opening (`prepare_fragment.py` + `02_open_epoxides.py`); new junctions need their own parameters |
 | Connectivity | Coordinate-based identification | Coordinate/PBC neighbors | Connection graph / MD topology | Bond/topology export documented | Native explicit graph retained |
-| Parameters | Amber tutorial / libraries | OPLS typing / topology workflow | OPLS / GraFF / ReaxFF documented | AMBER/GAFF-style export per manual | GAFF2 libraries (Blocco 2 `v3` + RBI charges in progress); multi-FF presets planned (Blocco 6) |
+| Parameters | Amber tutorial / libraries | OPLS typing / topology workflow | OPLS / GraFF / ReaxFF documented | AMBER/GAFF-style export per manual | GAFF2 presets (`gaff2_v3.0.1`) with RBI charges |
 | Charge derivation / common ESP comparison | No common benchmark audited | Tabulated charges | Published parameter models | Charge export, not a new QM fit | Gaussian/RESP research; common-grid evaluation |
-| Docking / complex assembly | ND | ND | ND | ND | Vina / bounded GNINA; topology-preserving assembly |
-| Amber / GROMACS export | Amber tutorial / ParmEd | OPLS GROMACS workflow | ND in manual | MOL2 / GRO / TOP | Finite Amber (`tleap`) + GROMACS (via ParmEd); periodic MD export in Blocco 5 |
-| LAMMPS export | ND | ND | Native data file | ND | Not implemented |
+| Docking / complex assembly | ND | ND | ND | ND | Receptor and box files, poses put back on the sheet; the docking program is run by the user |
+| Amber / GROMACS export | Amber tutorial / ParmEd | OPLS GROMACS workflow | ND in manual | MOL2 / GRO / TOP | Finite and periodic Amber and GROMACS (via ParmEd) |
+| LAMMPS export | ND | ND | Native data file | ND | Data and input files, finite and periodic; energies checked in LAMMPS |
 | Interface | Tkinter GUI / functions | CLI tools | Python library/scripts | GUI and headless CLI | Direct CLI (`01_build_GO.py` / `go.py build`) + `.toml`/`.json` configs; no modelling GUI |
 | Evidence assessed here | Source/manual | Source/manual | Source/manual | Source/manual | Automated pytest suite (`368` tests), RDKit/ParmEd/ASE/Gemmi checks, and measured scaling below |
 
@@ -139,8 +139,8 @@ periodic cases use `O/C = 0.30`, `priority = ["OH", "epoxide"]`.
   motif-aware integrity gating, pH-aware `C/O` composition solving, multi-format
   QM/MD/docking exports (`PDB`/`MOL2`/`XYZ`/`EXTXYZ`/`SDF V3000`/`CIF`), and
   traceable numerical validation. It currently lacks N doping, Stone–Wales/grain
-  boundaries, CNT rolling, a dedicated multi-layer stack constructor, kinetic
-  oxidation, and periodic MD topology export (planned for Blocco 5).
+  boundaries, CNT rolling, a dedicated multi-layer stack constructor and kinetic
+  oxidation.
 
 The [13 November benchmark](../research/benchmarks/2026-11-13/README.md)
 compares parameter combinations on common QM references. It does not rank

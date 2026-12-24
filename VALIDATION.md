@@ -192,7 +192,7 @@ The default parameters remain unchanged.
 
 ## Historical automated regression suite
 - Verified with `uv sync --frozen` + `uv run pytest -q` (2026-12-04, release 0.3.0): **702 passed** with AmberTools 24 on the path and OpenMM added (`uv run --with openmm`); **684 passed, 18 skipped** without them (the skips need external programs), covering molecular graph and geometry construction, placement failure handling, anti-grafting stereochemistry, covalent epoxide functionalization, external-engine preparation, `gaff2_v3` / RBI graph perception, 4-color DSATUR epoxide coloring, `PROVENANCE.json` SHA-256 verification, precision GROMACS `.top`/`.itp` export, pure-Python OpenMM XML export, `irregular_island` Lerf–Klinowski placement, `--clar` closed-shell Kekulé / Hückel $\pi$-gap screening, `gaff2_v3.1` edge motifs, periodic lattice and solvation inputs, epoxide-opening grafts, pH-dependent protonation and polymer assembly. Grafted molecules have no packaged parameters: Amber export needs a filled `--parameter-templates` file. Lactols export only with the provisional `gaff2_v3.2` preset (now `gaff2_v3.2.1`).
-- End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies `GO_gaff2_v3.frcmod`, 18 `v3_libraries/*_gaff2_v3.lib`, `PROVENANCE.json`, and `preset == "gaff2_v3"`.
+- End-to-end quickstart execution (`uv run python examples/quickstart/run_quickstart.py`) passes and verifies the Amber files, `PROVENANCE.json` and `preset == "gaff2_v3.0.1"`.
 
 ## Core Amber Force-Field Validation (`gaff2_v3` + RBI charges)
 - **Parameterization acceptance criteria:** **11/11 internal acceptance criteria passed** (bonded parameters fitted on `37` core finite models plus 2 pyrene-carboxyl torsion scans; several of the benchmarks below overlap the fitting data and are not blind tests):
@@ -212,7 +212,8 @@ The default parameters remain unchanged.
   - `GROMACS .top/.itp` (exact `.inpcrd` coords) vs `OpenMM native`: `max|ΔE| = 5.43e-6 kJ/mol`, `max|ΔF| = 3.36e-5 kJ/(mol·nm)`;
   - **`sander` 24.0** vs `OpenMM native`: `max|ΔE| = 0.0267 kJ/mol`, `max|ΔF| = 0.0212 kJ/(mol·nm)`;
   - Separately, across all 58 benchmark models only acceptance, rejection and charges were checked: `52/52` in-domain accepted, `6/6` unsupported edge-motif models rejected, `0.0 e` maximum charge discrepancy.
-  - These comparisons are archived campaign results; CI runs the unit tests and the quickstart. The tests include OpenMM single-point energies of the exported files, but no `sander`, GROMACS or LAMMPS run.
+  - These comparisons are archived campaign results; CI runs the unit tests and the quickstart. The tests include OpenMM single-point energies of the exported files, but no `sander` or GROMACS run. A LAMMPS test runs where LAMMPS is installed.
+  - **LAMMPS itself** (24 December 2026, development branch), one finite sheet of 600 atoms and one periodic sheet of 582, `gaff2_v3.0.1` and `gaff2_v4-candidate`, against OpenMM: bonds, angles and torsions within `1e-5 kcal/mol`; nonbonded within `1e-5 kcal/mol` for the finite sheet without cutoff and `0.017 kcal/mol` for the periodic one (PPPM against PME).
 
 ## Optional Edge-Motif Extension (`gaff2_v3.1` / GAFF2-GO 1.1)
 - Adds phenolic, ether and lactone edge motifs (`12` additional atom types); `gaff2_v3` output is unchanged by the extension; shared motifs differ between the two presets only by charge rounding (`≤ 0.5 × 10⁻⁶ e` per atom in the regression tests).

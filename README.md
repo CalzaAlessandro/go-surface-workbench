@@ -103,7 +103,7 @@ uv run python 07_export_gromacs.py --topology work/amber/go.prmtop --coordinates
 uv run python 08_export_openmm.py --topology work/amber/go.prmtop --coordinates work/amber/go.inpcrd --output work/openmm/go.xml
 ```
 
-Adding `--solvate` also writes a neutralized water box (OPC, TIP3P or TIP4P-Ew, 0.15 M NaCl, 10 Å of water around the sheet; a cube for finite sheets) for Amber and GROMACS while keeping the dry system, and reports which cutoffs each engine can use with it; see [docs/REFERENCE.md](docs/REFERENCE.md#explicit-solvent---solvate). Covalently periodic sheets run in GROMACS or OpenMM; in Amber use `--pmemd-periodic` (atoms at the cell boundary held fixed) with `pmemd.cuda` or `sander`, not CPU `pmemd`.
+Adding `--solvate` also writes a neutralized water box (OPC, TIP3P or TIP4P-Ew, 0.15 M NaCl, 10 Å of water around the sheet; a cube for finite sheets) for Amber and GROMACS while keeping the dry system, and reports which cutoffs each engine can use with it; see [docs/REFERENCE.md](docs/REFERENCE.md#explicit-solvent---solvate). Covalently periodic sheets run in GROMACS or OpenMM; in Amber use `--pmemd-periodic` (atoms at the cell boundary held fixed) with `pmemd.cuda`, `pmemd` or `pmemd.MPI`.
 
 Custom user charges can be supplied via `--charge-model custom --charges-json <file>`. The legacy `--preset gaff2_current` option remains available for backwards compatibility. For docking, [prepare a whole finite receptor](docs/DOCKING_BOXES.md#recover-a-finite-receptor) from the parameterized sheet and verify the engine-specific atom types and hydrogens. The receptor is written as PDBQT, MOL2 and PDB. A periodic sheet is written with copies of its cell around it, so the pose goes [straight back onto the periodic sheet](docs/DOCKING.md#periodic-sheets). Before MD, [check the starting geometry and minimise the system](VALIDATION.md#from-a-constructed-sheet-to-an-md-system-or-docking-receptor).
 
@@ -314,7 +314,7 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 
 If you use this software or its parameter libraries, please cite:
 
-Alessandro Calza (2026). *GO Workbench*, version 0.3.0.
+Alessandro Calza (2026). *GO Workbench*, version 0.3.2.
 [DOI: 10.5281/zenodo.24119848](https://doi.org/10.5281/zenodo.24119848).
 
 Citation metadata is available in [CITATION.cff](CITATION.cff).
@@ -326,7 +326,7 @@ Citation metadata is available in [CITATION.cff](CITATION.cff).
 @software{Calza2026GOWorkbench,
   author = {Alessandro Calza},
   title = {GO Workbench},
-  version = {0.3.0},
+  version = {0.3.2},
   year = {2026},
   doi = {10.5281/zenodo.24119848},
   url = {https://github.com/CalzaAlessandro/go-surface-workbench}
