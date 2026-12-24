@@ -15,5 +15,9 @@ state which tests you ran. For parameter changes, include the source and
 validation evidence, and preserve complete charge, bonded, Lennard-Jones and
 scaling presets. See [validation status](VALIDATION.md).
 
+Add a line to the "Unreleased" part of [CHANGELOG.md](CHANGELOG.md) for every
+change that a user can notice. At a release, that part takes the version number
+and the date, and its text opens the release page. No release without an entry.
+
 CI checks Python 3.12 on macOS/arm64, matching the platform used for the
 serialized-coordinate regression baselines.

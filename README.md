@@ -299,6 +299,7 @@ For the complete flag and script reference, see [docs/REFERENCE.md](docs/REFEREN
 | First example | [Quickstart](docs/QUICKSTART.md) |
 | Commands and complete workflows | [Command reference](docs/REFERENCE.md) |
 | Validation and limitations | [Validation status](VALIDATION.md) |
+| What changed in each version | [Changelog](CHANGELOG.md) |
 | Charge models and presets | [Charge presets](docs/CHARGE_PRESETS.md) |
 | Force-field presets and references | [Force-field presets & references](docs/REFERENCE_AND_PRESETS.md) |
 | Feature comparison vs literature | [Comparison](docs/COMPARISON.md) |
