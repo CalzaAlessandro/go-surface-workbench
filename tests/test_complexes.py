@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import parmed as pmd
 import pytest
+from example_topology import example_inpcrd, example_prmtop
 from parmed.tools.changeradii import ChRad
 
 from go_builder.complexes import assemble_complex
@@ -159,26 +160,22 @@ def test_incompatible_inputs_are_rejected_without_output(tmp_path, case):
     assert not out.exists()
 
 
-def test_old_receptor_with_independently_parameterized_ligand_preserves_all_terms(tmp_path):
-    old = Path(__file__).resolve().parents[1] / "resources/reference/old"
-    top = old / "gox.parm7"
-    crd = old / "gox.rst7"
-    if not top.exists():
-        pytest.skip("Historical receptor snapshot not supplied")
+def test_sheet_receptor_with_independently_parameterized_ligand_preserves_all_terms(tmp_path):
+    top, crd = example_prmtop(), example_inpcrd()
     receptor = pmd.load_file(str(top), xyz=str(crd))
     offset = np.max(receptor.coordinates, axis=0) + [5, 5, 5]
     lig, lc = methane(tmp_path, "lig", offset)
-    out = assemble_complex(top, crd, [lig], [lc], tmp_path / "old_complex")
+    out = assemble_complex(top, crd, [lig], [lc], tmp_path / "sheet_complex")
     combined = pmd.load_file(out["complex_topology"], xyz=out["complex_coordinates"])
-    assert len(combined.atoms) == 945
+    assert len(combined.atoms) == len(receptor.atoms) + 5
     assert len(combined.dihedrals) == len(receptor.dihedrals)
     assert len(combined.bonds) == len(receptor.bonds) + 4
-    assert np.asarray([a.charge for a in combined.atoms[:940]]) == pytest.approx(
+    assert np.asarray([a.charge for a in combined.atoms[: len(receptor.atoms)]]) == pytest.approx(
         [a.charge for a in receptor.atoms]
     )
-    assert np.asarray(combined.coordinates[:940]) == pytest.approx(receptor.coordinates, abs=1e-6)
-    assert out["masks"]["receptor"] == ":1"
-    assert out["masks"]["ligand"] == ":2"
+    assert np.asarray(combined.coordinates[: len(receptor.atoms)]) == pytest.approx(receptor.coordinates, abs=1e-6)
+    assert out["masks"]["receptor"] == f":1-{len(receptor.residues)}"
+    assert out["masks"]["ligand"] == f":{len(receptor.residues) + 1}"
     assert out["roundtrip_verified"]["complex"]["torsion_terms"] == len(receptor.dihedrals)
 
 

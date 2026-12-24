@@ -281,7 +281,7 @@ def audit_charge_sources(
 ) -> dict:
     """Write atom/motif/source audits without ranking unmatched systems.
 
-    OLD defaults to a bundled snapshot. Legacy OFF tables require current_dir.
+    Compiled topologies (OLD) require old_dir, legacy OFF tables current_dir.
     current_topology is optional: select explicitly the first 494 GO residues of
     the supplied dry complex, excluding ligand residue 495. The selection and
     hash are recorded; no other topology is automatically cropped.
@@ -289,7 +289,6 @@ def audit_charge_sources(
     output_dir = Path(output_dir)
     if output_dir.exists():
         raise FileExistsError(f"{output_dir} already exists; choose another output or remove it first")
-    old_dir = Path(old_dir) if old_dir else REFERENCE / "old"
     opls_dir = Path(opls_dir) if opls_dir else REFERENCE / "opls"
     rows, provenance, datasets = [], [], {}
 
@@ -327,9 +326,9 @@ def audit_charge_sources(
         else:
             family = "BUNDLED_AUXILIARY"
         add(path, family, read_off_atoms(path), "fragment_atom_table")
-    old_paths = sorted(old_dir.glob("*.parm7"))
-    if not old_paths:
-        raise ValueError(f"No OLD compiled topologies in {old_dir}")
+    old_paths = sorted(Path(old_dir).glob("*.parm7")) if old_dir is not None else []
+    if old_dir is not None and not old_paths:
+        raise ValueError(f"No compiled topologies in {old_dir}")
     for path in old_paths:
         add(path, "OLD", _topology_atoms(path), "compiled_system")
     if current_topology:

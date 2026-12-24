@@ -3,8 +3,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from example_topology import example_inpcrd, example_prmtop
 
 from go_builder.topology import export_gromacs, gbsa_readiness, import_amber, prepare_amber
+
 
 def graph():
     return {
@@ -301,15 +303,10 @@ def test_preparing_new_inputs_invalidates_prior_parameterized_claim(tmp_path, le
     assert not out["gbsa"]["ready"]
 
 
-@pytest.mark.parametrize("name", ["gox", "rgo"])
-def test_supplied_old_amber_topologies_roundtrip_without_refitting(name, tmp_path):
+def test_amber_topology_roundtrip_without_refitting(tmp_path):
     import parmed as pmd
 
-    old = Path(__file__).resolve().parents[1] / "resources/reference/old"
-    top = old / f"{name}.parm7"
-    crd = old / f"{name}.rst7"
-    if not top.exists() or not crd.exists():
-        pytest.skip("Historical topology snapshot not supplied")
+    top, crd = example_prmtop(), example_inpcrd()
     original = pmd.load_file(str(top), xyz=str(crd))
     model = import_amber(top, crd)
     assert len(model["atoms"]) == len(original.atoms)
@@ -317,7 +314,7 @@ def test_supplied_old_amber_topologies_roundtrip_without_refitting(name, tmp_pat
     assert [a["charge"] for a in model["atoms"]] == pytest.approx(
         [a.charge for a in original.atoms]
     )
-    out = export_gromacs(top, crd, tmp_path / name)
+    out = export_gromacs(top, crd, tmp_path / "flake")
     assert out["roundtrip_verified"]["atoms"] == len(original.atoms)
     assert out["roundtrip_verified"]["torsion_terms"] >= len(original.dihedrals)
 

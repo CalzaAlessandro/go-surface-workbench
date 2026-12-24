@@ -137,42 +137,6 @@
       "source_sha256": "4ef7f03db24573a3194da2a2439c61de165dad6ba605dd63ad0f84033eb210e2",
       "copy_sha256": "4ef7f03db24573a3194da2a2439c61de165dad6ba605dd63ad0f84033eb210e2"
     },
-    "resources/reference/old/gox.frcmod": {
-      "source_sha256": "e9187db500c12fb7dcc3182cda699aba58be4b58a7ee0bc574cd5c88cee17dd1",
-      "copy_sha256": "e9187db500c12fb7dcc3182cda699aba58be4b58a7ee0bc574cd5c88cee17dd1"
-    },
-    "resources/reference/old/gox.parm7": {
-      "source_sha256": "f1f929cf40284d568328f5de1f114b9fd094621e5a6e8d4006039bb241348f6c",
-      "copy_sha256": "f1f929cf40284d568328f5de1f114b9fd094621e5a6e8d4006039bb241348f6c"
-    },
-    "resources/reference/old/gox.pdb": {
-      "source_sha256": "67a16d46aebaafe4584eef2baa69caa27d8b4170a7265a0920634d5f65a6dde9",
-      "copy_sha256": "67a16d46aebaafe4584eef2baa69caa27d8b4170a7265a0920634d5f65a6dde9"
-    },
-    "resources/reference/old/gox.rst7": {
-      "source_sha256": "6484c36873749e36b5a1d629f268c08f3ecf2d055387e42bbc34799a2a78b4da",
-      "copy_sha256": "6484c36873749e36b5a1d629f268c08f3ecf2d055387e42bbc34799a2a78b4da"
-    },
-    "resources/reference/old/rgo.frcmod": {
-      "source_sha256": "43c0d3a06cb02bd2bbf135f9519d34e090e9054ed4b30863404a2a22baaccca3",
-      "copy_sha256": "43c0d3a06cb02bd2bbf135f9519d34e090e9054ed4b30863404a2a22baaccca3"
-    },
-    "resources/reference/old/rgo.parm7": {
-      "source_sha256": "a88160fe91a6d1a740a148fb8dd5d21d105c83801431fea623303c19b7365e19",
-      "copy_sha256": "a88160fe91a6d1a740a148fb8dd5d21d105c83801431fea623303c19b7365e19"
-    },
-    "resources/reference/old/rgo.pdb": {
-      "source_sha256": "769acc29d06204a776cb12874015e2034396cfc52cb0f2af0bb8c232b05afc82",
-      "copy_sha256": "769acc29d06204a776cb12874015e2034396cfc52cb0f2af0bb8c232b05afc82"
-    },
-    "resources/reference/old/rgo.prepi": {
-      "source_sha256": "a727197402ee8ff22caaf1cc0f4e229a7c85530bd9fd515510167b47d884d214",
-      "copy_sha256": "a727197402ee8ff22caaf1cc0f4e229a7c85530bd9fd515510167b47d884d214"
-    },
-    "resources/reference/old/rgo.rst7": {
-      "source_sha256": "33d0e096e6b39fa7df8254e3d7c5ae57bb13ab6eb338eed7e5ad42433fdf14c0",
-      "copy_sha256": "33d0e096e6b39fa7df8254e3d7c5ae57bb13ab6eb338eed7e5ad42433fdf14c0"
-    },
     "resources/reference/opls/LICENSE": {
       "source_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "copy_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"

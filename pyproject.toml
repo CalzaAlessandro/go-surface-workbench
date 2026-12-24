@@ -30,12 +30,10 @@ packages = ["src/go_builder"]
 "resources/reference/gaff2_v3.1.1" = "go_builder/_resources/reference/gaff2_v3.1.1"
 "resources/reference/gaff2_v3.2.1" = "go_builder/_resources/reference/gaff2_v3.2.1"
 "resources/reference/gaff2_v4-candidate" = "go_builder/_resources/reference/gaff2_v4-candidate"
-"resources/reference/old" = "go_builder/_resources/reference/old"
 "resources/reference/opls" = "go_builder/_resources/reference/opls"
-"resources/reference/SOURCES.json" = "go_builder/_resources/reference/SOURCES.json"
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/resources/reference/current"]
+exclude = ["/resources/reference/current", "/resources/reference/old"]
 only-include = [
     "/src",
     "/resources/reference",

@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import parmed as pmd
 import pytest
+from example_topology import example_inpcrd, example_prmtop
 
 from go_builder.build import build_sheet
 from go_builder.ff_v3 import (
@@ -606,8 +607,8 @@ def test_gromacs_bond_precision_and_openmm_pure_python_xml(tmp_path):
     amber_dir.mkdir()
     prmtop = amber_dir / "go.parm7"
     inpcrd = amber_dir / "go.rst7"
-    shutil.copyfile(WORKBENCH_ROOT / "resources/reference/old/gox.parm7", prmtop)
-    shutil.copyfile(WORKBENCH_ROOT / "resources/reference/old/gox.rst7", inpcrd)
+    shutil.copyfile(example_prmtop(), prmtop)
+    shutil.copyfile(example_inpcrd(), inpcrd)
     top_sha = hashlib.sha256(prmtop.read_bytes()).hexdigest()
     crd_sha = hashlib.sha256(inpcrd.read_bytes()).hexdigest()
     (amber_dir / "PROVENANCE.json").write_text(
@@ -870,8 +871,8 @@ def test_cli_list_presets_and_openmm_script(tmp_path):
     assert [p["name"] for p in payload["presets"]] == ["gaff2_v3", "gaff2_v3.1", "gaff2_v3.2",
                      "gaff2_v3.0.1", "gaff2_v3.1.1", "gaff2_v3.2.1", "gaff2_v4-candidate", "gaff2_current"]
 
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     xml_out = tmp_path / "cli_go.xml"
     res_omm = subprocess.run(
         [
@@ -897,8 +898,8 @@ def test_cli_list_presets_and_openmm_script(tmp_path):
 
 
 def test_openmm_and_gromacs_reject_cmap_and_gromacs_rejects_c4_nbfix_and_explicit_exclusions(tmp_path):
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
 
     # 1. CMAP torsions must be rejected by both OpenMM XML and GROMACS exporters without writing partial files
     cm_parm = pmd.load_file(str(prmtop), xyz=str(inpcrd))
@@ -927,12 +928,13 @@ def test_openmm_and_gromacs_reject_cmap_and_gromacs_rejects_c4_nbfix_and_explici
 
     # 2. Explicit Amber nonbonded exclusion: OpenMM XML emits a zeroed <Exception>, GROMACS rejects cleanly
     excl_parm = pmd.load_file(str(prmtop), xyz=str(inpcrd))
-    excl_parm.atoms[0].exclude(excl_parm.atoms[939])
+    far = len(excl_parm.atoms) - 1
+    excl_parm.atoms[0].exclude(excl_parm.atoms[far])
     excl_parm.remake_parm()
     excl_prm = tmp_path / "excl.prmtop"
     excl_parm.save(str(excl_prm))
     reloaded_excl = pmd.load_file(str(excl_prm), xyz=str(inpcrd))
-    assert 939 in [p.idx for p in reloaded_excl.atoms[0].exclusion_partners]
+    assert far in [p.idx for p in reloaded_excl.atoms[0].exclusion_partners]
 
     omm_excl = export_openmm(
         excl_prm,
@@ -944,7 +946,7 @@ def test_openmm_and_gromacs_reject_cmap_and_gromacs_rejects_c4_nbfix_and_explici
     assert omm_excl_prov["counts"]["explicit_exclusions"] == 1
     root_excl = ET.fromstring(Path(omm_excl["xml"]).read_text(encoding="utf-8"))
     exceptions = root_excl.findall("./Forces/Force[@name='NonbondedForce']/Exceptions/Exception")
-    matched = [e for e in exceptions if e.attrib["p1"] == "0" and e.attrib["p2"] == "939"]
+    matched = [e for e in exceptions if e.attrib["p1"] == "0" and e.attrib["p2"] == str(far)]
     assert len(matched) == 1
     assert matched[0].attrib["q"] == "0"
     assert matched[0].attrib["eps"] == "0"
@@ -1097,8 +1099,8 @@ def test_v3_bundle_rejects_unmanifested_files_and_input_hardening(tmp_path):
 
 
 def test_exporters_reject_distinct_14_lj_chamber_tables(tmp_path):
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     s = pmd.load_file(str(prmtop), xyz=str(inpcrd))
     cp = pmd.amber.ChamberParm.from_structure(s)
     cp.parm_data["LENNARD_JONES_14_ACOEF"] = [x * 2.0 for x in cp.parm_data["LENNARD_JONES_14_ACOEF"]]
@@ -1119,8 +1121,8 @@ def test_exporters_hash_parsed_bytes_and_prepare_amber_verifies_bundle_once(tmp_
     import go_builder.ff_v3 as ff_v3
     import go_builder.topology as topo_mod
 
-    prmtop_src = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd_src = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop_src = example_prmtop()
+    inpcrd_src = example_inpcrd()
 
     # Prepare two distinct valid topologies A and B with matching sidecars
     dir_work = tmp_path / "swap_amber"
@@ -1281,8 +1283,8 @@ def test_verify_v3_bundle_rejects_hidden_unmanifested_files(tmp_path):
 
 
 def test_exporters_reject_nonfinite_params_fractional_periodicity_negative_scee_cap_and_missing_bonded_exclusions(tmp_path):
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
 
     # 1. NaN mass and NaN bond force constant must be rejected cleanly by both exporters
     for flag, val, label in (
@@ -1386,8 +1388,8 @@ def test_per_atom_formal_charge_type_validated_even_when_formal_charges_unknown(
 
 
 def test_exporters_reject_invalid_box_and_zero_periodicity_nonzero_k_and_decompose_roles(tmp_path):
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
 
     # 1. Invalid / nonfinite / nonpositive periodic box must be rejected cleanly before writing files
     for box_vals, label in (
@@ -1448,8 +1450,8 @@ def test_astra_v8_exporter_and_box_hardening_guards(tmp_path):
         _verify_standard_lorentz_berthelot_lj,
     )
 
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     ref_parm = pmd.load_file(str(prmtop), xyz=str(inpcrd))
 
     dih_ids = list(ref_parm.parm_data["DIHEDRALS_WITHOUT_HYDROGEN"])
@@ -1656,8 +1658,8 @@ def test_astra_v8_charge_role_dedicated_and_packaging_guards(tmp_path):
 def test_astra_v9_exclusions_cleanup_pert_formal_charge_and_direct_xml_guards(tmp_path, monkeypatch):
     from go_builder.topology import _amber_parm_to_openmm_xml, _verify_parameter_roundtrip
 
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
 
     # BLOCKER 1: Active proper dihedral whose endpoints are 1-2 bonded must fail in BOTH exporters before mkdir
     ref_s = pmd.load_file(str(prmtop), xyz=str(inpcrd))
@@ -1804,8 +1806,8 @@ def test_astra_v10_reversed_dihedral_nrexcl_concurrency_dup14_and_v3_fc_guards(t
     import go_builder.topology as topo_mod
     from go_builder.topology import _amber_parm_to_openmm_xml, _verify_parameter_roundtrip
 
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     ref_s = pmd.load_file(str(prmtop), xyz=str(inpcrd))
 
     # BLOCKER: Reversed proper dihedral placing atom 0 in slot 4 must fail in BOTH exporters pre-mkdir
@@ -1947,8 +1949,8 @@ def test_astra_v11_roundtrip_exclusions_combrule_box_and_pkg_resource_priority(t
     from go_builder.ff_v3 import _resolve_reference_dir
     from go_builder.topology import _verify_parameter_roundtrip
 
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     ref_s = pmd.load_file(str(prmtop), xyz=str(inpcrd))
 
     # MAJOR 1: Appending [ exclusions ] to exported .itp must be caught by molecule-level roundtrip verification
@@ -2020,7 +2022,7 @@ def test_astra_v11_roundtrip_exclusions_combrule_box_and_pkg_resource_priority(t
 
     pkg_dir = tmp_path / "a/b/site/go_builder"
     pkg_dir.mkdir(parents=True)
-    for sub in ("gaff2_v3", "gaff2_v3.1", "old", "opls"):
+    for sub in ("gaff2_v3", "gaff2_v3.1", "opls"):
         (pkg_dir / "_resources/reference" / sub).mkdir(parents=True, exist_ok=True)
         (tmp_path / "a/resources/reference" / sub).mkdir(parents=True, exist_ok=True)
     fake_init = pkg_dir / "dummy.py"
@@ -2037,8 +2039,8 @@ def test_astra_v12_sdist_only_include_and_gromacs_directive_roundtrip_guards(tmp
 
     from go_builder.topology import _verify_parameter_roundtrip
 
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     ref_s = pmd.load_file(str(prmtop), xyz=str(inpcrd))
     gmx = export_gromacs(prmtop, inpcrd, tmp_path / "gmx_dir_guard/go")
     itp_p = Path(gmx["itp"])
@@ -2228,8 +2230,8 @@ def test_astra_v13_settle_include_bstate_and_wheel_cli_worker_guards(tmp_path, m
         _verify_gromacs_topology_sections(inc_dir / "compact.top", converted=mixed_conv)
 
     # MAJOR 3: GROMACS B-state columns on staged [ atoms ] must be rejected
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     ref_s = pmd.load_file(str(prmtop), xyz=str(inpcrd))
     gmx = export_gromacs(prmtop, inpcrd, tmp_path / "gmx_bstate/go")
     itp_p = Path(gmx["itp"])
@@ -2344,8 +2346,8 @@ def test_neon_v1_settle_dup_continuation_define_ignore_end_and_decoy_gopy_guards
         _verify_gromacs_topology_sections(settle_dir / "inc_dup.top", converted=two_wat_conv)
 
     # 2, 3, 5: MAJOR 2 (backslash continuations), MAJOR 3 (#define/#undef), MINOR 1 (malformed [ ... header)
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     ref_s = pmd.load_file(str(prmtop), xyz=str(inpcrd))
     gmx = export_gromacs(prmtop, inpcrd, tmp_path / "gmx_scan_base/go")
     top_p = Path(gmx["top"])
@@ -2397,7 +2399,7 @@ def test_neon_v1_settle_dup_continuation_define_ignore_end_and_decoy_gopy_guards
     # Restore clean .itp for tampering checks below
     itp_p.write_text(orig_itp, encoding="utf-8")
 
-    # 4. MAJOR 4: ignore_end=True proper dihedral with SCEE=0.0, SCNB=0.0 on gox.parm7 succeeds
+    # 4. MAJOR 4: ignore_end=True proper dihedral with SCEE=0.0, SCNB=0.0 succeeds
     #    in BOTH export_openmm and export_gromacs; valid 5-membered ring Amber topology also succeeds
     #    in BOTH; tampering with an active 1-4 pair's fudgeQQ / [ pairs ] is still rejected.
     gox_ign0 = pmd.load_file(str(prmtop), xyz=str(inpcrd))
@@ -2604,8 +2606,8 @@ def test_neon_v2_preprocessor_branch_isolation_and_complex_nonstandard_14_scalin
 
     # 1. B-state bypass via #ifdef NEVER_DEFINED / #ifdef FLEXIBLE / #ifndef FLEXIBLE [ system ]
     #    inside [ atoms ] and [ bonds ] -> all rejected.
-    prmtop = WORKBENCH_ROOT / "resources/reference/old/gox.parm7"
-    inpcrd = WORKBENCH_ROOT / "resources/reference/old/gox.rst7"
+    prmtop = example_prmtop()
+    inpcrd = example_inpcrd()
     gmx = export_gromacs(prmtop, inpcrd, tmp_path / "gmx_pp_base/go")
     top_p = Path(gmx["top"])
     itp_p = Path(gmx["itp"])

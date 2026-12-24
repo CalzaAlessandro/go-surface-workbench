@@ -1041,6 +1041,5 @@ receipts track executed commands, script hashes, and scheduler job IDs.
 
 [VALIDATION.md](../VALIDATION.md) lists completed regression benchmarks and
 parameterization work still in progress. [COMPARISON.md](../docs/COMPARISON.md) compares
-methodologies against HierGO and GOPY. Original reference files are indexed in
-`resources/reference/SOURCES.json`; HierGO/OPLS tracks commit SHAs, file hashes,
+methodologies against HierGO and GOPY. HierGO/OPLS tracks commit SHAs, file hashes,
 and upstream licenses in `resources/reference/opls/PROVENANCE.json`.

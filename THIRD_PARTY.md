@@ -29,13 +29,6 @@ This is a published reference preset, not a validated generic assignment to
 arbitrary finite GO sheets. Its charge and AIM Lennard-Jones coefficients
 remain paired and unchanged.
 
-## Older GO and rGO example files
-
-The files under `resources/reference/old/` (`gox.*`, `rgo.*`) are user-supplied
-Amber topologies and parameter files, kept as test inputs and for the charge
-audit. Their copy-time SHA-256 values are in `resources/reference/SOURCES.json`.
-Their origin and redistribution status have not been established here.
-
 ## GOPY citation
 
 GOPY informed the conceptual comparison of graphene-oxide construction and

@@ -24,6 +24,7 @@ Development branch `rebuild/go-core`.
 
 ### Removed
 - The first fragment libraries (`resources/reference/current`). The deprecated preset `gaff2_current` and the charge model `current_lib` still work with a library folder given by `--reference-dir`.
+- The early example topologies (`resources/reference/old`). The charge audit reads compiled topologies from `--old-dir`.
 
 ### Fixed
 - Charges around a carboxylate, in the two cases listed under the known limitations of 0.3.2: small periodic cells and ribbons, and sheets that also carry a phenol, ether, lactone or lactol.

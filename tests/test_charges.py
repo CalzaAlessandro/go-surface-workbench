@@ -3,6 +3,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from example_topology import example_prmtop
 
 from go_builder.charges import (
     audit_charge_sources,
@@ -39,15 +40,15 @@ def test_audit_preserves_source_context_and_refuses_unmatched_ranking(tmp_path):
     result = audit_charge_sources(out)
     assert result["ranking"] is None
     assert not any(key.startswith("CURRENT:") for key in result["datasets"])
-    assert result["datasets"]["OLD:gox.parm7"]["total_charge_e"] != pytest.approx(
-        result["datasets"]["OLD:rgo.parm7"]["total_charge_e"]
-    )
+    assert not any(key.startswith("OLD:") for key in result["datasets"])
     assert result["datasets"]["HIERGO:Oplsatom2"]["scope"] == "contextual_parameter_table"
     assert (out / "atoms.csv").is_file()
     assert (out / "motifs.csv").is_file()
-    assert len(json.loads((out / "audit.json").read_text())["provenance"]) == 3
+    assert len(json.loads((out / "audit.json").read_text())["provenance"]) == 1
     with pytest.raises(FileExistsError):
         audit_charge_sources(out)
+    compiled = audit_charge_sources(tmp_path / "compiled", old_dir=example_prmtop().parent)
+    assert compiled["datasets"]["OLD:flake.parm7"]["scope"] == "compiled_system"
 
 
 def test_connectivity_motifs_do_not_confuse_epoxide_and_ether():

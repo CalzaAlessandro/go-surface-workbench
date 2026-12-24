@@ -2,7 +2,7 @@
 # Charge audit and electrostatic reference
 
 The audit provides a descriptive comparison of the sources. It does not select a winner:
-GO CURRENT, the two OLD systems and the HierGO table do not describe the same
+the CURRENT libraries, the OLD compiled systems and the HierGO table do not describe the same
 composition, protonation, connectivity or total charge. Differences in partial
 charges, even large ones, do not by themselves measure the accuracy of a parameterization.
 
@@ -21,7 +21,7 @@ of the historical CBD and of EPH with unrelated EPX metadata, but does not verif
 that these files are fully valid for LEaP. Atom identity uses the index within the template:
 duplicate names are not merged.
 
-OLD is read from the compiled topologies `gox.parm7` and `rgo.parm7` through ParmEd.
+OLD is read through ParmEd from the compiled topologies (`*.parm7`) in the directory passed through `--old-dir` or `old_dir`. The package holds none.
 Chemical motifs are described by local connectivity, keeping residue-name
 clues separate. Where reliable bond orders are unavailable, assignments
 remain explicitly ambiguous, for example `carbonyl_or_deprotonated_oxygen`.
@@ -38,10 +38,7 @@ and ether oxygen ETH/OT with −0.1700 e: the OPLS type alone does not identify 
 
 Explicit selection of GO residues 1–494 in the available CURRENT complex,
 excluding ligand 495, contains 1007 atoms (C613 O253 H141), with charge −16 e.
-OLD gox contains 940 atoms (C661 O214 H65), with charge −9.0821659936 e; OLD rgo
-contains 814 atoms (C674 O47 H93), with charge −3.0000199991 e. The noninteger charge
-of OLD gox warrants recovery of the original procedure; it is not automatically
-corrected and does not justify a conclusion about relative accuracy.
+A noninteger total charge of a compiled topology is reported, not corrected.
 
 ```python
 from go_builder.charges import audit_charge_sources
@@ -55,7 +52,7 @@ report = audit_charge_sources(
 
 API: `audit_charge_sources(output_dir, *, current_dir=None, old_dir=None,
 opls_dir=None, current_topology=None, current_go_residue_count=494)`.
-OLD and HierGO default to copies under `resources/reference`. Pass `current_dir` to include external legacy OFF tables.
+HierGO defaults to the copy under `resources/reference`. Pass `current_dir` for legacy OFF tables and `old_dir` for compiled topologies.
 The compiled CURRENT topology is optional; when supplied, selection
 of the first N residues must be checked against the provided system.
 
