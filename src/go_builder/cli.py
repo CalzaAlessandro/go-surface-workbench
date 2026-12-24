@@ -104,7 +104,7 @@ def _add_solvation_arguments(parser: argparse.ArgumentParser, *, optional: bool 
     parser.add_argument(
         "--pmemd-periodic",
         choices=("strip", "rigid"),
-        help="Periodic sheet or ribbon: also write pmemd.cuda inputs. strip holds the atoms at the cell boundary and "
+        help="Periodic sheet or ribbon: also write pmemd inputs (GPU and CPU). strip holds the atoms at the cell boundary and "
         "leaves the interior flexible; rigid (fallback) holds the whole sheet. Raises z if pmemd.cuda needs it",
     )
 

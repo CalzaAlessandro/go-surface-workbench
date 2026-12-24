@@ -236,7 +236,7 @@ def _terms(system):
 
 
 @pytest.mark.parametrize("mode", ["strip", "rigid"])
-def test_pmemd_inputs_switch_off_exactly_the_boundary_terms_and_freeze_their_atoms(tmp_path, water_templates, mode):
+def test_pmemd_inputs_remove_exactly_the_boundary_terms_and_freeze_their_atoms(tmp_path, water_templates, mode):
     model = build_sheet(PERIODIC)
     dry = export_periodic_amber(model, tmp_path / "dry")
     wet = solvate_amber(
@@ -251,15 +251,12 @@ def test_pmemd_inputs_switch_off_exactly_the_boundary_terms_and_freeze_their_ato
     after = pmd.load_file(str(tmp_path / "pm" / "go_solv_pmemd.prmtop"), xyz=wet["files"]["inpcrd"])
     frozen = {i - 1 for i in result["frozen_atom_indices_1based"]}
     xyz, box = np.array(before.coordinates), np.array(before.box[:3])
-    spanning = 0
-    for old, new in zip(_terms(before), _terms(after), strict=True):
-        assert old[:-1] == new[:-1]
-        if max(old[:-1]) < n and crosses_boundary(xyz, box, old[:-1]):
-            spanning += 1
-            assert new[-1] == 0.0 and frozen.issuperset(old[:-1])
-        else:
-            assert new[-1] == pytest.approx(old[-1])
-    assert spanning > 0
+    crossing = [t for t in _terms(before) if max(t[:-1]) < n and crosses_boundary(xyz, box, t[:-1])]
+    kept = [t for t in _terms(before) if not (max(t[:-1]) < n and crosses_boundary(xyz, box, t[:-1]))]
+    assert crossing and all(frozen.issuperset(t[:-1]) for t in crossing)
+    assert sum(result["removed_terms"].values()) == len(crossing)
+    for old, new in zip(kept, _terms(after), strict=True):
+        assert old[:-1] == new[:-1] and new[-1] == pytest.approx(old[-1])
     assert [a.mass == pytest.approx(FROZEN_MASS) for a in after.atoms] == [i in frozen for i in range(len(after.atoms))]
     assert [a.charge for a in after.atoms] == pytest.approx([a.charge for a in before.atoms])
     assert (len(frozen) == n) is (mode == "rigid")
@@ -553,14 +550,44 @@ def test_pmemd_periodic_checks_the_restart_and_solute_partition(tmp_path):
         write_pmemd_periodic_inputs(dry["topology"], dry["coordinates"], n - 1, tmp_path / "split")
 
 
-def test_pmemd_periodic_labels_charged_exclusions_crossing_the_cell(tmp_path):
+@pytest.mark.parametrize("mode", ["strip", "rigid"])
+def test_pmemd_periodic_releases_the_exclusions_that_cross_the_cell(tmp_path, mode):
+    """Such pairs are stored a cell edge apart: CPU pmemd returned NaN and sander could crash."""
     recipe = dict(nx=8, ny=13, pbc=[True, True, False], seed=425, groups={"OH": 12, "epoxide": 8}, clar=True)
     model = build_sheet(recipe)
     dry = export_periodic_amber(model, tmp_path / "periodic")
     result = write_pmemd_periodic_inputs(dry["topology"], dry["coordinates"], len(model["atoms"]),
-                                         tmp_path / "pm", cut=8.0)
-    assert result["charged_exclusions_across_cell"] == 10
-    assert any("exclusions" in msg for msg in result["warnings"])
+                                         tmp_path / "pm", cut=8.0, mode=mode)
+    assert result["charged_exclusions_across_cell"] == 10 < result["exclusions_across_cell_released"]
+    old = pmd.load_file(dry["topology"], xyz=dry["coordinates"])
+    new = pmd.load_file(str(tmp_path / "pm" / "go_solv_pmemd.prmtop"))
+    xyz, box = old.coordinates, np.array(old.box[:3])
+
+    def excluded(parm):
+        data, start, pairs = parm.parm_data, 0, set()
+        for i, count in enumerate(data["NUMBER_EXCLUDED_ATOMS"]):
+            pairs |= {(i, k - 1) for k in data["EXCLUDED_ATOMS_LIST"][start:start + count] if k}
+            start += count
+        assert start == len(data["EXCLUDED_ATOMS_LIST"]) == data["POINTERS"][10]
+        return pairs
+
+    def coefficients(parm):
+        data = parm.parm_data
+        n, types = data["POINTERS"][1], np.array(data["ATOM_TYPE_INDEX"]) - 1
+        index = np.array(data["NONBONDED_PARM_INDEX"]).reshape(n, n)[np.ix_(types, types)] - 1
+        assert len(data["LENNARD_JONES_ACOEF"]) == n * (n + 1) // 2
+        return [np.array(data[f"LENNARD_JONES_{k}COEF"])[index] for k in "AB"]
+
+    before, after = excluded(old), excluded(new)
+    released = before - after
+    assert after < before and len(released) == result["exclusions_across_cell_released"]
+    assert released == {pair for pair in before if crosses_boundary(xyz, box, pair)}
+    frozen = np.zeros(len(xyz), dtype=bool)
+    frozen[np.array(result["frozen_atom_indices_1based"]) - 1] = True
+    for a, b in zip(coefficients(old), coefficients(new), strict=True):
+        assert all(b[i, j] == 0.0 for i, j in released)
+        changed = np.argwhere(a != b)
+        assert len(changed) and frozen[changed].all()  # nothing that a mobile atom feels
 
 
 def test_solvated_topology_keeps_the_name_of_the_gb_radii(tmp_path, water_templates):

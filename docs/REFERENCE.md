@@ -720,7 +720,7 @@ uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/p
 | `--buffer A` | `10` | water around the solute, measured from atom centres (see the box rule below) |
 | `--box X Y Z` | — | explicit orthorhombic box (periodic: X and Y must equal the cell; ribbon: only the edge along the repeat); used as given, except that `--pmemd-periodic` may raise z |
 | `--ion-conc M` | `0.15` | NaCl added after neutralization, scaled by the number of waters |
-| `--pmemd-periodic` | — | periodic sheets and ribbons only: `strip` or `rigid` inputs for `pmemd.cuda` |
+| `--pmemd-periodic` | — | periodic sheets and ribbons only: `strip` or `rigid` inputs for `pmemd` (GPU and CPU) |
 
 Box rule:
 
@@ -816,36 +816,40 @@ marks the option as unsafe and it has not been validated here.
   below about 10 nm per side the fixed strip is more than 13% of the sheet. Corrugation (ripples)
   grows with cell size and has no converged value.
 
-### Periodic Sheets in `pmemd.cuda` (`--pmemd-periodic`)
+### Periodic Sheets in `pmemd` (`--pmemd-periodic`)
 
 ```bash
 uv run python 03_prepare_amber.py --model work/periodic.json --output-dir work/periodic \
   --direct-periodic --solvate --pmemd-periodic strip
-cd work/periodic/solvated/pmemd_strip && ./run_pmemd.sh 50   # 50 blocks of 20 ps NPT (z only)
+cd work/periodic/solvated/pmemd_strip && ./run_pmemd.sh 50   # 50 blocks of 20 ps NPT (z only), pmemd.cuda
+PMEMD="mpirun -np 16 pmemd.MPI" ./run_pmemd.sh 50            # the same on CPU
 ```
 
 * `strip` holds the atoms within two bonds of a crossing bond, including their
-  attached hydrogens, and disables the bonded terms that span the boundary. On two sheets and four ribbons the
+  attached hydrogens, and removes the bonded terms that span the boundary. On two sheets and four ribbons the
   forces on the mobile atoms equalled those of the fully periodic system in OpenMM within 0.03 kcal/mol/Å.
 * `rigid` holds the whole sheet fixed, including hydroxyl rotation.
 
 | Engine | With these inputs |
 |---|---|
-| `pmemd.cuda` | runs; single-point energies equal `sander` within 0.01% on one sheet and one ribbon |
-| `sander` | runs with `eedmeth=3` in `&ewald` (`PMEMD=sander ./run_pmemd.sh` adds it); without it, it can crash |
-| `pmemd` on CPU | **do not use**: NaN electrostatic energy, and it has no other `eedmeth` |
+| `pmemd.cuda` | runs |
+| `pmemd`, `pmemd.MPI` | run (up to release 0.3.2 they gave a NaN electrostatic energy: write the inputs again) |
+| `sander` | runs with default settings (`PMEMD=sander`) |
 
-The reason is the excluded charged pairs that span the cell: they are stored about one cell edge apart, beyond the
-erfc table of the CPU codes. The same holds for any covalently periodic system in these programs.
+On one sheet and one ribbon the five programs gave the same forces on every mobile atom and on the water, within
+0.001 kcal/mol/Å with a common PME grid (`nfft1`, `nfft2`, `nfft3`). With their default grids, which differ,
+the forces on the water differ by up to 0.07 kcal/mol/Å: that is the accuracy of the default grids. NPT runs of 0.5 ns
+in `pmemd.MPI` and `pmemd.cuda` gave the same temperature and the same volume within 0.4%.
+
+The CPU codes failed because the excluded pairs that span the cell are stored about one cell edge apart, beyond their
+erfc table. Both atoms of each pair are fixed, so the writer takes the pair off the exclusion list and removes its
+Lennard-Jones term. This adds a constant to the energy and no force on the mobile atoms. Fixed atoms have a
+mass of 10²⁰, so the density printed by Amber is `****`: read the volume.
 
 Both modes are approximations. The [Amber 2026 manual](https://ambermd.org/doc12/Amber26.pdf#page=458)
 describes the limitation under `ntb`. The writer requires matching cells in the
 initial topology and restart. It also checks the sheet atom count against the
-first molecule and reports `charged_exclusions_across_cell`. When this count
-is positive both atoms of each such pair must be fixed. Holding the atoms
-cannot establish the accuracy of the excluded-pair energy. Compare forces
-on the mobile atoms at identical coordinates in the intended engine before
-production. Absolute sheet energies and boundary forces from either constrained
+first molecule and reports `exclusions_across_cell_released`. Absolute sheet energies and boundary forces from either constrained
 model are unsuitable for benchmarking a mobile periodic sheet.
 
 The inputs use cut = 9 A; the builder refuses cells smaller than 30 A per side and raises z so that

@@ -2,19 +2,21 @@
 
 ``sander``, ``pmemd`` and ``pmemd.cuda`` compute bonds, angles, torsions and 1-4 pairs from the
 stored coordinates, without the minimum image, so every term spanning the cell boundary is wrong.
-Disable these terms and hold their atoms fixed. A charged excluded pair split across
-the cell can also affect electrostatics. Check that both partners are in the fixed set.
+These terms are removed and their atoms held fixed.
 
 * ``strip``: atoms near the cell boundary are fixed and the interior can move.
 * ``rigid``: the whole sheet is fixed (fallback).
 
-Connectivity and the exclusion list are left untouched. Atoms are held by a mass of 1e20 (``pmemd.cuda``
-has no frozen-atom option) and renamed ``ZC``/``ZH`` so that one short mask selects them. The in-plane
-cell must stay fixed, so pressure is coupled along z only.
+Atoms are held by a mass of 1e20 (``pmemd.cuda`` has no frozen-atom option)
+and renamed ``ZC``/``ZH`` so that one short mask selects them. The in-plane cell must stay fixed, so pressure is
+coupled along z only.
 
-Engines: ``pmemd.cuda``, or ``sander`` with ``eedmeth=3``. Excluded charged pairs that span the cell are stored about
-one cell edge apart, beyond the erfc table of the CPU codes. CPU ``pmemd`` then returns a NaN energy and has no
-other method; ``sander`` can crash with its default table.
+Excluded pairs that span the cell are stored about one cell edge apart, beyond the erfc table of the CPU codes:
+``pmemd`` returned a NaN energy and ``sander`` could crash. Both atoms of every such pair are fixed, so the pair is
+taken off the exclusion list and its Lennard-Jones term is set to zero. What is left is a constant energy between
+fixed atoms; the forces on the mobile atoms do not change. The bonds, angles and torsions must be removed and not only
+switched off: with a water model that has extra points (OPC, TIP4P-Ew) Amber ignores the exclusion list of the file
+and builds its own from the connectivity. The sheet stays one connected molecule. The files run in ``pmemd``, ``pmemd.cuda`` and ``sander``.
 """
 
 from __future__ import annotations
@@ -77,11 +79,83 @@ def frozen_atoms(bonds, atomic_numbers, n_solute, crossing, mode="strip") -> set
     return frozen
 
 
-def _append_zero_type(data, columns) -> int:
-    for flag, value in columns:
-        if flag in data:
-            data[flag].append(value)
-    return len(data[columns[0][0]])
+def _release_crossing_exclusions(data, xyz, box, n_solute, frozen) -> tuple[int, int]:
+    """Take the excluded pairs that span the cell off the list and give them no Lennard-Jones term.
+
+    Returns the number of pairs and how many of them have two charges. All their atoms must be fixed.
+    """
+    counts, listed = data["NUMBER_EXCLUDED_ATOMS"], data["EXCLUDED_ATOMS_LIST"]
+    new_counts, new_list, pairs, start = [], [], [], 0
+    for i, count in enumerate(counts):
+        kept = []
+        for other in listed[start:start + count]:
+            j = other - 1
+            if i < n_solute and j >= 0 and np.any(np.round((xyz[j] - xyz[i]) / box) != 0):
+                if i not in frozen or j not in frozen:
+                    raise ValueError(f"An excluded pair across the cell reaches a mobile atom: {(i, j)}")
+                pairs.append((i, j))
+            else:
+                kept.append(other)
+        kept = kept or [0]  # Amber keeps one zero for an atom without exclusions
+        new_counts.append(len(kept))
+        new_list += kept
+        start += count
+    if not pairs:
+        return 0, 0
+    data["NUMBER_EXCLUDED_ATOMS"][:] = new_counts
+    data["EXCLUDED_ATOMS_LIST"][:] = new_list
+    data["POINTERS"][10] = len(new_list)  # NNB
+
+    # The atoms get copies of their Lennard-Jones types, one per quarter of the cell. Copies of different quarters
+    # do not interact; everything else keeps the original coefficients. Only fixed atoms carry copies.
+    atoms = sorted({atom for pair in pairs for atom in pair})
+    middle = (xyz[atoms].min(axis=0) + xyz[atoms].max(axis=0)) / 2
+    quarter = {atom: tuple(bool(v) for v in xyz[atom][:2] > middle[:2]) for atom in atoms}
+    for i, j in pairs:
+        if quarter[i] == quarter[j]:
+            raise ValueError(f"Excluded pair {(i, j)} spans the cell but lies in one quarter of it")
+    n_old = data["POINTERS"][1]
+    index = np.array(data["NONBONDED_PARM_INDEX"]).reshape(n_old, n_old)
+    if index.min() < 1:
+        raise ValueError("10-12 hydrogen-bond types are not supported here")
+    types = [(k, None) for k in range(n_old)]
+    position = {}
+    for atom in atoms:
+        key = (data["ATOM_TYPE_INDEX"][atom] - 1, quarter[atom])
+        if key not in position:
+            position[key] = len(types)
+            types.append(key)
+        data["ATOM_TYPE_INDEX"][atom] = position[key] + 1
+    n_new = len(types)
+    new_index = np.zeros((n_new, n_new), dtype=int)
+    source = []
+    for a, (old_a, side_a) in enumerate(types):
+        for b, (old_b, side_b) in enumerate(types[:a + 1]):
+            source.append(None if side_a and side_b and side_a != side_b else index[old_a, old_b] - 1)
+            new_index[a, b] = new_index[b, a] = len(source)
+    for flag in [f for f in data if f.startswith("LENNARD_JONES_") and f.endswith("COEF")]:
+        old = list(data[flag])
+        data[flag][:] = [0.0 if k is None else old[k] for k in source]
+    data["NONBONDED_PARM_INDEX"][:] = [int(v) for v in new_index.ravel()]
+    data["POINTERS"][1] = n_new  # NTYPES
+    charge = data["CHARGE"]
+    return len(pairs), sum(1 for i, j in pairs if charge[i] and charge[j])
+
+
+def _pieces(data, bond_flags, n_solute) -> int:
+    parent = list(range(n_solute))
+
+    def root(atom):
+        while parent[atom] != atom:
+            parent[atom] = parent[parent[atom]]
+            atom = parent[atom]
+        return atom
+
+    for _, _, record in _records(data, bond_flags, 3):
+        i, j = record[0] // 3, record[1] // 3
+        if max(i, j) < n_solute:
+            parent[root(i)] = root(j)
+    return len({root(atom) for atom in range(n_solute)})
 
 
 def _mdin(cut, temperature):
@@ -110,19 +184,13 @@ def _mdin(cut, temperature):
 def _run_script():
     return """#!/bin/bash
 # Usage: ./run_pmemd.sh [number of 20 ps NPT blocks, default 5]
+# Engine: PMEMD=pmemd.cuda (default), PMEMD=pmemd, PMEMD="mpirun -np 16 pmemd.MPI" or PMEMD=sander.
 # NPT runs in blocks because pmemd.cuda needs a restart when the box has changed appreciably.
 set -euo pipefail
 cd "$(dirname "$0")"
-EXE=${PMEMD:-pmemd.cuda}
+read -ra EXE <<< "${PMEMD:-pmemd.cuda}"
 REF=go_solv_pmemd.inpcrd
-case "$(basename "$EXE")" in
-  sander*) for f in min nvt npt; do
-      # Without this, sander reads beyond its erfc table for excluded pairs that span the cell.
-      grep -q eedmeth $f.in || printf ' &ewald\n  eedmeth=3,\n /\n' >> $f.in
-    done ;;
-  pmemd|pmemd.MPI) echo "CPU pmemd gives NaN energies here; use pmemd.cuda or sander" >&2; exit 1 ;;
-esac
-step() { "$EXE" -O -i "$1" -p go_solv_pmemd.prmtop -c "$2" -ref "$REF" -o "$3.out" -r "$3.rst" -x "$3.nc"; }
+step() { "${EXE[@]}" -O -i "$1" -p go_solv_pmemd.prmtop -c "$2" -ref "$REF" -o "$3.out" -r "$3.rst" -x "$3.nc"; }
 step min.in "$REF" min
 step nvt.in min.rst nvt
 previous=nvt.rst
@@ -179,51 +247,31 @@ def write_pmemd_periodic_inputs(
     if mode == "strip" and free == 0:
         raise ValueError("The boundary strip covers the whole sheet; use a larger cell or the rigid mode")
 
-    # The retained exclusion list can contain image-spanning charged pairs.
-    # Their contribution must not reach a mobile atom in this approximation.
-    charged_crossings = 0
-    start = 0
-    for i, count in enumerate(data["NUMBER_EXCLUDED_ATOMS"][:n_solute]):
-        for other in data["EXCLUDED_ATOMS_LIST"][start:start + count]:
-            j = other - 1
-            if j < 0 or not data["CHARGE"][i] or not data["CHARGE"][j]:
-                continue
-            if crosses_boundary(xyz, box, (i, j)):
-                if i not in frozen or j not in frozen:
-                    raise ValueError("A charged exclusion across the cell reaches a mobile atom")
-                charged_crossings += 1
-        start += count
+    released, charged_crossings = _release_crossing_exclusions(data, xyz, box, n_solute, frozen)
 
-    zero_types = {
-        "bond": _append_zero_type(data, (("BOND_FORCE_CONSTANT", 0.0), ("BOND_EQUIL_VALUE", 1.0))),
-        "angle": _append_zero_type(data, (("ANGLE_FORCE_CONSTANT", 0.0), ("ANGLE_EQUIL_VALUE", 1.0))),
-        "dihedral": _append_zero_type(
-            data,
-            (
-                ("DIHEDRAL_FORCE_CONSTANT", 0.0),
-                ("DIHEDRAL_PERIODICITY", 1.0),
-                ("DIHEDRAL_PHASE", 0.0),
-                ("SCEE_SCALE_FACTOR", 1.0e10),
-                ("SCNB_SCALE_FACTOR", 1.0e10),
-            ),
-        ),
-    }
-    # POINTERS: NUMBND, NUMANG, NPTRA
-    for index, kind in ((15, "bond"), (16, "angle"), (17, "dihedral")):
-        data["POINTERS"][index] = zero_types[kind]
-
-    switched_off = {}
-    for kind, flags, size in (("bond", bond_flags, 2), ("angle", angle_flags, 3), ("dihedral", dihedral_flags, 4)):
-        count = 0
-        for flag, start, record in list(_records(data, flags, size + 1)):
-            atoms = [abs(value) // 3 for value in record[:size]]
-            if max(atoms) >= n_solute or not crosses_boundary(xyz, box, atoms):
-                continue
-            if not frozen.issuperset(atoms):
-                raise ValueError(f"A boundary-crossing {kind} reaches a mobile atom: {atoms}")
-            data[flag][start + size] = zero_types[kind]
-            count += 1
-        switched_off[kind] = count
+    removed = {}
+    # positions in POINTERS of the number of terms with and without hydrogen (the second is stored twice)
+    for kind, flags, size, places in (
+        ("bond", bond_flags, 2, ((2,), (3, 12))),
+        ("angle", angle_flags, 3, ((4,), (5, 13))),
+        ("dihedral", dihedral_flags, 4, ((6,), (7, 14))),
+    ):
+        removed[kind] = 0
+        for flag, slots in zip(flags, places, strict=True):
+            kept = []
+            for _, _, record in _records(data, (flag,), size + 1):
+                atoms = [abs(value) // 3 for value in record[:size]]
+                if max(atoms) >= n_solute or not crosses_boundary(xyz, box, atoms):
+                    kept += record
+                    continue
+                if not frozen.issuperset(atoms):
+                    raise ValueError(f"A boundary-crossing {kind} reaches a mobile atom: {atoms}")
+                removed[kind] += 1
+            data[flag][:] = kept
+            for slot in slots:
+                data["POINTERS"][slot] = len(kept) // (size + 1)
+    if _pieces(data, bond_flags, n_solute) != 1:
+        raise ValueError("Without the bonds across the cell the sheet falls into pieces; use a larger cell")
 
     for atom in frozen:
         data["MASS"][atom] = FROZEN_MASS
@@ -236,9 +284,14 @@ def write_pmemd_periodic_inputs(
         shutil.copyfile(coordinates, output_dir / "go_solv_pmemd.inpcrd")
         check = pmd.amber.AmberFormat(str(top)).parm_data
         original = pmd.amber.AmberFormat(str(topology)).parm_data
-        for flag in ("CHARGE", "EXCLUDED_ATOMS_LIST", "NUMBER_EXCLUDED_ATOMS", "ATOM_TYPE_INDEX"):
-            if not np.array_equal(check[flag], original[flag]):
-                raise ValueError(f"Writing the pmemd topology changed {flag}")
+        if not np.array_equal(check["CHARGE"], original["CHARGE"]):
+            raise ValueError("Writing the pmemd topology changed the charges")
+        for flag in ("EXCLUDED_ATOMS_LIST", "NUMBER_EXCLUDED_ATOMS", "ATOM_TYPE_INDEX", "NONBONDED_PARM_INDEX"):
+            if not np.array_equal(check[flag], data[flag]):
+                raise ValueError(f"{flag} was not written as intended")
+        mobile = [i for i in range(len(original["CHARGE"])) if i not in frozen]
+        if any(check["ATOM_TYPE_INDEX"][i] != original["ATOM_TYPE_INDEX"][i] for i in mobile):
+            raise ValueError("A mobile atom changed Lennard-Jones type")
         for name, text in _mdin(cut, temperature).items():
             (output_dir / name).write_text(text)
         script = output_dir / "run_pmemd.sh"
@@ -250,12 +303,6 @@ def write_pmemd_periodic_inputs(
 
     oxygens = [i for i in range(n_solute) if atomic_numbers[i] == 8]
     warnings = []
-    if charged_crossings:
-        warnings.append(
-            f"{charged_crossings} charged exclusions span the cell. Both partners are in the fixed set. "
-            "Use pmemd.cuda, or sander with eedmeth=3 in &ewald; CPU pmemd gives a NaN energy. "
-            "Do not interpret boundary forces or absolute sheet energies as fully periodic values."
-        )
     if mode == "strip" and len(frozen) / n_solute > 0.25:
         warnings.append(
             f"{100 * len(frozen) / n_solute:.0f}% of the sheet atoms are held fixed; the strip has a fixed width, "
@@ -274,11 +321,13 @@ def write_pmemd_periodic_inputs(
         "n_solute_oxygen": len(oxygens),
         "n_frozen_oxygen": sum(1 for i in oxygens if i in frozen),
         "boundary_bonds": len(crossing),
+        "exclusions_across_cell_released": released,
         "charged_exclusions_across_cell": charged_crossings,
-        "switched_off_terms": switched_off,
+        "removed_terms": removed,
         "frozen_mask": FROZEN_MASK,
         "frozen_atom_indices_1based": sorted(i + 1 for i in frozen),
         "pressure_coupling": "z only (ntp=2, barostat=2, baroscalingdir=3); in-plane cell fixed",
+        "energy_note": "the energy holds a constant between fixed atoms; do not use absolute energies of the sheet",
         "analysis_topology": "use the unmodified go_solv.prmtop for analysis (same atom order)",
         "limitation": (
             "the whole sheet is held rigid: no flexibility, no -OH rotation"

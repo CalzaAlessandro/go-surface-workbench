@@ -167,7 +167,7 @@ A sheet or ribbon that repeats through the cell can be docked on directly. No se
    because each copy is a lattice translation. A molecule docked beside another cell is moved by whole cells
    (`periodic` in `manifest.json`). A warning appears if a molecule is less than 10 Å from its own copy.
 4. Continue with [`solvate`](REFERENCE.md#water-after-the-fact-solvate), then
-   [MD](REFERENCE.md#periodic-sheets-in-pmemdcuda---pmemd-periodic).
+   [MD](REFERENCE.md#periodic-sheets-in-pmemd---pmemd-periodic).
 
 GB has no periodic form. For MM/GBSA, turn the frames into finite systems:
 

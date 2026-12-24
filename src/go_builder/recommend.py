@@ -63,7 +63,7 @@ def dynamics_advice(periodic: bool, net_charge: float = 0.0, ribbon: bool = Fals
         lines += [
             "Engine         : GROMACS or OpenMM (full flexibility). sander, pmemd and pmemd.cuda cannot run a",
             "                 covalently periodic ribbon as written",
-            "pmemd.cuda     : --pmemd-periodic strip holds the atoms at the cell boundary, interior flexible (the",
+            "pmemd (GPU/CPU): --pmemd-periodic strip holds the atoms at the cell boundary, interior flexible (the",
             "                 ribbon cannot roll); the repeat must be at least 30 A (cut 9)",
             "GROMACS        : periodic-molecules=yes, pcoupl=C-rescale, pcoupltype=semiisotropic, vdw-modifier=None,",
             "                 DispCorr=EnerPres, rcoulomb=rvdw=1.2, constraints=h-bonds, dt=0.002",
@@ -78,7 +78,7 @@ def dynamics_advice(periodic: bool, net_charge: float = 0.0, ribbon: bool = Fals
         lines += [
             "Engine         : GROMACS or OpenMM (full flexibility). sander, pmemd and pmemd.cuda cannot run a",
             "                 covalently periodic sheet as written",
-            "pmemd.cuda     : --pmemd-periodic strip holds the atoms at the cell boundary, interior flexible;",
+            "pmemd (GPU/CPU): --pmemd-periodic strip holds the atoms at the cell boundary, interior flexible;",
             "                 --pmemd-periodic rigid (fallback) holds the whole sheet. Fixed in-plane cell in both;",
             "                 the cell must be at least 30 A per side (cut 9), and about 10 nm for < 15% fixed atoms",
             "GROMACS        : periodic-molecules=yes, pcoupl=C-rescale, pcoupltype=semiisotropic, vdw-modifier=None,",
