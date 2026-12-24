@@ -22,6 +22,9 @@ Development branch `rebuild/go-core`.
 - Large sheets are built and checked faster.
 - The advice printed after a build lists the three water models with their ions as equals.
 
+### Removed
+- The first fragment libraries (`resources/reference/current`). The deprecated preset `gaff2_current` and the charge model `current_lib` still work with a library folder given by `--reference-dir`.
+
 ### Fixed
 - Charges around a carboxylate, in the two cases listed under the known limitations of 0.3.2: small periodic cells and ribbons, and sheets that also carry a phenol, ether, lactone or lactol.
 - MM/GBSA frames in which a tall graft lay across the cell from its molecule.

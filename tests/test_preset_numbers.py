@@ -118,9 +118,8 @@ def _energies(parm):
     return {key: round(float(value), 6) for key, value in out.items()}
 
 
-def _numbers(preset, sheet):
+def _numbers(preset, sheet, reference=None):
     if preset == "gaff2_current":
-        reference = _resolve_reference_dir("current")
         atoms = assign_current_fragments(_sheet(sheet), reference)["atoms"]
         return {"frcmod_sha256": hashlib.sha256((reference / "GO_gaff2.frcmod").read_bytes()).hexdigest(),
                 "types": " ".join(a["atom_type"] for a in atoms),
@@ -148,7 +147,13 @@ def test_every_preset_has_frozen_numbers():
     assert {preset for preset, _ in CASES} | {"gaff2_current"} == set(FORCE_FIELD_PRESETS)
 
 
-@pytest.mark.parametrize("preset,sheet", [*CASES, ("gaff2_current", "finite_core")])
+def test_legacy_numbers_are_unchanged(legacy_reference):
+    now, stored = _numbers("gaff2_current", "finite_core", legacy_reference), STORED["numbers"]["gaff2_current/finite_core"]
+    assert (now["frcmod_sha256"], now["types"]) == (stored["frcmod_sha256"], stored["types"])
+    assert now["charges_e"] == pytest.approx(stored["charges_e"], abs=1.1e-6)
+
+
+@pytest.mark.parametrize("preset,sheet", CASES)
 def test_preset_numbers_are_unchanged(preset, sheet):
     stored, now = STORED["numbers"][f"{preset}/{sheet}"], _numbers(preset, sheet)
     assert now.keys() == stored.keys()
@@ -434,7 +439,8 @@ def test_openmm_energies_match_the_frozen_ones(preset, sheet, tmp_path):
 
 
 if __name__ == "__main__":
-    STORED["numbers"] = {f"{p}/{s}": _numbers(p, s) for p, s in [*CASES, ("gaff2_current", "finite_core")]}
+    legacy = {k: v for k, v in STORED["numbers"].items() if k.startswith("gaff2_current/")}  # its files are external
+    STORED["numbers"] = {f"{p}/{s}": _numbers(p, s) for p, s in CASES} | legacy
     rows = [f' "{kind}": {{\n' + ",\n".join(f'  "{k}": {json.dumps(v)}' for k, v in STORED[kind].items()) + "\n }"
             for kind in ("sheets", "numbers")]  # fmt: skip
     DATA.write_text("{\n" + ",\n".join(rows) + "\n}\n")
